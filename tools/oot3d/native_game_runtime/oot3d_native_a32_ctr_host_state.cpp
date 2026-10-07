@@ -271,6 +271,7 @@ nlohmann::json NativeA32CtrHostServices::CaptureState() const {
           {"parent", mAptLibraryApplet.Parent},
           {"registered", mAptLibraryApplet.Registered},
           {"loaded", mAptLibraryApplet.Loaded}}},
+        {"apt_screen_cap_post_permission", mAptScreenCapPostPermission},
         {"dsp_component", nlohmann::json::binary(mDspComponent)},
         {"dsp_program_mask", mDspProgramMask},
         {"dsp_data_mask", mDspDataMask},
@@ -328,6 +329,8 @@ nlohmann::json NativeA32CtrHostServices::CaptureState() const {
         {"hid_gyroscope_enable_count", mHidGyroscopeEnableCount},
         {"ndm_scheduler_suspended", mNdmSchedulerSuspended},
         {"ndm_scheduler_runs_in_background", mNdmSchedulerRunsInBackground},
+        {"ndm_default_daemons", mNdmDefaultDaemons},
+        {"ndm_suspended_daemons", mNdmSuspendedDaemons},
     };
 }
 
@@ -718,6 +721,9 @@ bool NativeA32CtrHostServices::RestoreState(const nlohmann::json& state,
                                         applet->at("registered").get<bool>(),
                                         applet->at("loaded").get<bool>()};
         }
+        // Absent from states saved before the command was modelled.
+        staged.mAptScreenCapPostPermission =
+            state.value("apt_screen_cap_post_permission", uint32_t{0});
         const auto& dspComponent = state.at("dsp_component");
         if (!dspComponent.is_binary()) {
             throw std::runtime_error("DSP component state is invalid");
@@ -852,6 +858,15 @@ bool NativeA32CtrHostServices::RestoreState(const nlohmann::json& state,
             state.at("ndm_scheduler_suspended").get<bool>();
         staged.mNdmSchedulerRunsInBackground =
             state.at("ndm_scheduler_runs_in_background").get<bool>();
+        // Absent from states saved before the command was modelled.
+        staged.mNdmDefaultDaemons =
+            state.value("ndm_default_daemons", kNdmAllDaemons);
+        staged.mNdmSuspendedDaemons =
+            state.value("ndm_suspended_daemons", uint32_t{0});
+        if (((staged.mNdmDefaultDaemons | staged.mNdmSuspendedDaemons) &
+             ~kNdmAllDaemons) != 0U) {
+            throw std::runtime_error("NDM daemon mask is invalid");
+        }
 
         staged.mRuntimeProfile.FsUnservedRequests = mRuntimeProfile.FsUnservedRequests;
         // O diário do save é da execução, não do savestate: escritas pendentes,

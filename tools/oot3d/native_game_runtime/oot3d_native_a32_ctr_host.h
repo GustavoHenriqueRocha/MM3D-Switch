@@ -351,6 +351,7 @@ class NativeA32CtrHostServices final : public NativeA32HostServices {
     bool HidGyroscopeEnabled() const;
     bool NdmSchedulerSuspended() const;
     bool NdmSchedulerRunsInBackground() const;
+    uint32_t NdmSuspendedDaemons() const;
     NativeA32CtrRuntimeProfile RuntimeProfile() const noexcept;
     void WriteFsRequestSummary() const;
     nlohmann::json CaptureState() const;
@@ -643,6 +644,7 @@ class NativeA32CtrHostServices final : public NativeA32HostServices {
     bool mAptWakeupPending = false;
     std::optional<AptParameter> mAptParameter;
     AptLibraryApplet mAptLibraryApplet;
+    uint32_t mAptScreenCapPostPermission = 0;
     std::vector<uint8_t> mDspComponent;
     uint16_t mDspProgramMask = 0;
     uint16_t mDspDataMask = 0;
@@ -674,6 +676,8 @@ class NativeA32CtrHostServices final : public NativeA32HostServices {
     uint32_t mHidGyroscopeEnableCount = 0;
     bool mNdmSchedulerSuspended = false;
     bool mNdmSchedulerRunsInBackground = false;
+    uint32_t mNdmDefaultDaemons = 0xFU;
+    uint32_t mNdmSuspendedDaemons = 0;
 };
 
 } // namespace Oot3dNativeGame

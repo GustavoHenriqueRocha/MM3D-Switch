@@ -311,6 +311,9 @@ void NativeA32WindowSession::Setup() {
             : std::strtoull(fixedDate, nullptr, 10);
   }
   hostConfig.DetailedSvcDiagnostics = launch.ExtendedDiagnostics;
+  // Extended diagnostics keep every SVC event; runtime.json then lists the
+  // last 4096 instead of 32 (bring-up of a title's boot sequence).
+  hostConfig.RetainFullSvcHistory = launch.ExtendedDiagnostics;
   hostConfig.ProfileRuntime = launch.ProfileA32Runtime;
   // TRIAEVUM_GUEST_STATE_DUMP=<N>: despejo do estado das threads do guest a
   // cada N VBlanks no stderr (oot3d_native_a32_guest_state_dump.h).
