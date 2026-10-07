@@ -228,6 +228,9 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
     explicit Oot3dNativePicaSubmissionQueue(
         Oot3dPicaPhysicalMemoryView memory,
         bool deferGpuBackedDisplayTransfers = false);
+    const Oot3dPicaPhysicalMemoryView& PhysicalMemory() const noexcept {
+        return mMemory;
+    }
     void SetRuntimeProfilingEnabled(bool enabled);
     // config/offload_capture: texture hashes in one pass over the bytes,
     // geometry content hashes only when a savestate needs them, index

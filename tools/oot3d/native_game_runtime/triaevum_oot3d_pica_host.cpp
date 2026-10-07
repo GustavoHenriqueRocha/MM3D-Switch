@@ -126,6 +126,9 @@ std::unique_ptr<TriAevumOot3dPicaHost> TriAevumOot3dPicaHost::Create(
     impl->Queue = std::make_unique<Oot3dNativePicaSubmissionQueue>(
         std::move(*memory), deferGpuBackedDisplayTransfers);
     impl->Frontend.SetPacketSink(impl->Queue.get());
+    // CMDBUF_JUMP0/1 sobre a visão física da fila (vive enquanto o impl).
+    impl->Frontend.SetCommandBufferReader(
+        MakeOot3dPicaCommandBufferReader(impl->Queue->PhysicalMemory()));
     auto* const leases = impl->Leases.get();
     callbacks.BeginSubmissionMemoryAccess = [leases]() {
         return leases->ReleaseAll();
