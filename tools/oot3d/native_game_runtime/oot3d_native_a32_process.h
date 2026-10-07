@@ -182,6 +182,9 @@ class NativeA32Process {
         oot3d::recomp::a32::NativeBlockCallback callback,
         void* user = nullptr);
     void SetTimingEnabled(bool enabled) noexcept;
+    // Product mode only: whether OoT3D's hand-written compiled functions may
+    // replace guest functions. The window setup clears it for other titles.
+    void SetManualCompiledFunctionsEnabled(bool enabled) noexcept;
     NativeA32ProcessTimingStats TimingStats() const noexcept;
     void SetThreadTimingEnabled(bool enabled) noexcept;
     bool ThreadTimingEnabled() const noexcept { return mThreadTimingEnabled; }
@@ -271,6 +274,7 @@ class NativeA32Process {
     oot3d::recomp::a32::NativeBlockCallback mNativeBlockCallback = nullptr;
     void* mNativeBlockUser = nullptr;
     bool mTimingEnabled = false;
+    bool mManualCompiledFunctions = true;
     NativeA32ProcessTimingStats mTimingStats;
     bool mThreadTimingEnabled = false;
     std::array<NativeA32ThreadTime, kNativeA32ThreadTimeSlots> mThreadTimes{};

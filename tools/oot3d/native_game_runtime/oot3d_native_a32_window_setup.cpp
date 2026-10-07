@@ -976,6 +976,7 @@ void NativeA32WindowSession::Setup() {
   process.SetThreadTimingEnabled(
       std::ifstream("sdmc:/switch/oot3dre/config/gpu_timing").good() ||
       std::ifstream("sdmc:/switch/oot3dre/config/thread_timing").good());
+  process.SetManualCompiledFunctionsEnabled(enableManualCompiledFunctions);
 #if !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
   // Native candidates are experimental reconstruction aids.  The product
   // executes the audited whole-AOT graph and never substitutes source-native
