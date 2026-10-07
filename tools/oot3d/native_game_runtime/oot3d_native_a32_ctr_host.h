@@ -403,6 +403,7 @@ class NativeA32CtrHostServices final : public NativeA32HostServices {
         // Arquivo do save no backend de pasta: identificador deste handle
         // como escritor no diário (CtrSaveJournal; 0 = ainda não escreveu).
         uint64_t SaveJournalWriter = 0;
+        uint32_t FilePriority = 0;
         std::shared_ptr<NativeA32CtrFile> FileBackend;
         std::shared_ptr<RomFsBackingFile> RomFsBacking;
         std::optional<uint32_t> MappedAddress;
