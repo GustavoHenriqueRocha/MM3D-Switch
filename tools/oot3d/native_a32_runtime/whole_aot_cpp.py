@@ -945,6 +945,24 @@ def _emit_extension(item: Instruction) -> list[str]:
                 f"{_reg(rd)} = value;",
             ],
         )
+    if (raw & 0x0FF00FF0) == 0x06800FB0:  # SEL pelos bits GE (do upstream, af9860df)
+        rn = (raw >> 16) & 0xF
+        if 15 in {rn, rd, rm}:
+            raise LoweringError(f"SEL uses PC at 0x{pc:08X}")
+        return _conditional(
+            raw,
+            [
+                f"const uint32_t left = {_reg(rn)};",
+                f"const uint32_t right = {_reg(rm)};",
+                "const uint32_t ge = (state.PreservedCpsr() >> 16U) & 0xFU;",
+                "uint32_t value = 0U;",
+                "for (unsigned lane = 0U; lane < 4U; ++lane) {",
+                "    const uint32_t laneMask = 0xFFU << (lane * 8U);",
+                "    value |= ((ge >> lane) & 1U) != 0U ? left & laneMask : right & laneMask;",
+                "}",
+                f"{_reg(rd)} = value;",
+            ],
+        )
     if (raw & 0x0FF00FF0) in {0x06A00F30, 0x06E00F30}:  # SSAT16 / USAT16
         return _emit_halfword_saturation(item)
     if (raw & 0x0F800010) == 0x06000010:
