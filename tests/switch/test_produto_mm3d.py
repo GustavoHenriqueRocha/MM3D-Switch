@@ -66,6 +66,8 @@ class SwitchProductCMake(unittest.TestCase):
             definitions = field(result.stdout, "DEFS").split(";")
             self.assertIn('TRIAEVUM_SWITCH_SD_DIR="/switch/mm3dre"', definitions)
             self.assertIn("TRIAEVUM_SWITCH_PRODUCT_MM3D=1", definitions)
+            # RomFS PT-BR no arquivo do espanhol: os rótulos do dekui (tela única) seguem o PT-BR.
+            self.assertIn("TRIAEVUM_MM3D_SPANISH_ARCHIVE_PTBR=1", definitions)
             self.assertEqual(field(result.stdout, "DIR"), "/switch/mm3dre")
             self.assertIn("Majora's Mask 3D", field(result.stdout, "NACP"))
             icon = Path(field(result.stdout, "ICON"))

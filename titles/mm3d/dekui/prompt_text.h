@@ -21,43 +21,59 @@
 #include <array>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include "message_archive_language.h"
 
 namespace Mm3dDekui::PromptText {
 using MessageArchiveLanguage::PromptLanguage;
-struct Entry { std::string_view english, french, spanish, german, italian; };
+// portuguese (TriAevum, Switch): PT-BR for the PT-BR RomFS, which carries Portuguese in the EUR
+// Spanish archive (message/eu/eus.gmsg, mask 0x80), as the OoT3D port does. Terms from the MM3D
+// PT-BR glossary (Item -> Itens, Schedule -> Horário, Event -> Evento, Song -> Canção).
+struct Entry { std::string_view english, french, spanish, german, italian, portuguese{}; };
 inline constexpr std::array Entries{
-    Entry{"Change tab", "Changer d'onglet", "Cambiar pestaña", "Seite wechseln", "Cambia schermo"},
-    Entry{"Select", "Choisir", "Elegir", "Wählen", "Seleziona"},
-    Entry{"Choose", "Choisir", "Elegir", "Wählen", "Scegli"},
-    Entry{"Return", "Retour", "Volver", "Zurück", "Indietro"},
-    Entry{"Equip to I", "Assigner I", "Asignar a I", "Auf I legen", "Assegna a I"},
-    Entry{"Equip to II", "Assigner II", "Asignar a II", "Auf II legen", "Assegna a II"},
-    Entry{"Items", "Inventaire", "Inventario", "Inventar", "Oggetti"},
-    Entry{"Map", "Carte", "Mapa", "Karte", "Mappa"},
-    Entry{"Zoom in", "Zoom +", "Acercar", "Zoom +", "Zoom +"},
-    Entry{"Zoom out", "Zoom -", "Alejar", "Zoom -", "Zoom -"},
-    Entry{"View schedule", "Voir horaires", "Ver horarios", "Zeitplan ansehen", "Mostra programma"},
-    Entry{"View events", "Voir l'historique", "Ver eventos", "Fälle ansehen", "Mostra eventi"},
-    Entry{"View map", "Carte", "Mapa", "Karte", "Mappa"},
-    Entry{"Set alarm", "Alarme", "Alarma", "Wecker", "Sveglia"},
-    Entry{"Schedule details", "Détails horaires", "Detalles horario", "Zeitplan-Details", "Dettagli orari"},
-    Entry{"Event details", "Détails", "Detalles suceso", "Fall-Details", "Dettagli evento"},
-    Entry{"Songs", "Chants", "Canciones", "Melodien", "Melodie"},
-    Entry{"Cancel", "Annuler", "Cancelar", "Abbrechen", "Annulla"},
-    Entry{"Move map", "Déplacer la carte", "Mover mapa", "Karte bewegen", "Sposta mappa"},
-    Entry{"Back", "Retour", "Volver", "Zurück", "Indietro"},
-    Entry{"Move cursor", "Déplacer", "Mover cursor", "Cursor bewegen", "Sposta cursore"},
+    Entry{"Change tab", "Changer d'onglet", "Cambiar pestaña", "Seite wechseln", "Cambia schermo", "Mudar de aba"},
+    Entry{"Select", "Choisir", "Elegir", "Wählen", "Seleziona", "Escolher"},
+    Entry{"Choose", "Choisir", "Elegir", "Wählen", "Scegli", "Escolher"},
+    Entry{"Return", "Retour", "Volver", "Zurück", "Indietro", "Voltar"},
+    Entry{"Equip to I", "Assigner I", "Asignar a I", "Auf I legen", "Assegna a I", "Equipar no I"},
+    Entry{"Equip to II", "Assigner II", "Asignar a II", "Auf II legen", "Assegna a II", "Equipar no II"},
+    Entry{"Items", "Inventaire", "Inventario", "Inventar", "Oggetti", "Itens"},
+    Entry{"Map", "Carte", "Mapa", "Karte", "Mappa", "Mapa"},
+    Entry{"Zoom in", "Zoom +", "Acercar", "Zoom +", "Zoom +", "Zoom +"},
+    Entry{"Zoom out", "Zoom -", "Alejar", "Zoom -", "Zoom -", "Zoom -"},
+    Entry{"View schedule", "Voir horaires", "Ver horarios", "Zeitplan ansehen", "Mostra programma", "Ver horários"},
+    Entry{"View events", "Voir l'historique", "Ver eventos", "Fälle ansehen", "Mostra eventi", "Ver eventos"},
+    Entry{"View map", "Carte", "Mapa", "Karte", "Mappa", "Mapa"},
+    Entry{"Set alarm", "Alarme", "Alarma", "Wecker", "Sveglia", "Alarme"},
+    Entry{"Schedule details", "Détails horaires", "Detalles horario", "Zeitplan-Details", "Dettagli orari", "Detalhes"},
+    Entry{"Event details", "Détails", "Detalles suceso", "Fall-Details", "Dettagli evento", "Detalhes"},
+    Entry{"Songs", "Chants", "Canciones", "Melodien", "Melodie", "Canções"},
+    Entry{"Cancel", "Annuler", "Cancelar", "Abbrechen", "Annulla", "Cancelar"},
+    Entry{"Move map", "Déplacer la carte", "Mover mapa", "Karte bewegen", "Sposta mappa", "Mover mapa"},
+    Entry{"Back", "Retour", "Volver", "Zurück", "Indietro", "Voltar"},
+    Entry{"Move cursor", "Déplacer", "Mover cursor", "Cursor bewegen", "Sposta cursore", "Mover cursor"},
     // Labels the current (pre-tip) consumers draw; upstream renamed them later. TriAevum.
-    Entry{"Song list", "Liste des chants", "Canciones", "Melodienliste", "Elenco melodie"},
-    Entry{"Zoom In", "Zoom +", "Acercar", "Zoom +", "Zoom +"},
-    Entry{"Zoom Out", "Zoom -", "Alejar", "Zoom -", "Zoom -"},
+    Entry{"Song list", "Liste des chants", "Canciones", "Melodienliste", "Elenco melodie", "Canções"},
+    Entry{"Zoom In", "Zoom +", "Acercar", "Zoom +", "Zoom +", "Zoom +"},
+    Entry{"Zoom Out", "Zoom -", "Alejar", "Zoom -", "Zoom -", "Zoom -"},
 };
+
+#ifndef TRIAEVUM_MM3D_SPANISH_ARCHIVE_PTBR
+#define TRIAEVUM_MM3D_SPANISH_ARCHIVE_PTBR 0
+#endif
+// TriAevum (Switch): whether the loaded Spanish archive carries the PT-BR text. The MM3D Switch
+// product defines TRIAEVUM_MM3D_SPANISH_ARCHIVE_PTBR=1 (its RomFS is the PT-BR one); tests flip it.
+inline bool& SpanishArchiveIsPortuguese() {
+    static bool portuguese = TRIAEVUM_MM3D_SPANISH_ARCHIVE_PTBR != 0;
+    return portuguese;
+}
 
 constexpr std::string_view Column(const Entry& e, PromptLanguage language) {
     switch (language) {
     case PromptLanguage::French: return e.french;
-    case PromptLanguage::Spanish: return e.spanish;
+    case PromptLanguage::Spanish:
+        if (!std::is_constant_evaluated() && SpanishArchiveIsPortuguese() && !e.portuguese.empty()) return e.portuguese;
+        return e.spanish;
     case PromptLanguage::German: return e.german;
     case PromptLanguage::Italian: return e.italian;
     case PromptLanguage::English: break;

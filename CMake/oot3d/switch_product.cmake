@@ -30,7 +30,10 @@ elseif(TRIAEVUM_SWITCH_PRODUCT STREQUAL "mm3d")
         "${CMAKE_CURRENT_SOURCE_DIR}/res/switch/mm3d/icon.jpg")
     add_compile_definitions(
         TRIAEVUM_SWITCH_SD_DIR="${TRIAEVUM_SWITCH_SD_DIR}"
-        TRIAEVUM_SWITCH_PRODUCT_MM3D=1)
+        TRIAEVUM_SWITCH_PRODUCT_MM3D=1
+        # RomFS PT-BR: o português fica no arquivo do espanhol europeu
+        # (eus.gmsg); os rótulos do dekui (tela única) seguem ele.
+        TRIAEVUM_MM3D_SPANISH_ARCHIVE_PTBR=1)
 else()
     message(FATAL_ERROR
         "TRIAEVUM_SWITCH_PRODUCT=${TRIAEVUM_SWITCH_PRODUCT}: use oot3d ou mm3d")

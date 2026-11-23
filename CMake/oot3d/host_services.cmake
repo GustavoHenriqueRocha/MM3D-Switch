@@ -303,7 +303,7 @@ target_include_directories(oot3d_mm3d_dekui PUBLIC titles/mm3d/dekui)
 target_link_libraries(oot3d_mm3d_dekui PUBLIC oot3d_mm3d_guest_patches nlohmann_json::nlohmann_json)
 oot3d_target_defaults(oot3d_mm3d_dekui FOLDER Tools)
 
-foreach(_mm3d_test v110_address core settings update hud dungeon_map language)
+foreach(_mm3d_test v110_address core settings update hud dungeon_map language ptbr_prompt)
     if(_mm3d_test STREQUAL "v110_address")
         set(_mm3d_test_source titles/mm3d/dekui/v110_address_tests.cpp)
     else()
