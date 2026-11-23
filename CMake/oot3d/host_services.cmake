@@ -333,6 +333,16 @@ add_executable(oot3d_mm3d_guest_patch_boundaries_tests EXCLUDE_FROM_ALL
     titles/mm3d/adapter/mm3d_guest_patch_boundaries_tests.cpp)
 target_link_libraries(oot3d_mm3d_guest_patch_boundaries_tests PRIVATE oot3d_mm3d_restoration)
 oot3d_target_defaults(oot3d_mm3d_guest_patch_boundaries_tests FOLDER Tests)
+# Cola da tela única (Mm3dSingleScreen): roda o núcleo do dekui como o emulador
+# dele roda, um sítio por PC candidato. Sem o overlay de botões do upstream.
+add_library(oot3d_mm3d_single_screen STATIC EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_single_screen.cpp)
+target_link_libraries(oot3d_mm3d_single_screen PUBLIC oot3d_mm3d_restoration)
+oot3d_target_defaults(oot3d_mm3d_single_screen FOLDER Tools)
+add_executable(oot3d_mm3d_single_screen_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_single_screen_tests.cpp)
+target_link_libraries(oot3d_mm3d_single_screen_tests PRIVATE oot3d_mm3d_single_screen)
+oot3d_target_defaults(oot3d_mm3d_single_screen_tests FOLDER Tests)
 
 # Exercise FS IPC through the same service-only host used by the product module.
 add_executable(oot3d_native_a32_ctr_fs_tests EXCLUDE_FROM_ALL
