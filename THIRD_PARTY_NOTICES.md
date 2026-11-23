@@ -429,3 +429,16 @@ Dependencies obtained through CMake, vcpkg or platform SDKs retain their own
 licenses. Release construction must generate a resolved dependency inventory
 and include all required notices. A dependency being downloadable at build
 time does not imply that its binaries may be redistributed.
+
+## mm3d-dekui (Majora's Mask 3D, tela única)
+
+O modo de tela única do MM3D vem de
+[tgacquin/mm3d-dekui](https://github.com/tgacquin/mm3d-dekui) (release
+v1.0.0-beta.1; os arquivos `src/mm3d` são GPL-2.0-or-later, compatíveis com a
+GPL-3.0 deste repositório). O código portado dele fica em `titles/mm3d/dekui/`,
+cada arquivo com o aviso SPDX e a nota do arquivo do dekui de onde deriva,
+trazido do port do upstream (coccofresco/TriAevum, `titles/mm3d/dekui`), com
+os endereços traduzidos para o code.bin v1.1 (o mesmo do EUR Rev 1). Nenhum
+patch binário do dekui (`code.bps`, `exheader.bin`), layout de RomFS, texto ou
+arquivo de configuração dele é redistribuído: o que é material da Nintendo e
+da Grezzo segue as exclusões de `LICENSE_SCOPE.md`.

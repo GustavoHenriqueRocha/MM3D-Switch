@@ -292,6 +292,28 @@ foreach(_mm3d_test mm3d_guest_patches_tests mm3d_a32_substitute_tests mm3d_guest
     oot3d_target_defaults(oot3d_${_mm3d_test} FOLDER Tests)
 endforeach()
 
+# Lado guest do mm3d-dekui (titles/mm3d/dekui, GPL-2.0-or-later, endereços já
+# traduzidos para o code.bin v1.1, o mesmo do EUR Rev 1) e o seu núcleo de
+# emulador (Mm3dDekui::Core). Os testes que aceitam argumento comparam as
+# guardas com o code.bin do usuário; sem ele rodam só com dado sintético.
+add_library(oot3d_mm3d_dekui STATIC EXCLUDE_FROM_ALL
+    titles/mm3d/dekui/core.cpp
+    titles/mm3d/dekui/settings.cpp)
+target_include_directories(oot3d_mm3d_dekui PUBLIC titles/mm3d/dekui)
+target_link_libraries(oot3d_mm3d_dekui PUBLIC oot3d_mm3d_guest_patches nlohmann_json::nlohmann_json)
+oot3d_target_defaults(oot3d_mm3d_dekui FOLDER Tools)
+
+foreach(_mm3d_test v110_address core settings update hud dungeon_map language)
+    if(_mm3d_test STREQUAL "v110_address")
+        set(_mm3d_test_source titles/mm3d/dekui/v110_address_tests.cpp)
+    else()
+        set(_mm3d_test_source titles/mm3d/dekui/${_mm3d_test}_tests.cpp)
+    endif()
+    add_executable(oot3d_mm3d_dekui_${_mm3d_test}_tests EXCLUDE_FROM_ALL ${_mm3d_test_source})
+    target_link_libraries(oot3d_mm3d_dekui_${_mm3d_test}_tests PRIVATE oot3d_mm3d_dekui)
+    oot3d_target_defaults(oot3d_mm3d_dekui_${_mm3d_test}_tests FOLDER Tests)
+endforeach()
+
 # Exercise FS IPC through the same service-only host used by the product module.
 add_executable(oot3d_native_a32_ctr_fs_tests EXCLUDE_FROM_ALL
     tools/oot3d/native_game_runtime/oot3d_native_a32_ctr_fs_tests.cpp
