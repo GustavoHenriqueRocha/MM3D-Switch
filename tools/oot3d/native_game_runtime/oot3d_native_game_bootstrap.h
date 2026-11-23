@@ -73,6 +73,12 @@ struct Oot3dNativeGameLaunch {
     bool DisableManualCompiledFunctions = false;
     bool DisableTrueAotBlocks = false;
     bool DisableWholeAot = false;
+    // Tela única do MM3D (mm3d-dekui + Project Restoration; build com
+    // TRIAEVUM_MM3D_SINGLE_SCREEN): sítios de patch de guest e sem a tela de
+    // baixo em picture-in-picture. Só o MM3D aceita.
+    bool Mm3dSingleScreen = false;
+    // presentation.json do dekui; vazio = padrões dele.
+    std::filesystem::path Mm3dSingleScreenSettingsPath;
     bool DisableOpenGlPicaGeometryCache = false;
 #if defined(__SWITCH__)
     // Bound the native C++ guest call chain on Horizon's smaller homebrew

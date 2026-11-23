@@ -53,6 +53,7 @@ void PrintOot3dNativeGameUsage() {
                  "       oot3d_native_game --a32-process-manifest <manifest.json> "
                  "--resource-root <directory> "
                  "[--ui-profile <oot3d|topscreen>] "
+                 "[--mm3d-single-screen [--mm3d-single-screen-settings <presentation.json>]] "
                  "[--topscreen-texture-overrides <textures.o3tu>] "
                  "[--topscreen-config <topscreen_ui.json>] "
                  "[--controls-config <oot3d_controls.json>] "
@@ -244,6 +245,10 @@ bool ParseOot3dNativeGameArgs(int argc, char** argv, Oot3dNativeGameLaunch& laun
             launch.DisableTrueAotBlocks = true;
         } else if (arg == "--disable-whole-aot") {
             launch.DisableWholeAot = true;
+        } else if (arg == "--mm3d-single-screen") {
+            launch.Mm3dSingleScreen = true;
+        } else if (arg == "--mm3d-single-screen-settings" && index + 1 < argc) {
+            launch.Mm3dSingleScreenSettingsPath = argv[++index];
         } else if (arg == "--whole-aot-block-budget" &&
                    index + 1 < argc) {
             launch.WholeAotBlockBudget =

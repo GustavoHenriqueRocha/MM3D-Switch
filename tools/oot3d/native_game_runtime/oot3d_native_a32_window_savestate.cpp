@@ -4,6 +4,9 @@
 #include "fast/renderer3ds/pica_guest_extent_snapshot.h"
 
 #include <optional>
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
+#include "mm3d_window_session.h"
+#endif
 
 namespace Oot3dA32Window {
 
@@ -445,6 +448,11 @@ bool NativeA32WindowSession::LoadState(const std::filesystem::path &path,
   // Settings first: the renderer restore below rebuilds the saved content at
   // the scale they select.
   ApplyLoadedSavestateSettings(runtime, applySettings);
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
+  // Tela única do MM3D: estado de host do dekui do zero, marcas SkipOnce
+  // largadas (as corrotinas do estado antigo não existem mais).
+  if (mm3dSingleScreen) mm3dSingleScreen->StateRestored();
+#endif
   Oot3dNativeGame::ResetOot3dTypedGameplayTransientState();
   Oot3dNativeGame::ResetNativeActorVisibilityAfterStateLoad(widescreenProjection.ActorVisibility);
   picaCompositionTracker.Reset();

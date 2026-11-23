@@ -34,7 +34,8 @@ def cmake_product(work: Path, product: str | None) -> subprocess.CompletedProces
         'message(STATUS "DEFS=[${defs}]")\n'
         'message(STATUS "DIR=[${TRIAEVUM_SWITCH_SD_DIR}]")\n'
         'message(STATUS "NACP=[${TRIAEVUM_SWITCH_NACP_NAME}]")\n'
-        'message(STATUS "ICON=[${TRIAEVUM_SWITCH_ICON}]")\n',
+        'message(STATUS "ICON=[${TRIAEVUM_SWITCH_ICON}]")\n'
+        'message(STATUS "TELA_UNICA=[${TRIAEVUM_MM3D_SINGLE_SCREEN}]")\n',
         encoding="utf-8")
     command = ["cmake", "-S", str(work), "-B", str(work / "build")]
     if product is not None:
@@ -58,6 +59,8 @@ class SwitchProductCMake(unittest.TestCase):
             self.assertEqual(field(result.stdout, "NACP"),
                              "The Legend of Zelda: Ocarina of Time 3D Recompiled")
             self.assertTrue(field(result.stdout, "ICON").endswith("res/switch/icon.jpg"))
+            # A cola da tela única do MM3D não entra no build do OoT3D.
+            self.assertEqual(field(result.stdout, "TELA_UNICA"), "OFF")
 
     def test_mm3d_pasta_nacp_e_icone_proprios(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -73,6 +76,8 @@ class SwitchProductCMake(unittest.TestCase):
             icon = Path(field(result.stdout, "ICON"))
             self.assertEqual(icon.parent.name, "mm3d")
             self.assertTrue((ROOT / "res/switch/mm3d/icon.jpg").is_file())
+            # O produto MM3D compila a tela única (ligada pelo argv do NRO).
+            self.assertEqual(field(result.stdout, "TELA_UNICA"), "ON")
 
     def test_produto_desconhecido_para(self):
         with tempfile.TemporaryDirectory() as tmp:

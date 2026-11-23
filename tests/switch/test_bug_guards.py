@@ -859,6 +859,29 @@ GUARDS = [
           r'blockEntryPolicy = titleFrameBoundaryHooksOnly\s+\? &ObserveTitleFrameBoundaryBlock\s+'
           r': &ApplyNativeWidescreenProjectionPolicy;',
           "ctr_title_profile_tests (TestProvider)"),
+    # --- 23/11: tela única do MM3D (docs/pesquisas/2026-11-23-mm3d-tela-unica.md) ---
+    Guard("[compatibilidade] tela única do MM3D: só o MM3D aceita, e só ela tira o picture-in-picture da tela de baixo",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'if \(launch\.Mm3dSingleScreen\) \{\s+#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\) && !defined\(OOT3D_WHOLE_AOT_PRODUCT_MODE\)'
+          r'.*?if \(titleProfile\.Kind != Oot3dNativeGame::CtrTitleKind::Mm3d\)\s+'
+          r'throw std::runtime_error\("--mm3d-single-screen is MM3D-only"\);'
+          r'.*?titleProfile\.BottomScreenPictureInPicture = false;\s+#elif defined\(OOT3D_WHOLE_AOT_PRODUCT_MODE\)',
+          "mm3d_window_session_tests"),
+    Guard("tela única do MM3D: o whole-AOT sai para o despachante em cada sítio, e o callback nativo vem depois de montar a imagem",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'if \(mm3dSingleScreen\) \{\s+//[^\n]*\n\s+//[^\n]*\n\s+for \(const uint32_t pc : mm3dSingleScreen->SitePcs\(\)\)\s+'
+          r'if \(pc >= 0x00100000U\) wholeAotObservableExitBlocks\.push_back\(pc\);'
+          r'.*?MountNativeA32ProcessImage\(.*?mm3dSingleScreen->ImageMounted\(\s+process\.Memory\(\), &Oot3dNativeGame::Oot3dNativeA32Registry\(\)',
+          "mm3d_window_session_tests"),
+    Guard("[compatibilidade] o build do OoT3D não liga a cola da tela única do MM3D (opção desligada fora do produto mm3d)",
+          "CMake/oot3d/game.cmake",
+          r'if \(TRIAEVUM_MM3D_SINGLE_SCREEN\)\s+target_link_libraries\(oot3d_native_game PRIVATE oot3d_mm3d_single_screen\)',
+          "tests/switch/test_produto_mm3d.py (test_oot3d_padrao_nao_muda_nada)"),
+    Guard("tela única do MM3D: savestate reinicia o estado de host do dekui e larga os SkipOnce",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_savestate.cpp",
+          r'ApplyLoadedSavestateSettings\(runtime, applySettings\);\s+#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\).*?'
+          r'if \(mm3dSingleScreen\) mm3dSingleScreen->StateRestored\(\);',
+          "mm3d_window_session_tests (TestSettingsAndRestore)"),
     Guard("captura .png gravava BMP (primeira imagem do Mario em PNG)",
           "tools/oot3d/native_demo_host/oot3d_demo_host_screenshot.cpp",
           r'const bool png = ScreenshotPathIsPng\(screenshotPath\);.*?WritePngFromRgb8Framebuffer',

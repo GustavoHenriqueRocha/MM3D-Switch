@@ -160,6 +160,10 @@
 #include "oot3d_dev_lab.h"
 #endif
 
+namespace Oot3dNativeGame {
+class Mm3dWindowSession;
+}
+
 namespace Oot3dA32Window {
 
 #if defined(__SWITCH__)
@@ -241,6 +245,7 @@ class ScopedA32BlockTraceWriter final {
 // and Finish() the code after it; the setup's lambdas are member functions. A member constructed with
 // arguments lives in `<name>Storage` and is emplaced where the local was declared; a reference lives in
 // `<name>Pointer`. Methods bind `<name>` to either on entry, so the bodies read as before.
+
 class NativeA32WindowSession {
 public:
   explicit NativeA32WindowSession(const Oot3dNativeGameLaunch &launch) : launch(launch) {}
@@ -443,6 +448,10 @@ private:
   // por PC do OoT3D, sem núcleos manuais, typed gameplay, mass/true AOT nem
   // substituições; só o whole-AOT do próprio título.
   Oot3dNativeGame::CtrTitleProfile titleProfile{};
+  // Tela única do MM3D (--mm3d-single-screen; titles/mm3d/adapter/
+  // mm3d_window_session.h). Nulo fora dela. shared_ptr: o tipo fica completo
+  // só nos arquivos que o usam (setup e savestate, com TRIAEVUM_MM3D_SINGLE_SCREEN).
+  std::shared_ptr<Oot3dNativeGame::Mm3dWindowSession> mm3dSingleScreen;
   bool genericTitle = false;
   // Genérico sem nenhum gancho: nenhum callback de entrada de bloco.
   bool genericTitleWithoutHooks = false;

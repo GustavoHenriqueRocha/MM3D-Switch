@@ -26,6 +26,9 @@
 #include "fast/oot3d/graphics_settings_persistence.h"
 #include "fast/oot3d/gl_widescreen_policy.h"
 #include "fast/switch_sd_root.h"
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
+#include "mm3d_window_session.h"
+#endif
 
 namespace Oot3dA32Window {
 
@@ -221,6 +224,31 @@ void NativeA32WindowSession::Setup() {
     throw std::runtime_error(
         "--ui-profile topscreen is OoT3D-only; run another title with "
         "--ui-profile oot3d");
+  }
+  if (launch.Mm3dSingleScreen) {
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+    // Tela única do MM3D (mm3d-dekui + Project Restoration): os sítios entram
+    // pelo callback de função nativa depois de montar a imagem, e a tela de
+    // baixo sai da apresentação (sem picture-in-picture).
+    if (titleProfile.Kind != Oot3dNativeGame::CtrTitleKind::Mm3d)
+      throw std::runtime_error("--mm3d-single-screen is MM3D-only");
+    mm3dSingleScreen = std::make_shared<Oot3dNativeGame::Mm3dWindowSession>(
+        Oot3dNativeGame::Mm3dWindowSession::Options{
+            launch.Mm3dSingleScreenSettingsPath, [this]() -> std::int64_t {
+              return hostServicesStorage.has_value()
+                         ? static_cast<std::int64_t>(
+                               hostServicesStorage->SystemTimeMicroseconds())
+                         : 0;
+            }});
+    titleProfile.BottomScreenPictureInPicture = false;
+#elif defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+    // O modo produto não consulta o callback de função nativa.
+    throw std::runtime_error(
+        "--mm3d-single-screen needs the registry runtime (product mode off)");
+#else
+    throw std::runtime_error(
+        "--mm3d-single-screen: build with -DTRIAEVUM_MM3D_SINGLE_SCREEN=ON");
+#endif
   }
 
   if (!launch.ScenarioId.empty()) {
@@ -843,6 +871,14 @@ void NativeA32WindowSession::Setup() {
     typedGameplayObservableExitHooks = {};
     wholeAotObservableExitBlocks.clear();
   }
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+  if (mm3dSingleScreen) {
+    // O código compilado sai para o despachante em cada sítio (e na instrução
+    // seguinte e nos alvos), onde o callback de função nativa é consultado.
+    for (const uint32_t pc : mm3dSingleScreen->SitePcs())
+      if (pc >= 0x00100000U) wholeAotObservableExitBlocks.push_back(pc);
+  }
+#endif
   std::sort(wholeAotObservableExitBlocks.begin(),
             wholeAotObservableExitBlocks.end());
   wholeAotObservableExitBlocks.erase(
@@ -1027,6 +1063,18 @@ void NativeA32WindowSession::Setup() {
           process, *manifest, std::filesystem::path{}, &error)) {
     throw std::runtime_error(error);
   }
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+  if (mm3dSingleScreen) {
+    const auto report = mm3dSingleScreen->ImageMounted(
+        process.Memory(), &Oot3dNativeGame::Oot3dNativeA32Registry(),
+        [&process](oot3d::recomp::a32::NativeFunctionCallback callback,
+                   void *user, std::vector<uint32_t> pcs) {
+          process.SetNativeFunctionCallback(callback, user, std::move(pcs));
+        });
+    std::fprintf(stderr, "%s\n",
+                 Oot3dNativeGame::Mm3dWindowSession::Describe(report).c_str());
+  }
+#endif
 #if defined(__SWITCH__)
   WriteSwitchBootStage("process_image_mounted");
 #endif
