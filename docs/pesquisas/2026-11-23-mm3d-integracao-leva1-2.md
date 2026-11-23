@@ -112,6 +112,76 @@ de host dos serviços CTR e da PICA verdes e boot probe do MM3D: até onde chega
 
   Qualquer um deles regera o C++ (cerca de 500 s) e recompila (cerca de 800 s no Ryzen).
 
+### Prova da hipótese e a descoberta que segue o Thumb (leva 4)
+
+- Prova barata: o decodificador Thumb (`whole_aot_thumb.discover`) roda sobre os `thumb_ranges.csv` do upstream
+  e acha 10 482 instruções, 292 entradas Thumb e 46 alvos ARM de BLX imm. Das 1135 entradas ARM que faltavam,
+  **só 30 são alvo de BLX vindo do Thumb**, 0x103E08 entre elas. Nenhuma vem de literal do Thumb. A hipótese
+  vale para essas 30, não para as 1135.
+- As outras 1105, comparadas com os blocos do nosso programa:
+  - 349 já são início de bloco nosso (o upstream as lista como função, nós como bloco interno);
+  - 548 caem no meio de um bloco nosso;
+  - 208 estão fora de qualquer bloco. Dessas, 193 não aparecem em nenhum outro arquivo de `titles/mm3d/a32`
+    e só 3 têm uma palavra igual ao endereço no code.bin. Algumas nem são código (0x1082E0 = 0x007C16E0),
+    outras são prólogos sem referência (0x115E1C `push {r4, lr}`). As outras 11 estão em
+    `audited_dispatch_entries.csv`.
+- O upstream não tem descoberta própria (não existe `discover_functions.py`/`ctr_convert.py` nele): não havia
+  o que trazer por cherry-pick.
+- `25cea7c9`: `discover_functions.py` passa a seguir o Thumb sem precisar dos `thumb_ranges`. As entradas Thumb
+  são os alvos `thumb_call` e os ponteiros `address|1` no .text/.ro/.data que caem em bytes sem dono ARM. O
+  `whole_aot_thumb.walk` as decodifica só sobre esses bytes; os alvos ARM dos BLX imm viram `seed_roots`, e as
+  passadas se repetem até não sair alvo novo. O Thumb segue no interpretador. Dois testes sintéticos
+  falhavam antes da mudança: BLX de dentro do Thumb e ponteiro Thumb no .ro.
+- MM3D com a descoberta nova: 20 841 funções (eram 20 813), 1 243 767 instruções, 0 blocos sem dono, 488 s.
+  Cobertura das 1135: 33 viram entrada (26 das 30 do Thumb), 350 início de bloco, 548 meio de bloco, 204 fora.
+  Faltam 4 das 30 do Thumb (0x15AF6C, 0x301EEC, 0x61B9A0 e 0x61B9A8): o código Thumb que as chama só é
+  alcançado a partir do início de um intervalo ou de uma função listada no `thumb_ranges.csv` do upstream.
+  Nenhum código ARM ou Thumb que achamos chega a elas, e nenhum ponteiro aponta para elas.
+- generate: 20 838 funções, 1 655 939 instruções, 256 shards, 802 s com o discover.
+- OoT3D: o build de produto não usa `discover_functions.py` (só o `ctr_convert`, o `casar_funcoes` e uma sonda
+  de decomp o importam), e `whole_aot_program.py`/`whole_aot_cpp.py` não mudaram. Os shards do OoT3D ficam os
+  mesmos do critério (b).
+
+- Boot com `25cea7c9` (md5 `624b69425a7225dedf98aef24c69f949`, 163 s de build incremental): passou de 0x103E08 e
+  parou em **MissingBlock em 0x61A9B0**, com os mesmos 12 SVCs. LR = 0x1009F3 (Thumb), r0 = 0x61A9B0,
+  r4 = 0x64AAE8, r5 = 0x64AD28: é o laço Thumb que percorre os construtores estáticos.
+- A tabela 0x64AAE8–0x64AD28 tem 144 palavras **autorrelativas**: entrada = slot + palavra (0x64AAE8 +
+  0xFFFCFEC8 = 0x61A9B0). Nenhum ponteiro absoluto aponta para esses construtores. O fim 0x64AD28 é literal no
+  .text (0x1042C0/0x1042C4), o começo não é. A pesquisa externa (`2026-11-23-mm3d-pesquisa-externa.md`, linha
+  "Construtores estáticos") já registrava a tabela.
+- `9d5bd4da`: a descoberta lê, em volta de cada literal do .text que nomeia um endereço do .ro/.data, a
+  sequência de palavras slot + palavra que cai no .text (ARM alinhado a 4, ou Thumb ímpar), para trás e para
+  frente. Com 4 entradas ou mais a sequência vira tabela. No MM3D só passa a dos construtores (144 alvos: 141
+  ARM, 3 Thumb); as outras 41 sequências junto de um literal têm de 1 a 3 palavras. Três testes sintéticos:
+  tabela delimitada vira código (falhava antes), sequência curta não vira (falhava sem o mínimo), palavras sem
+  literal não viram.
+- Armadilha de ambiente: dois `sed` no mesmo segundo deixaram o `__pycache__` do `discover_functions` velho
+  (mesmo mtime e tamanho) e o teste rodou com a constante anterior. Apagar o `.pyc` resolveu.
+- MM3D com as duas mudanças: discover com 20 999 funções e 1 246 472 instruções, 0 blocos sem dono; generate
+  com 20 996 funções, 1 658 684 instruções e 256 shards; 1172 s no total.
+
+### Leva 6: primeiro quadro
+
+- Boot com `9d5bd4da` (md5 `e89814262cde0de2a9b05d1d5c74287e`, 428 s): sem MissingBlock. O probe roda 600 VBlanks,
+  1390 SVCs, 5 threads, faz GSP AcquireRight/RegisterInterruptRelayQueue e 3 TriggerCmdReqQueue, mas termina com
+  0 quadros. A thread 0 liga acelerômetro e giroscópio (hid:USER EnableGyroscopeLow) e espera o evento
+  `hid_gyroscope` sem prazo (WaitSynchronization1, pc 0x10570C).
+- Causa: a janela chama `AdvanceHidToCurrentTick` a cada quadro (`oot3d_native_a32_window_frame.cpp:2469`); o boot
+  probe nunca chamava, nem no upstream. `2ce3ebdc`: o probe avança o HID com a entrada neutra antes de cada VBlank.
+  A guarda nova em `test_bug_guards.py` falhava antes (241/241 agora).
+- **Primeiro quadro** (`2ce3ebdc`, md5 `9bd4ec870dc98f3e0d629fc4deb71428`):
+  - fronteiras de quadro (gsp_present): **294 em 600 VBlanks**, a primeira no VBlank 6, com intervalo de 2
+    VBlanks em 291 delas (30 quadros/s);
+  - commits do GSP: topo 294 e baixo 294, pela memória compartilhada (588); SetBufferSwap 0;
+  - 22 105 draws, 2050 conclusões de GPU e 7 739 434 escritas de registrador da PICA;
+  - 61 511 SVCs, 10 threads (8 esperando, 2 encerradas); nenhuma falta.
+  - Os 7 testes de host saíram com 0 nessa rodada.
+- `6dd980bf` (pedido do coordenador): `--seed-functions` no discover e no `ctr_convert` semeia com uma seleção
+  revisada (a do upstream no MM3D). Teste sintético: falhava antes, passa agora. A regeração com a semente foi
+  interrompida quando o primeiro quadro saiu, então o número de entradas que só ela traz ainda não foi medido.
+- O interpretador A32 como reserva para MissingBlock não é barato: `a32_thumb.cpp` interpreta só Thumb, e o A32 em
+  tempo de execução só roda blocos do registro (`PackedOp` decodificado na geração, em Python). Não foi feito.
+
 ## Decisões nas resoluções
 
 Leva 1:
@@ -167,6 +237,12 @@ Leva 2:
 
 ## Em aberto
 
+- Medir a semente do upstream (`--seed-functions titles/mm3d/a32/whole_aot_functions.json`): quantas entram
+  só por ela e quantas não fecham CFG.
+- Shard estável por endereço: um agente faz na branch `mm3d-shard`; depois é fazer o merge aqui e ligar para o MM3D.
+- O probe avança o HID com entrada neutra; os probes de MK7, SM3DL e OoT3D com essa mudança ainda não rodaram.
+- As 4 entradas ARM do Thumb que ainda faltam (0x15AF6C, 0x301EEC, 0x61B9A0, 0x61B9A8) e as 11 entradas de
+  despacho auditadas pelo upstream que caem fora dos nossos blocos.
 - Trazer o 65209ead (QueryMemory e o resto do kernel/APT que o boot do MM3D usa) e repetir o boot probe; o
   `e2af9560` já está aqui, então o próximo erro depois do QueryMemory deve ser outro do 65209ead ou além.
 - Boot probe do MK7 e do SM3DL não foi repetido depois da leva 2 (só os testes de host). As mudanças que tocam
