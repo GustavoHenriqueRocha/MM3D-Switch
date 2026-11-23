@@ -209,6 +209,34 @@ de host dos serviços CTR e da PICA verdes e boot probe do MM3D: até onde chega
   esses endereços. Agora, quando há semente, a descoberta sem semente roda primeiro e as entradas dela entram
   na semente. O teste sintético falhava antes.
 
+### Leva 8: serviços, shards estáveis, fronteiras dos sítios de patch e a semente medida
+
+- Da mm3d-servicos vieram, por cherry-pick, 43d2b82c (teclado do sistema para nomear arquivo), 49eddfa2 (=034405bd:
+  saída de uma thread não encerra o jogo, muda o OoT3D de propósito), 03bde086 (linha de falha com registradores)
+  e c6d96888 (pesquisa). Dois testes de guarda novos: `ResolveStoppedThreadRunKind` nos dois pontos do `Run()`, e
+  os ids de applet 0x201/0x401 e 0x202/0x402. A rodada de testes de host no Ryzen com `ed8613dc` deu os 7 testes ok.
+  Os arquivos da janela que só compilam no build do probe ainda não foram verificados naquela rodada: o build da
+  janela abortou, ver o item seguinte.
+- O build da janela abortava em 9 s com `ninja 1.13.2: build.cc:435 RefreshDyndepDependents: Assertion
+  'edge && !edge->outputs_ready()'`. O ShaderMake do NRI reescreve e o `.dd` (dyndep de módulos C++) é refeito no
+  meio do build. Contorno no script do Ryzen: refazer os 4 `CXX.dd` sozinhos e chamar o ninja de novo. O primeiro
+  build tinha passado porque a árvore era nova.
+- O merge da mm3d-shard (`fdfc24d0`) foi feito antes da regeração. O `whole_aot_cpp_manifest.json` fica em `cpp/`
+  e vai junto ao Ryzen.
+- `--supplemental-entries` (`bbed0722`, `dc50b5ac`): o ctr_convert repassa à descoberta os PCs de
+  `guest_patch_supplemental.csv` (736: as 571 fronteiras dos sítios de patch, mais os alvos da cola). A descoberta
+  os torna raízes, como o inventário do upstream, e início de bloco obrigatório. PC sobre literal é recusado.
+  Sem a raiz, 11 sítios não eram alcançados na passada sem semente (0x112D44, 0x14C218, 0x1D87D8..E4, 0x5B39B0,
+  0x5FEBBC, 0x61CE7C...). Resultado: 736 de 736 são início de bloco.
+- Semente completa (seleção upstream + dispatch auditado + sítios de patch + inline) com fatos inline e fronteiras:
+  - sem semente: 20 999 funções e 1 246 475 instruções;
+  - com semente: 21 944 funções e 1 247 468 instruções;
+  - 945 funções entram só pela semente. 351 delas já eram bloco interno sem semente; o resto traz 993 instruções
+    de código novo. Nenhuma função sem semente se perdeu (antes de `95a8d737` eram 3507);
+  - das 18 751 entradas da seleção upstream, 317 não viraram função: Thumb, literal ou fora do `.text`.
+
+  Comando da contagem: `discover_functions.py` sem `--seed-functions` contra o programa da regeração.
+
 ## Decisões nas resoluções
 
 Leva 1:
