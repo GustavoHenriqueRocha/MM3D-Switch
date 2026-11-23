@@ -1693,6 +1693,24 @@ Armadilhas do SM3DL (05/11), todas genéricas:
   sample executado está um quadro atrás: apresente o último snapshot executado da saída
   (`LatestSnapshotCompletion`), não o do último transfer capturado.
 
+### 8.5 NRO de outro título: produto Switch próprio (MM3D, 23/11)
+
+Um NRO por jogo, cada um na sua pasta do SD; nunca a do OoT3D. O que muda por jogo (detalhe em
+`docs/pesquisas/2026-11-23-mm3d-produto-switch.md`):
+
+- **Pasta do SD:** todo caminho do runtime usa `TRIAEVUM_SWITCH_SD_ROOT` (`fast/switch_sd_root.h`), padrão
+  `sdmc:/switch/oot3dre`. O produto escolhe outra por `-DTRIAEVUM_SWITCH_SD_DIR` via
+  `CMake/oot3d/switch_product.cmake` (`TRIAEVUM_SWITCH_PRODUCT=mm3d` → `/switch/mm3dre`). Guarda: nenhum
+  literal da pasta fora da macro (`test_bug_guards.py`, `check_sd_root_literals`).
+- **NACP e ícone:** no mesmo `switch_product.cmake` (`res/switch/<jogo>/icon.jpg`, 256x256).
+- **argv do NRO:** o padrão do OoT3D liga o TopScreen (só OoT3D) e o importador de dump do OoT3D; o
+  produto de outro jogo tem o argv dele (`--ui-profile oot3d`, ritmo nativo) e leva o `game/` pronto.
+- **Perfil de título:** PCs do `code.bin` do jogo (fronteira de quadro) vêm com as quatro primeiras palavras
+  de cada PC e só valem se o `code.bin` carregado confere (`CtrTitleGuestPcsMatch`); senão a do GSP. O gancho
+  vai direto ao provedor (`ObserveTitleFrameBoundaryBlock`), nunca à política de projeção do OoT3D.
+- **Build e SD:** `scripts/switch/build-mm3d.sh` (modo produto desligado, como a janela de PC) e
+  `scripts/switch/stage-mm3d.sh` (manifesto com caminhos relativos, RomFS PT-BR, pack de shaders, config).
+
 ---
 
 ## 9. Lacunas conhecidas deste guia

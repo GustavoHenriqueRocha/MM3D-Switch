@@ -68,6 +68,7 @@ bool ParseConfig(const char* text, Config& config) noexcept {
 } // namespace Oot3dNativeGame::GuardAlloc
 
 #if defined(__SWITCH__)
+#include "fast/switch_sd_root.h"
 #include <switch.h>
 
 #include <atomic>
@@ -92,7 +93,7 @@ extern char* fake_heap_end;
 namespace Oot3dNativeGame::GuardAlloc {
 namespace {
 
-constexpr const char* kConfigPath = "sdmc:/switch/oot3dre/config/guard_alloc";
+constexpr const char* kConfigPath = TRIAEVUM_SWITCH_SD_ROOT "/config/guard_alloc";
 
 Config gConfig;
 std::atomic<bool> gConfigured{false};  // config/guard_alloc lido

@@ -22,6 +22,7 @@
 #include "ship/config/ConsoleVariable.h"
 #include "ship/controller/physicaldevice/ConnectedPhysicalDeviceManager.h"
 #include "ship/resource/ResourceLoader.h"
+#include "fast/switch_sd_root.h"
 
 namespace {
 
@@ -35,7 +36,7 @@ std::string ResolveHostResourcePath(const std::filesystem::path& path) {
 
 #if defined(__SWITCH__)
 void RecordSwitchHostInitStage(const char* stage) {
-    std::ofstream stream("sdmc:/switch/oot3dre/boot-status.txt",
+    std::ofstream stream(TRIAEVUM_SWITCH_SD_ROOT "/boot-status.txt",
                          std::ios::trunc);
     if (!stream) {
         return;

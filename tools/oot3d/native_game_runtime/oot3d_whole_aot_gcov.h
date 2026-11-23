@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <string>
 #include <sys/stat.h>
+#include "fast/switch_sd_root.h"
 
 extern "C" void __gcov_dump(void);
 extern "C" void __gcov_reset(void);
@@ -28,7 +29,7 @@ namespace Oot3dNativeGame {
 #if defined(OOT3D_WHOLE_AOT_GCOV_GENERATE)
 
 #ifndef OOT3D_WHOLE_AOT_GCOV_DIR
-#define OOT3D_WHOLE_AOT_GCOV_DIR "sdmc:/switch/oot3dre/pgo"
+#define OOT3D_WHOLE_AOT_GCOV_DIR TRIAEVUM_SWITCH_SD_ROOT "/pgo"
 #endif
 
 // Host frames between flushes (3 to 6 minutes of play); each flush stalls

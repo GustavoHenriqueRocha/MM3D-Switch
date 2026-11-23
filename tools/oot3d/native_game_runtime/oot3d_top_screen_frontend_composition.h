@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include "fast/switch_sd_root.h"
 
 namespace Oot3dNativeGame {
 
@@ -98,7 +99,7 @@ inline void SetTopScreenMenuBackdropForTesting(std::optional<bool> enabled) noex
         return forced != 0;
     static const bool enabled = [] {
 #if defined(__SWITCH__)
-        std::ifstream file("sdmc:/switch/oot3dre/config/topscreen_menu_backdrop");
+        std::ifstream file(TRIAEVUM_SWITCH_SD_ROOT "/config/topscreen_menu_backdrop");
         std::string text;
         if (!file || !std::getline(file, text))
             return true;

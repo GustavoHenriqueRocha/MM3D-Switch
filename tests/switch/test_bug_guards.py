@@ -238,7 +238,7 @@ GUARDS = [
           test="oot3d_native_status_file_tests (TestPostNeverWaits)"),
     Guard("boot-status: config/async_status_writes fica ligada quando o arquivo não existe",
           "tools/oot3d/native_game_runtime/oot3d_native_status_file.h",
-          r'"sdmc:/switch/oot3dre/config/async_status_writes"\);\s+if \(!input\) return true;',
+          r'TRIAEVUM_SWITCH_SD_ROOT "/config/async_status_writes"\);\s+if \(!input\) return true;',
           test="oot3d_native_status_file_tests (TestSwitch)"),
     Guard("boot-status: toda escrita passa pelo escritor único, então um heartbeat na fila nunca "
           "sobrescreve uma etapa do boot nem completed/failed",
@@ -246,7 +246,7 @@ GUARDS = [
           r'void WriteSwitchBootStage\(const char\* stage\) \{\s+'
           r'\(void\)Oot3dNativeGame::SwitchBootStatusFile\(\)\.WriteNow\(FormatSwitchBootStage\(stage\)\);',
           test="oot3d_native_status_file_tests (TestWriteNowWins)",
-          forbid=r'std::ofstream stream\("sdmc:/switch/oot3dre/boot-status\.txt"'),
+          forbid=r'std::ofstream stream\((?:"sdmc:/switch/oot3dre|TRIAEVUM_SWITCH_SD_ROOT ")/boot-status\.txt"'),
     Guard("boot-status: completed/failed passam pelo mesmo escritor do heartbeat",
           "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
           r'void WriteSwitchBootStatus\(.*?Oot3dNativeGame::SwitchBootStatusFile\(\)\.WriteNow\(text\);',
@@ -434,7 +434,7 @@ GUARDS = [
           r'\{0x004A0338U, "AudioEffect_ProcessStereoReverb"\}'),
     Guard("Tempo por thread guest só com gpu_timing/thread_timing (mediu o som: ~1,2 ms/quadro, tour23)",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
-          r'SetThreadTimingEnabled\(\s*std::ifstream\("sdmc:/switch/oot3dre/config/gpu_timing"\)'),
+          r'SetThreadTimingEnabled\(\s*std::ifstream\(TRIAEVUM_SWITCH_SD_ROOT "/config/gpu_timing"\)'),
     Guard("config/audio_deferred \"0\" sem quebra de linha era lido como ligado (good() falso no EOF)",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
           r'const bool present = audioDeferredFile\.good\(\);.*?deferDspAudio = !present',
@@ -537,8 +537,8 @@ GUARDS = [
     Guard("tour16 (pgo5k): padrões do pacing voltam aos do pgo5i (espera contada, margem 0, sem glFlush antes do pacer)",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_frame.cpp",
           r'bool gCountRenderWait = true;.*?bool gFlushBeforePacing = false;'
-          r'.*?!std::ifstream\("sdmc:/switch/oot3dre/config/interp_cpu_exclude_wait"\)'
-          r'.*?std::ifstream\("sdmc:/switch/oot3dre/config/gl_pacing_flush"\)\.good\(\)',
+          r'.*?!std::ifstream\(TRIAEVUM_SWITCH_SD_ROOT "/config/interp_cpu_exclude_wait"\)'
+          r'.*?std::ifstream\(TRIAEVUM_SWITCH_SD_ROOT "/config/gl_pacing_flush"\)\.good\(\)',
           "oot3d_native_interpolation_pacing_tests (margem padrão 0)"),
     Guard("tour16 (pgo5k): carimbo do acquire na ordem do pgo5i salvo config/gl_acquire_stamp_before_flush",
           "runtime/three_ds_recomp/src/fast/backends/gfx_opengl.cpp",
@@ -824,6 +824,41 @@ GUARDS = [
     Guard("[compatibilidade] o save do OoT3D no Switch continua em sdmc:/switch/oot3dre/savedata",
           "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
           r'const_cast<char\*>\("--save-data"\),\s+const_cast<char\*>\("sdmc:/switch/oot3dre/savedata"\)'),
+    # --- 23/11: produto Switch do MM3D (docs/pesquisas/2026-11-23-mm3d-produto-switch.md) ---
+    # Um NRO por jogo, cada um na sua pasta do SD. A pasta virou a macro
+    # TRIAEVUM_SWITCH_SD_ROOT, que no OoT3D é o mesmo literal de sempre.
+    Guard("[compatibilidade] o OoT3D continua em sdmc:/switch/oot3dre: o padrão da pasta do produto não muda",
+          "runtime/three_ds_recomp/include/fast/switch_sd_root.h",
+          r'#ifndef TRIAEVUM_SWITCH_SD_DIR\s+#define TRIAEVUM_SWITCH_SD_DIR "/switch/oot3dre"\s+#endif\s+'
+          r'#define TRIAEVUM_SWITCH_SD_ROOT "sdmc:" TRIAEVUM_SWITCH_SD_DIR',
+          "tests/switch/test_produto_mm3d.py (SwitchProductCMake)"),
+    Guard("[compatibilidade] o produto oot3d (padrão) não ganha definição de compilação: objetos do OoT3D iguais",
+          "CMake/oot3d/switch_product.cmake",
+          r'set\(TRIAEVUM_SWITCH_PRODUCT "oot3d" CACHE STRING.*?'
+          r'if\(TRIAEVUM_SWITCH_PRODUCT STREQUAL "oot3d"\)\s+set\(TRIAEVUM_SWITCH_SD_DIR "/switch/oot3dre"\)'
+          r'(?:(?!add_compile_definitions).)*?elseif\(TRIAEVUM_SWITCH_PRODUCT STREQUAL "mm3d"\)',
+          "tests/switch/test_produto_mm3d.py (test_oot3d_padrao_nao_muda_nada)"),
+    Guard("MM3D: o NRO dele não importa dump do OoT3D nem usa o argv do OoT3D (TopScreen, fps60)",
+          "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
+          r'#if !defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)\s+if \(argc <= 1\) \{\s+if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)'
+          r'.*?#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\).*?const_cast<char\*>\("oot3d"\),'
+          r'.*?#else\s+std::array<char\*, 21> homebrewArguments\{'),
+    Guard("perfil de título: manifesto sem program id ou com o do OoT3D continua no perfil do OoT3D (antes do MM3D)",
+          "tools/oot3d/native_game_runtime/ctr_title_profile.h",
+          r'SelectCtrTitleProfile\(std::optional<uint64_t> titleId\) \{\s+'
+          r'if \(!titleId\.has_value\(\) \|\| IsOot3dTitleId\(\*titleId\)\) \{\s+return Oot3dTitleProfile\(titleId\);',
+          "ctr_title_profile_tests (TestSelection)"),
+    Guard("MM3D: os PCs de fronteira só valem com as palavras de guarda do code.bin (Rev 0 tem o mesmo program id)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'CtrFrameBoundarySource::TitleGuestPcs\) \{.*?CtrTitleGuestPcsMatch\(.*?ReadCodeBinWord\(.*?'
+          r'if \(!sitesMatch\)\s+Oot3dNativeGame::FallBackToGspFrameBoundary\(titleProfile\);',
+          "ctr_title_profile_tests (TestGuardWords)"),
+    Guard("MM3D: ganchos da fronteira vão direto ao provedor, nunca à política de projeção do OoT3D; o OoT3D segue nela",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'titleFrameBoundaryHooksOnly =\s+genericTitle && !blockEntryHooks\.empty\(\) && !blockEntryForAll;\s+'
+          r'blockEntryPolicy = titleFrameBoundaryHooksOnly\s+\? &ObserveTitleFrameBoundaryBlock\s+'
+          r': &ApplyNativeWidescreenProjectionPolicy;',
+          "ctr_title_profile_tests (TestProvider)"),
     Guard("captura .png gravava BMP (primeira imagem do Mario em PNG)",
           "tools/oot3d/native_demo_host/oot3d_demo_host_screenshot.cpp",
           r'const bool png = ScreenshotPathIsPng\(screenshotPath\);.*?WritePngFromRgb8Framebuffer',
@@ -1054,7 +1089,7 @@ GUARDS = [
           r'.*?oot3d_native_process_manifest\.json'),
     Guard("[decisão] config/no_rom_import desliga a importação do dump (o boot lê o game/ como antes)",
           "tools/oot3d/native_game_runtime/oot3d_switch_rom_import.cpp",
-          r'kDisabled = "sdmc:/switch/oot3dre/config/no_rom_import";.*?bool RunSwitchRomImport\(\) \{\s+'
+          r'kDisabled = TRIAEVUM_SWITCH_SD_ROOT "/config/no_rom_import";.*?bool RunSwitchRomImport\(\) \{\s+'
           r'std::error_code error;\s+if \(fs::exists\(kDisabled, error\)\)\s+return true;'),
     Guard("importação do dump: o FS do Horizon não renomeia por cima de arquivo existente (apaga antes)",
           "tools/oot3d/native_game_runtime/oot3d_rom_import.cpp",
@@ -1117,6 +1152,39 @@ def check_overrides() -> str | None:
     return None
 
 
+# Literal da pasta do OoT3D no SD fora da macro do produto: o NRO do MM3D
+# gravaria na pasta do Zelda. Só ficam o argv padrão do OoT3D (bloco #else de
+# oot3d_native_game.cpp) e a pasta de save DO OoT3D (constante semântica).
+SD_ROOT_LITERAL_ALLOWED = {
+    "tools/oot3d/native_game_runtime/oot3d_native_game.cpp": 7,
+    "tools/oot3d/native_game_runtime/oot3d_native_a32_ctr_save_safety.h": 1,
+    # o padrão da macro (OoT3D)
+    "runtime/three_ds_recomp/include/fast/switch_sd_root.h": 1,
+}
+
+
+def check_sd_root_literals() -> str | None:
+    literal = re.compile(r'"[^"\n]*(?:sdmc:)?/switch/oot3dre')
+    found = {}
+    for top in ("runtime", "tools"):
+        for path in (ROOT / top).rglob("*"):
+            if path.suffix not in (".cpp", ".h") or path.name.endswith("_tests.cpp"):
+                continue
+            count = 0
+            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+                if line.lstrip().startswith("//"):
+                    continue
+                count += len(literal.findall(line.split("//")[0] if line.count('"') % 2 == 0 else line))
+            if count:
+                found[path.relative_to(ROOT).as_posix()] = count
+    extra = {name: count for name, count in found.items()
+             if count > SD_ROOT_LITERAL_ALLOWED.get(name, 0)}
+    if extra:
+        return "literal da pasta do OoT3D fora de TRIAEVUM_SWITCH_SD_ROOT: " + ", ".join(
+            f"{name} ({count})" for name, count in sorted(extra.items()))
+    return None
+
+
 def main() -> int:
     if "--list" in sys.argv:
         for guard in GUARDS:
@@ -1131,7 +1199,11 @@ def main() -> int:
     print(("FAIL " if error else "ok   ") + "5 substituições VFP seguem desligadas"
           + (f"\n     {error}" if error else ""))
     failures += error is not None
-    print(f"{len(GUARDS) + 1 - failures}/{len(GUARDS) + 1} guardas ok")
+    error = check_sd_root_literals()
+    print(("FAIL " if error else "ok   ") + "pasta do SD só pela macro do produto (fora o argv e o save do OoT3D)"
+          + (f"\n     {error}" if error else ""))
+    failures += error is not None
+    print(f"{len(GUARDS) + 2 - failures}/{len(GUARDS) + 2} guardas ok")
     return 1 if failures else 0
 
 

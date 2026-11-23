@@ -33,6 +33,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include "fast/switch_sd_root.h"
 
 namespace Oot3dNativeGame {
 
@@ -191,7 +192,7 @@ class StatusFileWriter final {
     std::atomic<uint64_t> mSyncNanoseconds{0};
 };
 
-inline constexpr const char* kSwitchBootStatusPath = "sdmc:/switch/oot3dre/boot-status.txt";
+inline constexpr const char* kSwitchBootStatusPath = TRIAEVUM_SWITCH_SD_ROOT "/boot-status.txt";
 
 // O boot-status.txt do processo (Switch): as etapas do boot, o heartbeat e o
 // estado final passam todos por este único escritor.
@@ -206,7 +207,7 @@ inline StatusFileWriter& SwitchBootStatusFile() {
 // TRIAEVUM_ASYNC_STATUS_WRITES=1 (desligado sem ela; lá nada posta).
 inline bool ReadNativeAsyncStatusWrites() {
 #if defined(__SWITCH__)
-    std::ifstream input("sdmc:/switch/oot3dre/config/async_status_writes");
+    std::ifstream input(TRIAEVUM_SWITCH_SD_ROOT "/config/async_status_writes");
     if (!input) return true;
     std::string text;
     std::getline(input, text);

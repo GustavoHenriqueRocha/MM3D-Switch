@@ -57,6 +57,7 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "fast/switch_sd_root.h"
 
 namespace Fast {
 namespace {
@@ -107,8 +108,8 @@ float ReadPicaGlResolutionScale() {
             if (!file || !std::getline(file, text)) return std::nullopt;
             return text;
         };
-        const auto docked = readFirstLine("sdmc:/switch/oot3dre/config/resolution_scale_docked");
-        const auto common = readFirstLine("sdmc:/switch/oot3dre/config/resolution_scale");
+        const auto docked = readFirstLine(TRIAEVUM_SWITCH_SD_ROOT "/config/resolution_scale_docked");
+        const auto common = readFirstLine(TRIAEVUM_SWITCH_SD_ROOT "/config/resolution_scale");
         return PicaGlScale::SelectResolutionScale(
             docked ? &*docked : nullptr, common ? &*common : nullptr,
             appletGetOperationMode() == AppletOperationMode_Console);
@@ -125,7 +126,7 @@ float ReadPicaGlResolutionScale() {
 bool ReadPicaGlLean() {
     static const bool lean = [] {
 #if defined(__SWITCH__)
-        std::ifstream file("sdmc:/switch/oot3dre/config/gl_lean");
+        std::ifstream file(TRIAEVUM_SWITCH_SD_ROOT "/config/gl_lean");
         std::string text;
         if (!file || !std::getline(file, text)) {
             return true;
@@ -150,7 +151,7 @@ static_assert(PicaGlGpuLean::kGlKeep == GL_KEEP);
 bool ReadPicaGlGpuLean() {
     static const bool lean = [] {
 #if defined(__SWITCH__)
-        std::ifstream file("sdmc:/switch/oot3dre/config/gl_gpu_lean");
+        std::ifstream file(TRIAEVUM_SWITCH_SD_ROOT "/config/gl_gpu_lean");
         std::string text;
         if (!file || !std::getline(file, text)) {
             return true;
@@ -169,7 +170,7 @@ uint64_t ReadPicaGlTextureBudget() {
     static const uint64_t budget = [] {
         const uint64_t fallback = PicaGlResidency::Policy{}.BudgetBytes;
 #if defined(__SWITCH__)
-        std::ifstream file("sdmc:/switch/oot3dre/config/gl_texture_budget_mb");
+        std::ifstream file(TRIAEVUM_SWITCH_SD_ROOT "/config/gl_texture_budget_mb");
         std::string text;
         if (!file || !std::getline(file, text)) {
             return fallback;
@@ -194,7 +195,7 @@ std::optional<std::string> ReadPicaGlConfigText(const char* file,
                                                 const char* environment) {
 #if defined(__SWITCH__)
     (void)environment;
-    std::ifstream stream(std::string("sdmc:/switch/oot3dre/config/") + file);
+    std::ifstream stream(std::string(TRIAEVUM_SWITCH_SD_ROOT "/config/") + file);
     std::string text;
     if (!stream || !std::getline(stream, text)) {
         return std::nullopt;
@@ -216,7 +217,7 @@ bool ReadPicaGlSwitch(const char* file, const char* environment, bool absent,
                       bool empty) {
 #if defined(__SWITCH__)
     (void)environment;
-    std::ifstream stream(std::string("sdmc:/switch/oot3dre/config/") + file);
+    std::ifstream stream(std::string(TRIAEVUM_SWITCH_SD_ROOT "/config/") + file);
     if (!stream) {
         return absent;
     }
@@ -503,7 +504,7 @@ constexpr GLbitfield kPicaGlMapCoherent = 0x0080U;
 
 PicaGlBufferStorageProc PicaGlPersistentStreamStorage() {
     std::error_code error;
-    if (!std::filesystem::exists("sdmc:/switch/oot3dre/config/gl_thread", error)) {
+    if (!std::filesystem::exists(TRIAEVUM_SWITCH_SD_ROOT "/config/gl_thread", error)) {
         return nullptr;
     }
     GLint count = 0;
@@ -704,7 +705,7 @@ GLuint LinkPicaGlProgram(std::string_view vertexSource, std::string_view fragmen
 // game links records its translated sources on the SD card, and the next
 // launch links them all before the first draw (StartPicaGlWarmup) instead of
 // stalling for ~0.1-0.4 s at each first use during play.
-constexpr const char* kPicaGlProgramCacheDirectory = "sdmc:/switch/oot3dre/shadercache";
+constexpr const char* kPicaGlProgramCacheDirectory = TRIAEVUM_SWITCH_SD_ROOT "/shadercache";
 constexpr uint32_t kPicaGlProgramSourceMagic = 0x31534750U; // "PGS1"
 
 struct PicaGlWarmup {
@@ -855,7 +856,7 @@ PicaGlProgram BuildPicaGlProgram(const GfxNativePicaDrawView& draw) {
         glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &binaryFormats);
         std::error_code error;
         if (binaryFormats > 0 ||
-            std::filesystem::exists("sdmc:/switch/oot3dre/config/shader_warmup", error)) {
+            std::filesystem::exists(TRIAEVUM_SWITCH_SD_ROOT "/config/shader_warmup", error)) {
             StartPicaGlWarmup();
         }
         return true;
@@ -1882,7 +1883,7 @@ void GfxRenderingAPIOGL::InitNativePica() {
 #if defined(__SWITCH__)
         // Own file: logs/glthread.txt is rewritten after this, when the
         // context moves to the render thread.
-        if (FILE* log = std::fopen("sdmc:/switch/oot3dre/logs/gl_streams.txt", "w")) {
+        if (FILE* log = std::fopen(TRIAEVUM_SWITCH_SD_ROOT "/logs/gl_streams.txt", "w")) {
             std::fprintf(log, "persistent_streams=%d\n",
                          state.UniformRing.Persistent && state.VertexRing.Persistent &&
                                  state.IndexRing.Persistent ? 1 : 0);

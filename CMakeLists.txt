@@ -211,6 +211,9 @@ set(THREE_DS_RECOMP_ENABLE_VULKAN ${OOT3D_ENABLE_VULKAN_RENDERER} CACHE BOOL
     "Build the native 3DS Vulkan backend" FORCE)
 # Before the sub-projects, so the build tree's root test file includes theirs.
 enable_testing()
+# Antes de qualquer alvo: a pasta do SD do MM3D entra em todos eles.
+include(CMake/oot3d/switch_product.cmake)
+
 add_subdirectory(runtime/triaevum_module
     ${CMAKE_BINARY_DIR}/triaevum_module)
 add_subdirectory(runtime/three_ds_recomp

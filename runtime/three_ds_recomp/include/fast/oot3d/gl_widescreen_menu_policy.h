@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include "fast/switch_sd_root.h"
 
 namespace Fast::Oot3d {
 
@@ -48,7 +49,7 @@ namespace Fast::Oot3d {
     static const bool enabled = [] {
         constexpr bool kDefault = true;
 #if defined(__SWITCH__)
-        std::ifstream file("sdmc:/switch/oot3dre/config/widescreen_menus");
+        std::ifstream file(TRIAEVUM_SWITCH_SD_ROOT "/config/widescreen_menus");
         std::string text;
         if (!file || !std::getline(file, text))
             return kDefault;
@@ -239,7 +240,7 @@ inline constexpr float kGlWidescreenAnisotropyTolerance = 0.03F;
     static const bool enabled = [] {
         constexpr bool kDefault = true;
 #if defined(__SWITCH__)
-        std::ifstream file("sdmc:/switch/oot3dre/config/widescreen_menu_corners");
+        std::ifstream file(TRIAEVUM_SWITCH_SD_ROOT "/config/widescreen_menu_corners");
         std::string text;
         if (!file || !std::getline(file, text))
             return kDefault;
@@ -320,7 +321,7 @@ inline constexpr std::int32_t kGlWidescreenCornerHeight = 40; // linhas
     static const bool enabled = [] {
         constexpr bool kDefault = true;
 #if defined(__SWITCH__)
-        std::ifstream file("sdmc:/switch/oot3dre/config/menu_nearest");
+        std::ifstream file(TRIAEVUM_SWITCH_SD_ROOT "/config/menu_nearest");
         std::string text;
         if (!file || !std::getline(file, text))
             return kDefault;
@@ -651,14 +652,14 @@ struct GlWidescreenDrawLogFacts {
 [[nodiscard]] inline const std::string& GlWidescreenMenusLogPath() {
     static const std::string path = []() -> std::string {
 #if defined(__SWITCH__)
-        std::ifstream file("sdmc:/switch/oot3dre/config/widescreen_menus_log");
+        std::ifstream file(TRIAEVUM_SWITCH_SD_ROOT "/config/widescreen_menus_log");
         if (!file)
             return {};
         std::string text;
         std::getline(file, text);
         if (!ParseGlWidescreenSetting(text, true))
             return {};
-        return "sdmc:/switch/oot3dre/logs/widescreen_menus.txt";
+        return TRIAEVUM_SWITCH_SD_ROOT "/logs/widescreen_menus.txt";
 #else
         const char* value = std::getenv("TRIAEVUM_GL_WIDESCREEN_MENUS_LOG");
         return value == nullptr ? std::string{} : std::string(value);

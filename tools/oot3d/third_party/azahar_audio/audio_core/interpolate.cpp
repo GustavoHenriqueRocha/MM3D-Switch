@@ -19,6 +19,7 @@
 #include <arm_neon.h>
 #endif
 #include "common/assert.h"
+#include "fast/switch_sd_root.h"
 
 namespace AudioCore::AudioInterp {
 
@@ -519,7 +520,7 @@ std::atomic<int> g_override{-1};
 
 Quality ReadConfiguredQuality() {
 #if defined(__SWITCH__)
-    constexpr const char* source = "sdmc:/switch/oot3dre/config/audio_interpolation";
+    constexpr const char* source = TRIAEVUM_SWITCH_SD_ROOT "/config/audio_interpolation";
     std::ifstream file(source);
     if (!file) return Quality::Original;
     const std::string text((std::istreambuf_iterator<char>(file)),

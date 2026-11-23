@@ -41,6 +41,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include "fast/switch_sd_root.h"
 
 namespace Oot3dNativeGame {
 
@@ -159,7 +160,7 @@ inline void SetMasterQuestUnlockOptionForTesting(std::optional<bool> enabled) no
         return forced != 0;
     static const bool enabled = [] {
 #if defined(__SWITCH__)
-        std::ifstream file("sdmc:/switch/oot3dre/config/unlock_master_quest");
+        std::ifstream file(TRIAEVUM_SWITCH_SD_ROOT "/config/unlock_master_quest");
         if (!file)
             return false;
         std::string text;

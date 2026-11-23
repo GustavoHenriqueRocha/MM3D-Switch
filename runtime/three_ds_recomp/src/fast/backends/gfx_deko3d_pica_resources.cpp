@@ -10,15 +10,16 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include "fast/switch_sd_root.h"
 
 namespace Fast::Deko3d {
 namespace {
 constexpr uint32_t kDescriptorBytes = 32U;
 constexpr uint32_t kStagingAlignment = 256U;
-constexpr const char* kBudgetPath = "sdmc:/switch/oot3dre/config/gl_texture_budget_mb";
+constexpr const char* kBudgetPath = TRIAEVUM_SWITCH_SD_ROOT "/config/gl_texture_budget_mb";
 // Present = load the Azahar-style texture pack (tex1_WxH_HASH_fmt_mip0.png). First line: its folder.
-constexpr const char* kTexturePackPath = "sdmc:/switch/oot3dre/config/texture_pack";
-constexpr const char* kTexturePackDefaultFolder = "sdmc:/switch/oot3dre/textures";
+constexpr const char* kTexturePackPath = TRIAEVUM_SWITCH_SD_ROOT "/config/texture_pack";
+constexpr const char* kTexturePackDefaultFolder = TRIAEVUM_SWITCH_SD_ROOT "/textures";
 // Pack images are big (4x a native one); more than this per frame waits for the next frames.
 constexpr uint64_t kReplacementBytesPerFrame = 16ULL << 20;
 // The replacement lives under the native key with this mixed into the content hash.

@@ -5,13 +5,14 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include "fast/switch_sd_root.h"
 
 namespace Fast {
 
 bool Deko3dRendererSelected() {
 #if defined(__SWITCH__)
     static const bool selected = [] {
-        std::ifstream file("sdmc:/switch/oot3dre/config/renderer");
+        std::ifstream file(TRIAEVUM_SWITCH_SD_ROOT "/config/renderer");
         if (!file) {
             return false;
         }

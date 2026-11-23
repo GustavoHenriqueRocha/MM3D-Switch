@@ -34,6 +34,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include "fast/switch_sd_root.h"
 
 namespace Oot3dNativeGame {
 
@@ -63,7 +64,7 @@ inline NativeOffloadOptions ReadNativeOffloadOptions() {
     NativeOffloadOptions options;
 #if defined(__SWITCH__)
     const auto part = [](const char* name) {
-        std::ifstream input(std::string("sdmc:/switch/oot3dre/config/offload_") + name);
+        std::ifstream input(std::string(TRIAEVUM_SWITCH_SD_ROOT "/config/offload_") + name);
         if (!input) return true;
         std::string text;
         std::getline(input, text);

@@ -21,6 +21,7 @@
 #include <thread>
 #include <utility>
 #include <sstream>
+#include "fast/switch_sd_root.h"
 
 namespace Fast::Deko3d {
 namespace {
@@ -35,7 +36,7 @@ std::deque<std::string> gLogQueue;
 std::thread gLogThread;
 bool gLogStop = false;
 bool gLogTruncated = false;  // writer thread (or FlushLog with it stopped)
-constexpr const char* kLogPath = "sdmc:/switch/oot3dre/logs/deko3d.txt";
+constexpr const char* kLogPath = TRIAEVUM_SWITCH_SD_ROOT "/logs/deko3d.txt";
 
 void WriteLogLines(std::deque<std::string>& lines) {
     FILE* file = std::fopen(kLogPath, gLogTruncated ? "a" : "w");
@@ -232,15 +233,15 @@ bool Device::Create(uint32_t width, uint32_t height, std::string* error) {
     // Window images: render target + present, compressed (not on the
     // present thread: dkQueuePresentImage decompresses them, nwindow alone
     // does not).
-    if (std::FILE* file = std::fopen("sdmc:/switch/oot3dre/config/deko3d_present_thread", "rb")) {
+    if (std::FILE* file = std::fopen(TRIAEVUM_SWITCH_SD_ROOT "/config/deko3d_present_thread", "rb")) {
         std::fclose(file);
         mPresentThreaded = true;
-        if (std::FILE* mailbox = std::fopen("sdmc:/switch/oot3dre/config/deko3d_present_mailbox", "rb")) {
+        if (std::FILE* mailbox = std::fopen(TRIAEVUM_SWITCH_SD_ROOT "/config/deko3d_present_mailbox", "rb")) {
             std::fclose(mailbox);
             mMailbox = true;
         }
     }
-    if (std::FILE* file = std::fopen("sdmc:/switch/oot3dre/config/deko3d_swapchain_images", "rb")) {
+    if (std::FILE* file = std::fopen(TRIAEVUM_SWITCH_SD_ROOT "/config/deko3d_swapchain_images", "rb")) {
         unsigned count = 0;
         if (std::fscanf(file, "%u", &count) == 1 && count >= 2U && count <= kMaxSwapchainImages) {
             mSwapchainCount = count;
@@ -311,7 +312,7 @@ bool Device::Create(uint32_t width, uint32_t height, std::string* error) {
     }
     mTimestamps = MakeBlock(DK_MEMBLOCK_ALIGNMENT, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                             "timestamps");
-    if (std::FILE* file = std::fopen("sdmc:/switch/oot3dre/config/deko3d_sync_check", "rb")) {
+    if (std::FILE* file = std::fopen(TRIAEVUM_SWITCH_SD_ROOT "/config/deko3d_sync_check", "rb")) {
         char word[64];
         while (std::fscanf(file, "%63s", word) == 1) {
             if (std::strcmp(word, "nowait") == 0) {

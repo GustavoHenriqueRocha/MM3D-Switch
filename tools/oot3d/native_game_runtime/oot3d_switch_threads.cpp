@@ -29,6 +29,7 @@
 
 #include "oot3d_switch_threads.h"
 #include "oot3d_hang_watchdog.h"
+#include "fast/switch_sd_root.h"
 
 extern "C" int __real_pthread_create(pthread_t* thread, const pthread_attr_t* attr,
                                      void* (*start)(void*), void* arg);
@@ -40,7 +41,7 @@ namespace Oot3dNativeGame {
 namespace {
 
 constexpr size_t kMinimumStackSize = 4U * 1024U * 1024U;
-constexpr const char* kLayoutPath = "sdmc:/switch/oot3dre/config/thread_layout";
+constexpr const char* kLayoutPath = TRIAEVUM_SWITCH_SD_ROOT "/config/thread_layout";
 
 std::atomic<int> gNextCore{1};
 
