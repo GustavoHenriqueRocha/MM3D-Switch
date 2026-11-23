@@ -1111,6 +1111,19 @@ GUARDS = [
           "tools/oot3d/native_game_runtime/oot3d_switch_rom_import.cpp",
           r'if \(!failure\.empty\(\)\) \{.*?return false;\s+\}.*?if \(\*button & HidNpadButton_Y\) \{\s+try \{\s+ri::RemoveSource\(plan->Input\);',
           forbid=r'RemoveSource\((?!plan->Input\);)'),
+    # --- 23/11: regerar o MM3D com 158 funções novas mudava 123 de 256 shards (hash espalha) ---
+    # O conversor usa address-append (as antigas ficam no shard do manifesto anterior, as novas vão
+    # para shards de acréscimo); o OoT3D segue no affinity do CMake e não pode mudar de C++.
+    # Ver docs/pesquisas/2026-11-23-shards-estaveis.md.
+    Guard("[decisão] títulos do conversor: shards com acréscimo, só os tocados recompilam",
+          "tools/ctr/ctr_convert.py",
+          r'"--shards", "256",.*?"--shard-strategy", "address-append"\]',
+          "test_whole_aot_cpp (AddressAppendShardingTests)"),
+    Guard("[decisão] OoT3D: a estratégia de shards do CMake fica no affinity (C++ idêntico ao de antes)",
+          "CMake/oot3d/native_runtime.cmake",
+          r'set\(OOT3D_WHOLE_AOT_SHARD_STRATEGY "affinity" CACHE STRING',
+          "test_whole_aot_cpp (AddressShardingTests.test_other_strategies_are_byte_identical)",
+          forbid=r'OOT3D_WHOLE_AOT_SHARD_STRATEGY "address'),
 ]
 
 # Substituições nativas com VFP que custam mais que a tradução: precisam continuar
