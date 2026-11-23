@@ -165,6 +165,7 @@ class Mm3dWindowSession;
 }
 
 namespace Oot3dA32Window {
+struct Mm3dBlockEntryDispatch;
 
 #if defined(__SWITCH__)
 inline size_t gSwitchBlockHookCount = 0U;
@@ -452,6 +453,8 @@ private:
   // mm3d_window_session.h). Nulo fora dela. shared_ptr: o tipo fica completo
   // só nos arquivos que o usam (setup e savestate, com TRIAEVUM_MM3D_SINGLE_SCREEN).
   std::shared_ptr<Oot3dNativeGame::Mm3dWindowSession> mm3dSingleScreen;
+  // Usuário do despachante de blocos da tela única (window_setup.cpp).
+  std::shared_ptr<Mm3dBlockEntryDispatch> mm3dBlockDispatch;
   bool genericTitle = false;
   // Genérico sem nenhum gancho: nenhum callback de entrada de bloco.
   bool genericTitleWithoutHooks = false;

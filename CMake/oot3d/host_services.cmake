@@ -337,8 +337,10 @@ oot3d_target_defaults(oot3d_mm3d_guest_patch_boundaries_tests FOLDER Tests)
 # dele roda, um sítio por PC candidato. Sem o overlay de botões do upstream.
 add_library(oot3d_mm3d_single_screen STATIC EXCLUDE_FROM_ALL
     titles/mm3d/adapter/mm3d_single_screen.cpp
+    titles/mm3d/adapter/mm3d_ui_composition.cpp
     titles/mm3d/adapter/mm3d_window_session.cpp)
-target_link_libraries(oot3d_mm3d_single_screen PUBLIC oot3d_mm3d_restoration)
+target_link_libraries(oot3d_mm3d_single_screen PUBLIC oot3d_mm3d_restoration
+    oot3d_native_pica_frontend)
 oot3d_target_defaults(oot3d_mm3d_single_screen FOLDER Tools)
 add_executable(oot3d_mm3d_single_screen_tests EXCLUDE_FROM_ALL
     titles/mm3d/adapter/mm3d_single_screen_tests.cpp)
@@ -360,6 +362,16 @@ add_executable(oot3d_mm3d_window_session_tests EXCLUDE_FROM_ALL
     titles/mm3d/adapter/mm3d_window_session_tests.cpp)
 target_link_libraries(oot3d_mm3d_window_session_tests PRIVATE oot3d_mm3d_single_screen)
 oot3d_target_defaults(oot3d_mm3d_window_session_tests FOLDER Tests)
+add_executable(oot3d_mm3d_ui_composition_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_ui_composition_tests.cpp)
+target_link_libraries(oot3d_mm3d_ui_composition_tests PRIVATE oot3d_mm3d_single_screen)
+oot3d_target_defaults(oot3d_mm3d_ui_composition_tests FOLDER Tests)
+# O gancho do construtor de frustum (OoT3D e MM3D), só cabeçalho + a política de FOV.
+add_executable(oot3d_native_a32_frustum_hook_tests EXCLUDE_FROM_ALL
+    tools/oot3d/native_game_runtime/oot3d_native_a32_frustum_hook_tests.cpp
+    runtime/three_ds_recomp/src/fast/oot3d/perspective_fov_policy.cpp)
+target_link_libraries(oot3d_native_a32_frustum_hook_tests PRIVATE oot3d_mm3d_single_screen)
+oot3d_target_defaults(oot3d_native_a32_frustum_hook_tests FOLDER Tests)
 
 # Exercise FS IPC through the same service-only host used by the product module.
 add_executable(oot3d_native_a32_ctr_fs_tests EXCLUDE_FROM_ALL

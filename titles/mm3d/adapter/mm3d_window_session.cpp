@@ -53,21 +53,26 @@ Mm3dWindowSession::MountReport Mm3dWindowSession::ImageMounted(
         else if (!site.Prepared) ++report.PreparedOff;
     }
     install(&Mm3dGuestPatches::Execute, &mPatches, mPatches.EnabledPcs());
+    std::uint32_t frustumWord = 0;
+    report.FrustumBuilder = memory.Read32(kMm3dMtx44Frustum, &frustumWord) &&
+                            frustumWord == kMm3dMtx44FrustumFirstWord;
     return report;
 }
 
 void Mm3dWindowSession::StateRestored() {
     mSingleScreen.ResetHostState();
     mPatches.ResetPending();
+    mUiComposition.Reset();
 }
 
 std::string Mm3dWindowSession::Describe(const MountReport& report) {
     char line[256];
     std::snprintf(line, sizeof(line),
                   "TRIAEVUM_MM3D_SINGLE_SCREEN sitios=%zu ligados=%zu guarda_diferente=%zu sem_bloco=%zu "
-                  "sem_troca=%zu data_patches=%zu configuracoes=%s",
+                  "sem_troca=%zu data_patches=%zu configuracoes=%s frustum=%s",
                   report.Sites, report.Enabled, report.GuardMismatch, report.MissingBlock, report.PreparedOff,
-                  report.DataPatches, report.SettingsLoaded ? "ok" : "ilegiveis(padroes)");
+                  report.DataPatches, report.SettingsLoaded ? "ok" : "ilegiveis(padroes)",
+                  report.FrustumBuilder ? "ok" : "ausente");
     return line;
 }
 

@@ -894,6 +894,34 @@ GUARDS = [
           r'if \(mConfig\.RomFsLayers != nullptr\) \{.*?file->FileOffset = 0U;\s+'
           r'file->FileSize = mConfig\.RomFsLayers->Size\(\);\s+file->FileBackend = mConfig\.RomFsLayers;',
           "oot3d_native_a32_ctr_fs_tests TestRomFsLayersServeTheTitleRomFs"),
+    Guard("[compatibilidade] 16:9 do MM3D: o frustum do OoT3D continua o padrão (0x002FDE9C, publicado como vista da cena)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_shared.h",
+          r'uint32_t PerspectiveFrustumEntry = kMtx4x4BuildFrustum;.*?bool FrustumIsSceneView = true;',
+          "oot3d_native_a32_frustum_hook_tests"),
+    Guard("[compatibilidade] 16:9 do MM3D: a política do OoT3D usa o mesmo gancho de frustum, com a mesma conta e a mesma publicação",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_projection_policy.cpp",
+          r'if \(pc != projection\.PerspectiveFrustumEntry &&\s+pc != kMtx4x4BuildOrthographicProjectionRotated\).*?'
+          r'ApplyPerspectiveFrustumHook\(state, projection\.Presentation,\s+projection\.FovMultiplier\);.*?'
+          r'if \(hook\.Changed\) \{\s+\+\+projection\.FrustumCalls;.*?'
+          r'runtime\.SceneViewProbe != nullptr && projection\.FrustumIsSceneView',
+          "oot3d_native_a32_frustum_hook_tests"),
+    Guard("[compatibilidade] 16:9 do MM3D: só a tela única troca o frustum, o provedor de composição e o despachante de blocos",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\) && !defined\(OOT3D_WHOLE_AOT_PRODUCT_MODE\)\s+'
+          r'// Os escopos de UI do MM3D.*?if \(mm3dSingleScreen\)\s+'
+          r'hostConfig\.PicaCompositionProvider = &mm3dSingleScreen->UiComposition\(\);.*?'
+          r'if \(mm3dSingleScreen\) \{.*?widescreenProjection\.Projection\.PerspectiveFrustumEntry =\s+'
+          r'Oot3dNativeGame::kMm3dMtx44Frustum;.*?'
+          r'if \(mm3dSingleScreen && titleFrameBoundaryHooksOnly\) \{.*?blockEntryPolicy = &ObserveMm3dSingleScreenBlock;',
+          "oot3d_mm3d_ui_composition_tests"),
+    Guard("16:9 do MM3D: spans de UI só dentro da lista submetida (o frontend recusa a lista se um sair dela)",
+          "titles/mm3d/adapter/mm3d_ui_composition.cpp",
+          r'recorded\.Span\.BeginAddress >= commandListAddress && recorded\.Span\.EndAddress <= listEnd',
+          "oot3d_mm3d_ui_composition_tests (TestOnlySpansOfTheSubmittedList)"),
+    Guard("16:9 do MM3D: o savestate larga os spans de UI",
+          "titles/mm3d/adapter/mm3d_window_session.cpp",
+          r'void Mm3dWindowSession::StateRestored\(\) \{.*?mUiComposition\.Reset\(\);',
+          "mm3d_window_session_tests (TestSettingsAndRestore)"),
     Guard("captura .png gravava BMP (primeira imagem do Mario em PNG)",
           "tools/oot3d/native_demo_host/oot3d_demo_host_screenshot.cpp",
           r'const bool png = ScreenshotPathIsPng\(screenshotPath\);.*?WritePngFromRgb8Framebuffer',

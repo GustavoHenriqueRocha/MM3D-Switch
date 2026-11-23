@@ -165,6 +165,32 @@ Total: **~12–16 h de agente** até ligar no produto; o resto é validação co
 - CMake: alvos `oot3d_mm3d_*` todos `EXCLUDE_FROM_ALL`, nenhum ligado ao `oot3d_native_game`; o OoT3D não compila
   nada disso. `THIRD_PARTY_NOTICES.md`: seções do dekui e do Restoration.
 
+- **Leva 10, itens 1 e 3 (16:9 sem esticar a UI, recorte C do coordenador; o clip Y fica para depois):**
+  - `titles/mm3d/adapter/mm3d_ui_composition.{h,cpp}`: só a regra de identificação do `mm3d_pica_composition.cpp` do
+    d37c62fb (8 escopos Ui por PC de entrada + LR de retorno, cursor da lista em 0x006A3A88, relógio na visita da
+    lista opaca 0x005EF054/LR 0x0011EF3C, vida de 2 quadros de cena, troca do span que cobre os mesmos bytes). Sem
+    iluminação e sem os escopos do mundo e do céu. É o `PicaCompositionProvider` da janela só com a tela única; os
+    spans Ui viram o domínio Ui, que o deko3d já desenha sem esticar (`ResolveWidescreenPlacement`).
+  - Diferença do upstream: entrega só os spans inteiros dentro da lista submetida. O nosso frontend recusa a lista
+    inteira se um span sair dela; o upstream relaxou essa validação no 0bc54250 (spans em buffers alcançados por
+    `GPUREG_CMDBUF_JUMP`). Não mexi no frontend para o OoT3D não mudar (em aberto abaixo).
+  - Frustum (item 3, como o upstream 77e0dfe6): `oot3d_native_a32_frustum_hook.h` (código puro) aplica a política de
+    apresentação a s0..s3; o OoT3D passa a usar o mesmo gancho (`ObservePerspectiveFrustumEntry`, mesma conta, mesma
+    contagem e mesma publicação), com `PerspectiveFrustumEntry = kMtx4x4BuildFrustum` e `FrustumIsSceneView = true`
+    de padrão. Na tela única: 0x00122FE8, sem publicar como vista da cena (o MM3D usa o construtor também para outras
+    vistas); a janela recusa se a primeira palavra (0xED9F3A23) não bater (conferida no code.bin real).
+  - Janela: os ganchos (UI + frustum) entram nos ganchos de entrada de bloco do título genérico; o despachante
+    `ObserveMm3dSingleScreenBlock` chama a fronteira de quadro do perfil, a UI e o frustum, sem nenhum gancho do
+    OoT3D. Os PCs já são início de bloco (`guest_patch_supplemental.csv`; 0x00122FE8 é entrada de função).
+  - Testes (Ryzen, -j1 junto da NRO do boot): `oot3d_mm3d_ui_composition_tests`, `oot3d_native_a32_frustum_hook_tests`
+    e `oot3d_mm3d_window_session_tests` passam; mutações (sem o filtro da lista, sem a conferência do LR, sem gravar
+    s1) derrubam os testes; `-fsyntax-only` da janela (bootstrap, setup, savestate, projection_policy) com e sem a
+    flag. A janela inteira não foi ligada (regra do Ryzen durante a NRO), então a validação em PNG fica para depois.
+  - Conferido de novo na retomada (a sessão caiu antes do commit): fonte no Ryzen igual à worktree (`rsync -c
+    --dry-run`), os 3 testes rc=0, mutação sem o filtro da lista → `ui_composition_tests` com 3 falhas, rc=1;
+    `-fsyntax-only` de bootstrap, setup, savestate e projection_policy rc=0 sem e com
+    `-DTRIAEVUM_MM3D_SINGLE_SCREEN=1`; `test_bug_guards.py` 258/258.
+
 Armadilha que apareceu: a checagem de mutação restaurou a fonte mas não recompilou o `mm3d_guest_calls.o`; o teste do
 Restoration falhou na primeira rodada por isso. Refiz todos os objetos e todos os números acima são da rodada limpa.
 
@@ -196,6 +222,9 @@ Restoration falhou na primeira rodada por isso. Refiz todos os objetos e todos o
   da Nintendo (o upstream os versiona; é patch sobre layout do jogo).
 
 ## Em aberto / o que só se valida com o jogo rodando
+
+- 16:9: se o MM3D escreve parte da UI em buffers alcançados por `GPUREG_CMDBUF_JUMP` (o motivo do 0bc54250), esses
+  draws ficam sem span e esticam; ver na janela/console. PNG da janela headless ainda não tirado (janela não ligada).
 
 - **Achado (não corrigido):** para título que não é o OoT3D a janela entrega ao jogo só o idioma do sistema
   `{"en","English",1}` (`oot3d_native_a32_window_setup.cpp`, `DetectGameLanguages` só no OoT3D). O MM3D carregaria o

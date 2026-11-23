@@ -124,6 +124,15 @@ void TestMountEnablesAndInstalls() {
           "o sítio de dano roda pelo callback instalado (dano x4)");
     Difficulty::damage_multiplier = 1;
     Check(Mm3dWindowSession::Describe(report).find("ligados=9") != std::string::npos, "linha de log");
+    // Sem a primeira palavra do construtor de frustum (0x00122FE8) na imagem: relatado.
+    Check(!report.FrustumBuilder && Mm3dWindowSession::Describe(report).find("frustum=ausente") != std::string::npos,
+          "construtor de frustum ausente relatado");
+    memory.Words[kMm3dMtx44Frustum] = kMm3dMtx44FrustumFirstWord;
+    Mm3dWindowSession other({{}, {}});
+    Installed again;
+    const auto withFrustum = other.ImageMounted(memory, &registry.Registry, Recorder(again));
+    Check(withFrustum.FrustumBuilder && Mm3dWindowSession::Describe(withFrustum).find("frustum=ok") != std::string::npos,
+          "construtor de frustum conferido");
 }
 
 // Sem bloco no registro o sítio desliga (MissingBlock) e o callback não recebe o PC.
@@ -167,7 +176,20 @@ void TestSettingsAndRestore(const std::filesystem::path& scratch) {
     Mm3dSingleScreen::SetDamageMultiplier(3);
     const auto settings = Mm3dSingleScreen::ActiveSettingsJson();
     const auto generation = session.SingleScreen().HostStateGeneration();
+    // Um span de UI gravado antes do savestate não pode classificar a lista de depois.
+    WordMemory cursor;
+    cursor.Words[kMm3dCommandListCursorAddress] = 0x20000000U;
+    a32::GuestState ui{};
+    ui.r[14] = 0x00110D88U;
+    session.UiComposition().ObserveBlockEntry(kMm3dQuadQueueDrawEntry, ui, cursor);
+    cursor.Words[kMm3dCommandListCursorAddress] = 0x20000020U;
+    session.UiComposition().ObserveBlockEntry(0x00110D88U, ui, cursor);
+    std::vector<Oot3dPicaCommandListCompositionSpan> spans;
+    Check(session.UiComposition().TakeCommandListCompositionSpans(0x20000000U, 0x20U, spans) && spans.size() == 1U,
+          "span de UI gravado");
     session.StateRestored();
+    Check(session.UiComposition().TakeCommandListCompositionSpans(0x20000000U, 0x20U, spans) && spans.empty(),
+          "savestate larga os spans de UI");
     Check(session.SingleScreen().HostStateGeneration() == generation + 1U, "savestate reinicia o estado de host");
     Check(Mm3dSingleScreen::ActiveSettingsJson() == settings, "savestate mantém as configurações");
     Mm3dSingleScreen::SetDamageMultiplier(1);

@@ -153,6 +153,31 @@ void ObserveUntranslatedCode(uint32_t pc, bool thumb, void *user) {
 
 } // namespace
 
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+// Despachante dos ganchos de entrada de bloco da tela única do MM3D: a
+// fronteira de quadro do perfil (o que ObserveTitleFrameBoundaryBlock fazia),
+// os escopos de UI e o construtor de frustum. Nenhum gancho do OoT3D.
+struct Mm3dBlockEntryDispatch {
+  Oot3dNativeGame::FrameBoundaryProvider *FrameBoundary = nullptr;
+  Oot3dNativeGame::Mm3dUiCompositionTracker *Ui = nullptr;
+  NativeWidescreenProjectionState *Projection = nullptr;
+};
+
+namespace {
+void ObserveMm3dSingleScreenBlock(uint32_t pc,
+                                  oot3d::recomp::a32::GuestState &state,
+                                  oot3d::recomp::a32::MemoryBus &memory,
+                                  void *user) {
+  auto &dispatch = *static_cast<Mm3dBlockEntryDispatch *>(user);
+  if (dispatch.FrameBoundary != nullptr)
+    dispatch.FrameBoundary->ObserveGuestBlock(pc);
+  dispatch.Ui->ObserveBlockEntry(pc, state, memory);
+  if (pc == dispatch.Projection->Projection.PerspectiveFrustumEntry)
+    ObservePerspectiveFrustumEntry(pc, state, *dispatch.Projection);
+}
+} // namespace
+#endif
+
 void NativeA32WindowSession::Setup() {
   // Before any settings load: configurations older than schema 15 take the
   // title's shipped grass source and mask rules.
@@ -343,6 +368,12 @@ void NativeA32WindowSession::Setup() {
   hostConfig.PicaFrontend = &picaFrontend;
   hostConfig.PicaCompositionDomain = &picaCompositionDomain;
   hostConfig.PicaCompositionProvider = &picaCompositionTracker;
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+  // Os escopos de UI do MM3D dão os spans Ui (o 16:9 não estica a UI); o
+  // rastreador do OoT3D fica sem ganchos num título genérico.
+  if (mm3dSingleScreen)
+    hostConfig.PicaCompositionProvider = &mm3dSingleScreen->UiComposition();
+#endif
   // Pasta por título: um título que não é o OoT3D nunca grava na pasta de
   // save do Zelda (o argv padrão do NRO passa sdmc:/switch/oot3dre/savedata);
   // vai para sdmc:/switch/triaevum/<title id>/savedata. O OoT3D não muda.
@@ -906,6 +937,19 @@ void NativeA32WindowSession::Setup() {
     // seguinte e nos alvos), onde o callback de função nativa é consultado.
     for (const uint32_t pc : mm3dSingleScreen->SitePcs())
       if (pc >= 0x00100000U) wholeAotObservableExitBlocks.push_back(pc);
+    // Escopos de UI (domínio Ui no 16:9) e o construtor de frustum (a cena
+    // alarga para a saída, upstream 77e0dfe6): ganchos de entrada de bloco,
+    // vistos pelo despachante ObserveMm3dSingleScreenBlock.
+    const auto uiHooks = Oot3dNativeGame::Mm3dUiCompositionTracker::HookPcs();
+    blockEntryHooks.insert(blockEntryHooks.end(), uiHooks.begin(), uiHooks.end());
+    blockEntryHooks.push_back(Oot3dNativeGame::kMm3dMtx44Frustum);
+    std::sort(blockEntryHooks.begin(), blockEntryHooks.end());
+    blockEntryHooks.erase(std::unique(blockEntryHooks.begin(), blockEntryHooks.end()),
+                          blockEntryHooks.end());
+    widescreenProjection.Projection.PerspectiveFrustumEntry =
+        Oot3dNativeGame::kMm3dMtx44Frustum;
+    // O MM3D usa o construtor também para outras vistas (upstream 77e0dfe6).
+    widescreenProjection.Projection.FrustumIsSceneView = false;
   }
 #endif
   std::sort(wholeAotObservableExitBlocks.begin(),
@@ -977,6 +1021,16 @@ void NativeA32WindowSession::Setup() {
       titleFrameBoundaryHooksOnly
           ? static_cast<void *>(frameBoundaryProvider.get())
           : static_cast<void *>(&widescreenProjection);
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+  if (mm3dSingleScreen && titleFrameBoundaryHooksOnly) {
+    mm3dBlockDispatch = std::make_shared<Mm3dBlockEntryDispatch>(
+        Mm3dBlockEntryDispatch{frameBoundaryProvider.get(),
+                               &mm3dSingleScreen->UiComposition(),
+                               &widescreenProjection});
+    blockEntryPolicy = &ObserveMm3dSingleScreenBlock;
+    blockEntryPolicyUser = mm3dBlockDispatch.get();
+  }
+#endif
   if (guestProfiler.Active()) {
     // O perfil vê todos os blocos e repassa à política só os ganchos dela.
     guestProfiler.Chain(blockEntryPolicy, blockEntryPolicyUser,
@@ -1102,6 +1156,9 @@ void NativeA32WindowSession::Setup() {
         });
     std::fprintf(stderr, "%s\n",
                  Oot3dNativeGame::Mm3dWindowSession::Describe(report).c_str());
+    if (!report.FrustumBuilder)
+      throw std::runtime_error(
+          "--mm3d-single-screen: the perspective frustum builder is not at 0x00122FE8");
   }
 #endif
 #if defined(__SWITCH__)
