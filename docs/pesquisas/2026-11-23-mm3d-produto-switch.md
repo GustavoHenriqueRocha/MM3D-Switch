@@ -117,9 +117,15 @@ texture_pack (aponta para `sdmc:/switch/oot3dre/textures`) e skip_bottom_screen.
 
 ## Em aberto / falta para a primeira NRO
 
-- **Nada foi compilado para o Switch** (ordem do coordenador: notebook com disco/RAM no limite, Ryzen com o boot).
-  As mudanças de C++ da janela (setup/frame/projection/session/shared, `oot3d_native_game.cpp`) e os 27 arquivos da
-  macro precisam de um build; só os cabeçalhos do perfil foram compilados (g++ do host).
+- **Sem build do NRO** (notebook com disco/RAM no limite, Ryzen com o boot). Feito: checagem de sintaxe no
+  Ryzen com o devkitA64, `-fsyntax-only` de cada um dos 20 `.cpp` alterados com o comando exato do build Switch
+  do deko3d (`/root/agentes/deko3d/build`, `ninja -t compdb`, fonte trocada pela desta branch), em todas as
+  entradas de cada arquivo, e de novo com `-DTRIAEVUM_SWITCH_SD_DIR="/switch/mm3dre"
+  -DTRIAEVUM_SWITCH_PRODUCT_MM3D=1` em `oot3d_native_game.cpp`, `window_setup.cpp`, `gfx_deko3d_shaders.cpp` e
+  `oot3d_switch_rom_import.cpp`: 0 falhas. Ela achou que `oot3d_hang_watchdog_tests` e
+  `oot3d_switch_guard_alloc_tests` (compilados com `__SWITCH__`) não tinham o include do runtime: corrigido no
+  CMake. Limite: os comandos são do build em modo produto; os ramos `#if !OOT3D_WHOLE_AOT_PRODUCT_MODE` da janela
+  no Switch só o build do MM3D vai exercitar.
 - O configure do `build-mm3d.sh` nunca rodou: o `oot3d_native_game` do Switch com o modo produto desligado nunca foi
   montado (o NRO do OoT3D sempre foi produto). Primeiro passo: `build-mm3d.sh --work ... --dry-run` no Ryzen.
 - Os 256 shards do MM3D para AArch64 Release dominam o tempo (598 MB de C++); compilar só quando o C++ estabilizar
