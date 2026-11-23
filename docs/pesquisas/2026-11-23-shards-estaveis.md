@@ -1,7 +1,7 @@
 # Shards estáveis do whole-AOT nos títulos do conversor (address-append)
 
 Data: 2026-11-23 · Título(s): MM3D (conversor genérico; vale para SM3DL/MK7 pelo `ctr_convert`), OoT3D sem
-mudança · Commits: `28340382`
+mudança · Commits: `28340382` (estratégias), `70404191` (pesquisa e guardas)
 
 ## Pergunta
 
@@ -23,13 +23,14 @@ OoT3D.
 - `docs/pesquisas/2026-11-23-mm3d-metodos-melhores.md` (worktree deko3d, `a365743d`): pelos horários dos arquivos,
   124 de 260 mudaram na leva 5 (+158 funções).
 - Dados reais: três descobertas seguidas do MM3D, mesmo `code.bin`: leva 4 (`~/oot3d-work/conv/mm3d/disc-thumb/`,
-  12:24, 20 838 funções, `aot_program.json` sha256 `0074d2a4…`), leva 5 (13:01, 20 996, `2d1212e6…`, cópia em
-  `~/oot3d-work/conv/shard-check/leva5/`) e leva 7 (13:38, 18 436, `5ed9c1ec…`, em `…/shard-check/leva7/`).
+  12:24, 20 838 funções, `aot_program.json` sha256 `0074d2a4…`), leva 5 (13:01, 20 996, `2d1212e6…`) e leva 7 (13:38, 18 436, `5ed9c1ec…`). As cópias de leva 5 e 7
+  foram apagadas depois da medição; o discover do commit de cada leva as refaz.
 - Simulação leve (sem renderizar o C++): `sim2.py` (scratchpad da sessão) carrega os programas e diz que um shard
   muda quando muda a lista das funções dele, o texto de entrada de alguma delas (nome, blocos, chamadas diretas
   com o nome e o estado do alvo) ou as declarações. A colocação usa as funções do gerador
   (`_stable_shard_index`, `_address_shard_index`) e a regra do `_address_append_buckets`:
-  `python3 -I sim2.py tools/oot3d/native_a32_runtime disc-thumb shard-check/leva5 shard-check/leva7`.
+  `python3 -I sim2.py tools/oot3d/native_a32_runtime <leva4> <leva5> <leva7>` (pastas com `aot_program.json` e
+  `functions.json`).
 - Medição: `medir.py` (scratchpad da sessão; cópia em `/root/agentes/shard/medir.py` no WSL do Ryzen) roda o
   `generate()` real com a escrita dos shards desligada (o manifesto traz o sha256 de cada arquivo) e compara os
   sha256 entre duas gerações, por estratégia:
@@ -41,13 +42,25 @@ OoT3D.
   que já não depende das outras funções. Os cabeçalhos comuns não dependem das funções, e a tabela de despacho
   (`oot3d_whole_aot_generated.cpp`) já ficava num .cpp só dela. Mas o hash espalha de propósito: na leva 5, as 158
   funções novas (141 delas em 0x61xxxx, achadas seguindo o Thumb) caíram em 122 shards diferentes.
-- Shards de base que mudam (fora o registro, que muda sempre), pela simulação:
+- **Medição com o gerador real** (Ryzen, 4 min 52 s, pico de 2,37 GB; `.cpp`/`.h` cujo sha256 muda entre duas
+  gerações, registro incluído; total de 259 arquivos, 260 com o shard de acréscimo):
+
+| troca | stable (antes) | address-append, base address | address-append, base stable (o caso de agora) |
+|---|---|---|---|
+| leva 4 → 5: +158 funções (real) | **124** (123 shards + registro) | **4** (2 shards + `shard_256` novo + registro) | **6** (4 + `shard_256` + registro) |
+| +50 sorteadas da leva 5 (sintético) | 121 | 54 | 98 |
+
+  O maior shard tem 12 932 instruções com base stable e 44 412 com base address (média 6468).
+  Para reproduzir, no WSL do Ryzen: `python3 -I /root/agentes/shard/medir.py repo/tools/oot3d/native_a32_runtime code.bin
+  medicao.json A/aot_program.json A/functions.json B/aot_program.json B/functions.json 50 1`.
+- Shards de base que mudam (fora o registro, que muda sempre), pela simulação. Na leva 4→5 ela bate com a
+  medição real:
 
 | troca | stable (antes) | address | address-append, base address | address-append, base stable |
 |---|---|---|---|---|
 | leva 4 → 5: +158, −0 (real) | **123** (122 das novas + 1 de chamador) | 14 | **3** (1 de acréscimo + 2) | **5** (1 de acréscimo + 4) |
 | leva 5 → 7: +947, −3507 (real, redescoberta grande) | 256 | 256 | 256 + 23 de acréscimo | 256 + 23 de acréscimo |
-| +50 sorteadas da leva 7 (sintético) | 155 (47 + 108 de chamadores) | 112 (47 + 65) | 81 (1 + 80) | 130 (1 + 129) |
+| +50 sorteadas da leva 7 (sintético, outro programa que o da medição) | 155 (47 + 108 de chamadores) | 112 (47 + 65) | 81 (1 + 80) | 130 (1 + 129) |
 
   "Base stable" é o caso de agora: o `cpp/` atual do MM3D foi gerado com `stable`, e o address-append preserva
   essa distribuição.
@@ -56,9 +69,17 @@ OoT3D.
   trocas reais isso foi 1 a 4 shards. A descoberta só acha uma função nova que nenhuma função ARM já selecionada
   chama direto: se alguma chamasse, a descoberta anterior já a teria seguido. No caso real, as novas vêm do Thumb
   (interpretado) ou de tabelas. O sorteio de 50 é o pior caso artificial: tira funções comuns, com chamadores no
-  binário inteiro, e aí os chamadores dominam (80 a 129 shards).
+  binário inteiro, e aí os chamadores dominam (na medição real: 54 e 98 arquivos contra 121; na simulação da
+  leva 7, 80 a 129 shards).
 - **Redescoberta grande** (leva 7, que troca 3507 funções) muda tudo em qualquer estratégia: os corpos e os
   limites das funções mudam. O acréscimo não piora o caso, mas deixa 23 shards extras e os de base mais vazios.
+- **OoT3D idêntico: confirmado.** O C++ do OoT3D foi gerado com este commit no Ryzen, com o comando da
+  integra-check (`generate_whole_aot_cpp.py --program aot_program.json --selection whole_aot_functions.json --code
+  code.bin --shards 256 --shard-strategy affinity --native-vfp-aarch64 --vfp-zero-aware --lean-stack
+  --guest-overrides --giant-function-instructions 1000`, `aot_program.json` de `integra-check/depois`, 12 439
+  funções, 19 substituições). Os 259 `.cpp`/`.h` têm o mesmo sha256 de `~/oot3d-work/conv/integra-check/depois/cpp.sha256`;
+  o único fora da conta é o manifesto, que muda no `generator_sha256`. Script: `/root/agentes/shard/rodar_oot3d.sh`.
+  O gerador entre `a7aa2e88` (a integra-check) e o pai deste commit não mudou.
 - **Peso.** O maior shard tem 12 932 instruções guest com o hash e 44 412 por faixa (leva 5; média 6479). Na
   leva 7 são 59 392. O motivo são as funções `address_taken` sobrepostas, que dividem os mesmos blocos e caem
   todas na mesma faixa. Com o acréscimo sobre a base stable, o peso continua o do hash (11 674 a 12 932).
@@ -94,11 +115,6 @@ OoT3D.
 
 ## Em aberto
 
-- **Medição com o gerador real** (sha256 dos arquivos, não a simulação) e a **prova sha256 do OoT3D**: pendentes. O
-  `trava.sh` do Ryzen recusou às 13:45 (C: com 16,5 GB livres, mínimo 20), e o notebook está no limite de RAM.
-  Comando pronto: `/root/agentes/shard/rodar_mm3d.sh` e `rodar_oot3d.sh` (o segundo compara com
-  `~/oot3d-work/conv/integra-check/depois/cpp.sha256`, gerado pelo mesmo gerador; desde `a7aa2e88` nenhum arquivo
-  que entra no C++ mudou, fora este commit).
 - **Tempo de build medido**: não medido. Pela proporção (13 min para ~124 objetos), 5 shards + registro ficariam
   perto de 1 min. O registro (21 MB) é o maior .cpp e recompila sempre.
 - **Chamada estável dos chamadores** (via stub ou tabela no shard de acréscimo, para o texto do chamador não mudar):
