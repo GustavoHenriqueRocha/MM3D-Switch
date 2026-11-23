@@ -273,6 +273,25 @@ add_executable(ctr_title_profile_tests EXCLUDE_FROM_ALL
 target_compile_features(ctr_title_profile_tests PRIVATE cxx_std_20)
 oot3d_target_defaults(ctr_title_profile_tests FOLDER Tests)
 
+# Tela única do MM3D (port do mm3d-dekui do upstream, titles/mm3d/adapter):
+# sítios de patch de guest tipados, substituição de instruções simples e
+# chamadas ao guest por corrotina. Só o MM3D liga estes objetos.
+add_library(oot3d_mm3d_guest_patches STATIC EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_guest_patches.cpp
+    titles/mm3d/adapter/mm3d_a32_substitute.cpp
+    titles/mm3d/adapter/mm3d_guest_calls.cpp
+)
+target_include_directories(oot3d_mm3d_guest_patches PUBLIC titles/mm3d/adapter)
+target_link_libraries(oot3d_mm3d_guest_patches PUBLIC oot3d_native_a32_runtime)
+target_compile_features(oot3d_mm3d_guest_patches PUBLIC cxx_std_20)
+oot3d_target_defaults(oot3d_mm3d_guest_patches FOLDER Tools)
+
+foreach(_mm3d_test mm3d_guest_patches_tests mm3d_a32_substitute_tests mm3d_guest_calls_tests)
+    add_executable(oot3d_${_mm3d_test} EXCLUDE_FROM_ALL titles/mm3d/adapter/${_mm3d_test}.cpp)
+    target_link_libraries(oot3d_${_mm3d_test} PRIVATE oot3d_mm3d_guest_patches)
+    oot3d_target_defaults(oot3d_${_mm3d_test} FOLDER Tests)
+endforeach()
+
 # Exercise FS IPC through the same service-only host used by the product module.
 add_executable(oot3d_native_a32_ctr_fs_tests EXCLUDE_FROM_ALL
     tools/oot3d/native_game_runtime/oot3d_native_a32_ctr_fs_tests.cpp
