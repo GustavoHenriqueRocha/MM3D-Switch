@@ -147,8 +147,12 @@ Total: **~12–16 h de agente** até ligar no produto; o resto é validação co
   - Real: sobre `romfs-ptbr.bin` os 3 layouts do jogo e o `Joker.Main.Play.gar` batem com as impressões do dekui
     (o PT-BR não mexe neles); com o HD HUD do Restoration (`mm3d_big_screen_layout_779512b.7z`, sha256 2c55e262…,
     baixado para `~/oot3d-work/conv/mm3d-ptbr/restoration-v1.5.9-hdhud/`, fora do git) saem 6 arquivos na camada
-    (`Joker.Main.New.gar` e08af793…, o mesmo do upstream) e 5 fontes de reedição. Ainda sem texturas PT-BR:
-    `impressoes-ptbr.json` hoje é igual às do dekui; refazer com `--gravar-impressoes` quando elas existirem.
+    (`Joker.Main.New.gar` e08af793…, o mesmo do upstream) e 5 fontes de reedição.
+  - Texturas PT-BR: já estão dentro do `romfs-ptbr.bin` (as 111 do abdc056f na deko3d). Comparado com o
+    `romfs.bin` original, 102 arquivos mudam (84 em `layout/map/genbamap/EU_Spanish`, 10 em `layout/EU_Spanish`, 7
+    em `menu/daytelop/eu-es`, 1 em `message/eu`) e nenhum é layout da raiz que o dekui edita. `--gravar-impressoes`
+    contra esse arquivo (23/11, mtime 13:59:42) deu `impressoes-ptbr.json` idêntico ao commitado e a mesma camada
+    byte a byte. `--texturas-ptbr` fica para textura entregue como arquivo solto.
   - `stage-mm3d.sh --romfs-layer <pasta>` monta `sdmc:/switch/mm3dre/romfs-layer/` (troca inteira, recusa link
     simbólico e pasta vazia); 3 testes novos em `test_produto_mm3d.py` (2 falharam antes).
 - CMake: alvos `oot3d_mm3d_*` todos `EXCLUDE_FROM_ALL`, nenhum ligado ao `oot3d_native_game`; o OoT3D não compila
