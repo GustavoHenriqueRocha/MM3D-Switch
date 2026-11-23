@@ -84,6 +84,34 @@ de host dos serviços CTR e da PICA verdes e boot probe do MM3D: até onde chega
   QueryMemory sobre estados de memória tipados, GetThreadId com IDs não nulos, WaitSynchronization1, VBlank antes
   da fila de relay do GSP, APT:A, GlanceParameter). Ele não estava nas levas; é o próximo commit a trazer.
 
+## Leva 3 (65209ead) e o próximo bloqueio
+
+- `81954ead`: o `build_title_boot_probe.sh` passa a compilar sem `sensors`, sem teto de temperatura em vez de
+  sair com 127. O teste `tools/ctr/test_build_title_boot_probe.py` falhava antes com 127.
+- `59643b3c` (65209ead). Entram QueryMemory sobre estados de memória tipados, APT:A, VBlank sem fila de relay
+  (não é erro), a correção do handle da fila de relay do GSP e a flag de núcleos manuais no processo.
+  Ficam os nossos WaitSynchronization1/N, GetThreadId (0x100 + id) e GlanceParameter (módulo de applet).
+  Testes de host: os 7 com saída 0 (Ryzen, 102 s).
+- Boot probe (md5 `e6e3ff12be9138a5dab92977f70b2509`, 814 s): agora são 12 SVCs. QueryMemory, GetThreadId
+  (0x100) e GetSystemTick são tratados. Depois a thread 0 cai em **MissingBlock em pc 0x00103E08**: não há
+  código traduzido nesse PC. Seguem 0 vblanks e 0 quadros.
+- Diagnóstico. Os bytes em 0x103E08 são ARM (`CMP r1, #0x6E`, 0xE351006E), logo depois de código Thumb
+  (0x103DFE–0x103E05 no `thumb_ranges.csv` do upstream). O endereço está na seleção do upstream
+  (`titles/mm3d/a32/whole_aot_functions.json`, 18 751 entradas) e falta na nossa descoberta (20 810).
+  A comparação do upstream com a nossa descoberta:
+  - entradas do upstream que a nossa descoberta não tem: 1450, das quais 315 Thumb (ímpares) e 1135 ARM;
+  - das 1135 ARM, nenhuma cai dentro de uma função que descobrimos;
+  - entradas nossas que o upstream não tem: 3509.
+
+  Hipótese, ainda sem prova: são funções ARM que só o código Thumb alcança (BLX/BX do Thumb). A nossa
+  descoberta não decodifica Thumb, então nunca chega a elas. Não é serviço faltando: é cobertura da tradução.
+- Caminhos possíveis, sem decisão:
+  - semear o `ctr_convert` do MM3D com as entradas ARM do upstream (`seed_roots`/`extra_roots` já existem);
+  - fazer a descoberta seguir o Thumb (`thumb_ranges` + decodificador Thumb) para achar os alvos ARM;
+  - usar a seleção do upstream inteira.
+
+  Qualquer um deles regera o C++ (cerca de 500 s) e recompila (cerca de 800 s no Ryzen).
+
 ## Decisões nas resoluções
 
 Leva 1:
