@@ -39,8 +39,12 @@ def floats(data, values):
     return bytes(result)
 
 
-def transform(name, source, original_play):
-    """dekui's frozen setup edits (build_release_assets.transform)."""
+def transform(name, source, original_play, widescreen=True):
+    """dekui's frozen setup edits (build_release_assets.transform).
+
+    TriAevum: widescreen=False keeps Hud2 in the native 400-pixel frame (no
+    16:9 margin shift), for a renderer that does not draw past the screen.
+    """
     if name == 'Joker.Main.Play.gar':
         return restore_actions(original_play, source)
     if name == 'Joker.Main.Play.SubMenu.gar':
@@ -54,14 +58,14 @@ def transform(name, source, original_play):
     if name == 'Joker.Main.New.gar':
         # Hud2 groups moved into the 16:9 margins.
         margin = struct.unpack('<f', struct.pack('<f', 240 * 16 / 9))[0]
-        margin = (margin - 400) / 2
+        margin = (margin - 400) / 2 if widescreen else 0.0
         values = {}
         for offset, x, shift in ((0x1388, 0, margin), (0x13cc, 373, margin),
                                  (0x1498, 20, -margin), (0x1c4c, 8, -margin), (0x1e28, 8, -margin),
                                  (0x2994, 0, -margin), (0x6ee4, 0, margin)):
             values[offset] = x + shift
         values.update({0x149c: 53.6, 0x2f70: -23.4, 0x2f7c: 2,
-                       0x6ae8: 15 - 40 / 3, 0x6aec: 49.6})
+                       0x6ae8: 15 - (40 / 3 if widescreen else 0), 0x6aec: 49.6})
         return floats(source, values)
     if name == 'Joker.Main.gar':
         values = {}
@@ -126,7 +130,7 @@ class RomFs:
         raise FileNotFoundError(name)
 
 
-def prepare(romfs, restoration, layer, sources, manifest=None):
+def prepare(romfs, restoration, layer, sources, manifest=None, widescreen=True):
     # TriAevum: manifest = impressões digitais de outra base (as nossas, com as
     # texturas PT-BR por baixo: preparar_camada_ptbr.py); padrão = as do dekui.
     if manifest is None:
@@ -152,7 +156,7 @@ def prepare(romfs, restoration, layer, sources, manifest=None):
     try:
         for entry in entries:
             name = PurePosixPath(entry['output'])
-            data = transform(name.name, sources_data[entry['output']], play)
+            data = transform(name.name, sources_data[entry['output']], play, widescreen)
             if len(data) != entry['size'] or digest(data) != entry['output_sha256']:
                 raise ValueError('reconstruction mismatch: ' + entry['output'])
             relative = PurePosixPath(*name.parts[1:])

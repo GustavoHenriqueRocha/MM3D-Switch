@@ -17,7 +17,9 @@ as do dekui (setup-fingerprints.json) valem só para os arquivos do jogo, e uma
 textura PT-BR muda a entrada e a saída. --gravar-impressoes as refaz a partir
 das do dekui (mesmas entradas e saídas, hashes da base nova) e da lista das
 texturas; sem ele, tudo é conferido antes de escrever e nada é escrito se um
-hash não bate. Nenhum arquivo do jogo, do Restoration ou das texturas entra no
+hash não bate. O Hud2 fica no quadro nativo de 400 (sem o deslocamento 16:9
+do dekui no Joker.Main.New.gar) até o renderer desenhar fora da tela;
+--hud-16-9 volta ao do dekui. Nenhum arquivo do jogo, do Restoration ou das texturas entra no
 git: só os hashes.
 """
 import argparse
@@ -64,7 +66,7 @@ class PtbrRomFs:
         return self.romfs.read(name)
 
 
-def record(base, view, restoration, textures):
+def record(base, view, restoration, textures, widescreen):
     """Nossas impressões: as entradas e saídas do dekui sobre a base nova."""
     files = []
     for entry in base['files']:
@@ -76,7 +78,7 @@ def record(base, view, restoration, textures):
         if entry['input_root'] != 'original' and digest(data) != entry['input_sha256']:
             raise ValueError(f'Restoration diferente do que o dekui pede: {entry["input"]}')
         play = view.read('layout/Joker.Main.Play.gar')
-        out = transform(PurePosixPath(entry['output']).name, data, play)
+        out = transform(PurePosixPath(entry['output']).name, data, play, widescreen)
         files.append({**entry, 'input_sha256': digest(data), 'output_sha256': digest(out),
                       'size': len(out)})
     return {
@@ -85,16 +87,20 @@ def record(base, view, restoration, textures):
         'files': files,
         'original_action_sha256': digest(view.read('layout/Joker.Main.Play.gar')),
         'texturas_ptbr': {name: digest(data) for name, data in textures.items()},
+        'hud_16_9': widescreen,
     }
 
 
-def build(romfs, restoration, textures_dir, layer, sources, ours_path, base_path, rewrite):
+def build(romfs, restoration, textures_dir, layer, sources, ours_path, base_path, rewrite, widescreen=False):
     textures = texture_files(textures_dir)
     view = PtbrRomFs(romfs, textures)
     if rewrite:
-        ours = record(json.loads(base_path.read_text()), view, restoration, textures)
+        ours = record(json.loads(base_path.read_text()), view, restoration, textures, widescreen)
     else:
         ours = json.loads(ours_path.read_text())
+        if ours.get('hud_16_9', True) != widescreen:
+            raise ValueError('as impressões são do outro quadro do Hud2 '
+                             f'(hud_16_9={ours.get("hud_16_9", True)}); refaça com --gravar-impressoes')
         expected = ours.get('texturas_ptbr', {})
         if sorted(expected) != sorted(textures):
             raise ValueError('as texturas PT-BR não são as das impressões '
@@ -117,7 +123,7 @@ def build(romfs, restoration, textures_dir, layer, sources, ours_path, base_path
         (stage / 'layer').mkdir(exist_ok=True)
         # 2. dekui por cima (confere entradas e saídas com as nossas impressões)
         count = prepare_romfs_layer.prepare(view, restoration, stage / 'dekui', stage / 'sources',
-                                            manifest=ours)
+                                            manifest=ours, widescreen=widescreen)
         for path in sorted((stage / 'dekui').rglob('*')):
             if path.is_file():
                 target = stage / 'layer' / path.relative_to(stage / 'dekui')
@@ -149,13 +155,16 @@ def main(argv=None):
                         help='originais que o dekui guarda para reeditar (fora da camada)')
     parser.add_argument('--impressoes', type=Path, default=HERE / 'impressoes-ptbr.json')
     parser.add_argument('--base-impressoes', type=Path, default=HERE / 'setup-fingerprints.json')
+    parser.add_argument('--hud-16-9', action='store_true',
+                        help='Hud2 nas margens do 16:9, como o dekui (o renderer precisa desenhar fora da '
+                             'tela; sem isso, o Hud2 fica no quadro nativo de 400)')
     parser.add_argument('--gravar-impressoes', action='store_true',
                         help='refaz --impressoes com a base atual (texturas novas)')
     args = parser.parse_args(argv)
     try:
         textures, count = build(RomFs(args.romfs, args.romfs_offset), args.restoration,
                                 args.texturas_ptbr, args.camada, args.fontes, args.impressoes,
-                                args.base_impressoes, args.gravar_impressoes)
+                                args.base_impressoes, args.gravar_impressoes, args.hud_16_9)
     except (ValueError, OSError, KeyError) as error:
         print(f'preparar_camada_ptbr: {error}', file=sys.stderr)
         return 1

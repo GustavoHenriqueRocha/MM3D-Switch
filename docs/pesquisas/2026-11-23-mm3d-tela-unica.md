@@ -153,6 +153,13 @@ Total: **~12–16 h de agente** até ligar no produto; o resto é validação co
     em `menu/daytelop/eu-es`, 1 em `message/eu`) e nenhum é layout da raiz que o dekui edita. `--gravar-impressoes`
     contra esse arquivo (23/11, mtime 13:59:42) deu `impressoes-ptbr.json` idêntico ao commitado e a mesma camada
     byte a byte. `--texturas-ptbr` fica para textura entregue como arquivo solto.
+  - Hud2 no quadro nativo (decisão C do coordenador, 23/11): enquanto o renderer não desenha fora da tela (clip Y,
+    leva separada), a camada leva o `Joker.Main.New.gar` sem o deslocamento 16:9 do dekui (`transform(...,
+    widescreen=False)`; `--hud-16-9` volta ao dele). Conferido no arquivo real: os 7 X deslocados ficam nos valores
+    do Restoration (0, 373, 20, 8, 8, 0, 0), 0x6ae8 = 15; ficam os outros 4 ajustes do dekui (0x149c 42→53,6,
+    0x2f70 0→−23,4, 0x2f7c 1→2, 0x6aec 38→49,6), que não dependem da margem na fórmula, mas cujo efeito só se vê no
+    jogo. Impressões refeitas: só o `Joker.Main.New.gar` difere das do dekui (bbc0f662…), `hud_16_9: false`; o
+    preparador recusa impressões do outro quadro. As configurações do dekui já vêm com `widescreen=false`.
   - `stage-mm3d.sh --romfs-layer <pasta>` monta `sdmc:/switch/mm3dre/romfs-layer/` (troca inteira, recusa link
     simbólico e pasta vazia); 3 testes novos em `test_produto_mm3d.py` (2 falharam antes).
 - CMake: alvos `oot3d_mm3d_*` todos `EXCLUDE_FROM_ALL`, nenhum ligado ao `oot3d_native_game`; o OoT3D não compila

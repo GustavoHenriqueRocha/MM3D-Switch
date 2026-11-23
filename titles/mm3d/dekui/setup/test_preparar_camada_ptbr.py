@@ -42,8 +42,17 @@ class Fixture:
             path = self.romfs / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        (self.restoration / 'romfs').mkdir(parents=True)
+        (self.restoration / 'romfs' / 'layout').mkdir(parents=True)
+        self.new_gar = blob(0x7000, 4)
+        (self.restoration / 'romfs' / 'layout' / 'Joker.Main.New.gar').write_bytes(self.new_gar)
         entries = []
+        for suffix in ('', '.mm3d-hud-source'):
+            # As impressões do dekui são as do quadro 16:9 (o deslocamento dele).
+            out = prepare_romfs_layer.transform('Joker.Main.New.gar' + suffix, self.new_gar, None)
+            entries.append({'input_root': 'restoration', 'input': 'romfs/layout/Joker.Main.New.gar',
+                            'input_sha256': sha(self.new_gar),
+                            'output': 'romfs/layout/Joker.Main.New.gar' + suffix,
+                            'output_sha256': sha(out), 'size': len(out)})
         for name, outputs in (('layout/Joker.gar', ('', '.mm3d-fade-source')),
                               ('layout/Joker.Main.gar', ('', '.mm3d-header-source'))):
             for suffix in outputs:
@@ -63,13 +72,14 @@ class Fixture:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
 
-    def run(self, out, record=False, ptbr=True, ours=None):
+    def run(self, out, record=False, ptbr=True, ours=None, wide=False):
         return camada.main([
             '--romfs', str(self.romfs), '--restoration', str(self.restoration),
             *(['--texturas-ptbr', str(self.ptbr)] if ptbr and self.ptbr.exists() else []),
             '--camada', str(out / 'layer'), '--fontes', str(out / 'sources'),
             '--impressoes', str(ours or self.ours), '--base-impressoes', str(self.base),
-            *(['--gravar-impressoes'] if record else [])])
+            *(['--gravar-impressoes'] if record else []),
+            *(['--hud-16-9'] if wide else [])])
 
 
 class CamadaPtbr(unittest.TestCase):
@@ -82,8 +92,8 @@ class CamadaPtbr(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_sem_texturas_reproduz_o_dekui(self):
-        self.assertEqual(self.f.run(self.root / 'a', record=True), 0)
-        self.assertEqual(self.f.run(self.root / 'b'), 0)
+        self.assertEqual(self.f.run(self.root / 'a', record=True, wide=True), 0)
+        self.assertEqual(self.f.run(self.root / 'b', wide=True), 0)
         layer = self.root / 'b' / 'layer'
         expected = prepare_romfs_layer.transform('Joker.gar', self.f.files['layout/Joker.gar'], None)
         self.assertEqual((layer / 'layout/Joker.gar').read_bytes(), expected)
@@ -135,6 +145,34 @@ class CamadaPtbr(unittest.TestCase):
         self.assertEqual(self.f.run(self.root / 'a', record=True), 0)
         self.assertEqual(self.f.run(self.root / 'b'), 0)
         self.assertEqual(self.f.run(self.root / 'b'), 1)
+
+    def test_hud2_no_quadro_nativo_por_padrao(self):
+        # Sem o recorte de clip Y no renderer (leva separada), o Hud2 nas margens do 16:9 seria
+        # cortado: por padrão a camada leva o Hud2 sem o deslocamento do dekui.
+        self.assertEqual(self.f.run(self.root / 'a', record=True), 0)
+        self.assertEqual(self.f.run(self.root / 'b'), 0)
+        layer = (self.root / 'b' / 'layer/layout/Joker.Main.New.gar').read_bytes()
+        narrow = prepare_romfs_layer.transform('Joker.Main.New.gar', self.f.new_gar, None, widescreen=False)
+        wide = prepare_romfs_layer.transform('Joker.Main.New.gar', self.f.new_gar, None)
+        self.assertEqual(layer, narrow)
+        self.assertNotEqual(layer, wide)
+        x, = struct.unpack_from('<f', layer, 0x13cc)
+        self.assertAlmostEqual(x, 373.0, places=4)
+        # A fonte de reedição do dekui não muda.
+        self.assertEqual((self.root / 'b' / 'sources/layout/Joker.Main.New.gar.mm3d-hud-source').read_bytes(),
+                         self.f.new_gar)
+        # Só o Joker.Main.New.gar diverge das impressões do dekui.
+        base = {e['output']: e['output_sha256'] for e in json.loads(self.f.base.read_text())['files']}
+        ours = {e['output']: e['output_sha256'] for e in json.loads(self.f.ours.read_text())['files']}
+        self.assertEqual(sorted(k for k in base if base[k] != ours[k]), ['romfs/layout/Joker.Main.New.gar'])
+
+    def test_hud_16_9_reproduz_o_dekui_e_o_modo_e_conferido(self):
+        self.assertEqual(self.f.run(self.root / 'a', record=True, wide=True), 0)
+        self.assertEqual(self.f.run(self.root / 'b', wide=True), 0)
+        self.assertEqual((self.root / 'b' / 'layer/layout/Joker.Main.New.gar').read_bytes(),
+                         prepare_romfs_layer.transform('Joker.Main.New.gar', self.f.new_gar, None))
+        # Impressões gravadas no 16:9 não montam a camada no quadro nativo.
+        self.assertEqual(self.f.run(self.root / 'c'), 1)
 
     def test_link_simbolico_nas_texturas_e_recusado(self):
         # A pasta PT-BR só pode trazer arquivos dela: um link para fora não entra na camada.

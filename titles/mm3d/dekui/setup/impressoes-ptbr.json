@@ -9,7 +9,7 @@
    "input_root": "restoration",
    "input_sha256": "3b5918df9251366f3688965bed882e56d1056d5e6dee2a479a8596cb884fc639",
    "output": "romfs/layout/Joker.Main.New.gar",
-   "output_sha256": "e08af793927b605e35021c1fc08b4bdb753b563e773dddc549caeb661db122ee",
+   "output_sha256": "bbc0f662dca6e528e248a1f367b6c4a9cbb729a1e39dfe066235cd7c1462840c",
    "size": 169516
   },
   {
@@ -94,6 +94,7 @@
   }
  ],
  "format": "triaevum_mm3d_romfs_layer_ptbr_v1",
+ "hud_16_9": false,
  "original_action_sha256": "b9f0f6461c9952c4b975eef99a27a76dbbe06d9faf1c0dd610e8e35247219cd0",
  "texturas_ptbr": {}
 }
