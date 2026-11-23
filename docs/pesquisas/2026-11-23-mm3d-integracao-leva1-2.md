@@ -261,6 +261,19 @@ de host dos serviços CTR e da PICA verdes e boot probe do MM3D: até onde chega
 - A mm3d-switch entrou por merge (`7e901c66`): scripts `build-mm3d.sh`/`stage-mm3d.sh` e perfil de título. O
   c68d5732 entrou por cherry-pick só com o cabeçalho e o teste (`e83c2d65`, scratch por warp de 10 KiB para as 4
   bases do pack previsto).
+- Rodada em espanhol com a `romfs-ptbr.bin` (`e83c2d65`, md5 6dcade86c4b141181247c48dc370229a, mesmo roteiro, 900 s,
+  rc=0, sem falha), com `game_language.json` `"selected": "es"`. Nos PNGs:
+  - logo com "© 2000 - 2015 Nintendo / Codeveloped by GREZZO" (540) e a tela de baixo com "APERTE START";
+  - "Escolher arquivo", com o arquivo "Link" criado pelo teclado do sistema (780). O título aparece cortado,
+    "Escolher arquivc": a textura do cabeçalho PT-BR precisa de conferência;
+  - abertura em PT-BR ("Na terra de Hyrule, ecoa uma lenda...", 1020–1740);
+  - Skull Kid: "Hi, hi. Vocês, fadas, mandaram bem!" (de 4140 em diante).
+
+  PNGs em `~/oot3d-work/conv/mm3d/shots-jogo-ptbr/`. A primeira rodada (`06b5acd7` já no fonte) ainda gravou
+  `selected: en`: o `rsync -a` levou o fonte com o mtime do notebook, mais velho que o `.o`, e o binário não mudou.
+  O envio agora é `rsync -rlpc` (sem `-t`): conteúdo novo, mtime novo.
+- NRO: `build-mm3d.sh --dry-run` conta 0 etapas porque todo `ninja -n` refaz o CMake (glob) e para ali. O build
+  real roda no Ryzen (`/root/agentes/conv/build-switch-mm3d`, -j2, deps do `/root/agentes/deko3d/build/_deps`).
 
 ## Decisões nas resoluções
 
