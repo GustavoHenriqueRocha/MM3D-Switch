@@ -250,8 +250,18 @@ class DiscoverFunctionsTest(unittest.TestCase):
         result, _ = discover.discover(code, exheader, "teste", supplemental_entries={0x100004})
         self.assertIn(0x100004, {block.pc for block in result.blocks})
 
-    def test_supplemental_entry_outside_code_is_refused(self) -> None:
-        code, exheader = image([0xE3A00001, 0xE12FFF1E, 0x00000000])
+    def test_supplemental_entry_no_edge_reaches_is_a_root(self) -> None:
+        # MM3D: 11 sítios (ex.: 0x112D44) que nenhuma aresta estática alcança;
+        # como no upstream (entradas suplementares entram no inventário), o
+        # PC também é raiz, com ou sem semente.
+        code, exheader = image([0xE3A00001, 0xE12FFF1E, 0xE3A00002, 0xE12FFF1E])
+        for seed in (frozenset(), {0x100000}):
+            result, _ = discover.discover(code, exheader, "teste", seed_functions=seed,
+                                          supplemental_entries={0x100008})
+            self.assertIn(0x100008, {block.pc for block in result.blocks})
+
+    def test_supplemental_entry_on_literal_is_refused(self) -> None:
+        code, exheader = image([0xE59F0000, 0xE12FFF1E, 0x12345678])
         with self.assertRaisesRegex(ValueError, "0x00100008"):
             discover.discover(code, exheader, "teste", supplemental_entries={0x100008})
 

@@ -260,13 +260,14 @@ def discover(code: bytes, exheader: bytes, profile: str,
     seeds, the unseeded discovery runs first and its entries join the seed.
 
     ``supplemental_entries``: PCs that must start a block (guest patch sites:
-    the runtime's Verify disables a site without a block at its PC); one that
-    is not reachable code is refused.
+    the runtime's Verify disables a site without a block at its PC). As in
+    the upstream, where they join the inventory, they are roots too, so a site
+    no static edge reaches still gets its block; one on data is refused.
     """
-    if seed_functions:
-        unseeded, _ = discover(code, exheader, profile, inline_argument_calls=inline_argument_calls,
-                               supplemental_entries=supplemental_entries)
+    if seed_functions or supplemental_entries:
+        unseeded, _ = discover(code, exheader, profile, inline_argument_calls=inline_argument_calls)
         seed_functions = set(seed_functions) | {function.entry for function in unseeded.functions}
+    seed_functions = set(seed_functions) | set(supplemental_entries)
     segments = code_segments(exheader)
     text_address, _, text_size = segments["text"]
     pointers = data_code_pointers(code, segments)
