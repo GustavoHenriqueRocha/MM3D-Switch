@@ -418,7 +418,8 @@ bool NativeA32CtrHostServices::RestoreState(const nlohmann::json& state,
             const bool isSaveFile =
                 object->Type == "client_session:file:savedata";
             if (isRomFsFile) {
-                if (mConfig.Filesystem == nullptr &&
+                if (mConfig.RomFsLayers == nullptr &&
+                    mConfig.Filesystem == nullptr &&
                     mConfig.RomFsImagePath.empty()) {
                     throw std::runtime_error(
                         "RomFS kernel object has no configured image");
@@ -465,8 +466,14 @@ bool NativeA32CtrHostServices::RestoreState(const nlohmann::json& state,
             object->FileOpenMode = encoded.at("file_open_mode").get<uint32_t>();
             object->FileClosed = encoded.value("file_closed", false);
             object->SaveJournalWriter = encoded.value("save_journal_writer", uint64_t{0});
-            if (isRomFsFile && (object->FileOffset != mConfig.RomFsImageOffset ||
-                                object->FileSize != mConfig.RomFsImageSize)) {
+            // Com a camada de RomFS a visão é a RomFS reconstruída inteira.
+            const uint64_t romFsViewOffset =
+                mConfig.RomFsLayers != nullptr ? 0U : mConfig.RomFsImageOffset;
+            const uint64_t romFsViewSize = mConfig.RomFsLayers != nullptr
+                                               ? mConfig.RomFsLayers->Size()
+                                               : mConfig.RomFsImageSize;
+            if (isRomFsFile && (object->FileOffset != romFsViewOffset ||
+                                object->FileSize != romFsViewSize)) {
                 throw std::runtime_error("restored RomFS service view is incompatible");
             }
             if (exeFsSection) {
@@ -485,6 +492,8 @@ bool NativeA32CtrHostServices::RestoreState(const nlohmann::json& state,
                     object->FileBackend =
                         std::make_shared<NativeA32CtrMemoryFile>(systemArchive->RomFs);
                 }
+            } else if (isRomFsFile && mConfig.RomFsLayers != nullptr) {
+                if (!object->FileClosed) object->FileBackend = mConfig.RomFsLayers;
             } else if (!object->FileClosed && mConfig.Filesystem != nullptr && (isRomFsFile || isSaveFile)) {
                 uint32_t openFlags = 0U;
                 if (isRomFsFile || (object->FileOpenMode & 1U) != 0U) {

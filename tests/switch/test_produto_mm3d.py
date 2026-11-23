@@ -155,6 +155,38 @@ class StageMm3d(unittest.TestCase):
                          ("code.bin", "exheader.bin", "romfs.bin", "exefs"))
         self.assertEqual(source["romfs_image_file_size"], self.romfs_ptbr.stat().st_size)
 
+    def layer(self) -> Path:
+        layer = Path(self.tmp.name) / "romfs-layer"
+        (layer / "layout").mkdir(parents=True)
+        (layer / "layout" / "Joker.Main.New.gar").write_bytes(b"GAR\x02hud")
+        return layer
+
+    def test_monta_a_camada_de_romfs(self):
+        # Camada da tela única (preparar_camada_ptbr.py) em sdmc:/switch/mm3dre/romfs-layer,
+        # trocada inteira: um arquivo de uma camada velha não sobra.
+        layer = self.layer()
+        stale = self.sd / "switch" / "mm3dre" / "romfs-layer" / "layout" / "velho.gar"
+        stale.parent.mkdir(parents=True)
+        stale.write_bytes(b"velho")
+        result = self.stage("--romfs-layer", str(layer))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        dest = self.sd / "switch" / "mm3dre" / "romfs-layer"
+        self.assertEqual((dest / "layout" / "Joker.Main.New.gar").read_bytes(), b"GAR\x02hud")
+        self.assertFalse(stale.exists())
+
+    def test_sem_camada_nao_cria_a_pasta(self):
+        result = self.stage()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.sd / "switch" / "mm3dre" / "romfs-layer").exists())
+
+    def test_recusa_camada_com_link_simbolico(self):
+        layer = self.layer()
+        (layer / "layout" / "fora.gar").symlink_to(self.nro)
+        result = self.stage("--romfs-layer", str(layer))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("link simbólico", result.stderr)
+        self.assertFalse((self.sd / "switch").exists())
+
     def test_recusa_exheader_que_nao_e_do_mm3d(self):
         (self.work / "extract" / "exheader.bin").write_bytes(synthetic_exheader(OOT3D_EUR))
         result = self.stage()

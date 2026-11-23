@@ -96,14 +96,17 @@ class TestFs final : public NativeA32CtrFilesystem {
 };
 struct FsFixture {
     static constexpr uint32_t Tls = 0x1FF82000U, Cmd = Tls + 0x80U, Buffer = Tls + 0x200U;
-    static NativeA32CtrHostConfig Config(NativeA32CtrFilesystem &fs) {
+    static NativeA32CtrHostConfig Config(NativeA32CtrFilesystem &fs,
+                                         std::shared_ptr<NativeA32CtrFile> romFsLayers = nullptr) {
         auto config = MakeConfig();
         config.Filesystem = &fs;
         config.RomFsContentPath = "inputs/romfs";
         config.RomFsImageSize = 4U;
+        config.RomFsLayers = std::move(romFsLayers);
         return config;
     }
-    explicit FsFixture(NativeA32CtrFilesystem &fs) : Host(Config(fs)), Process(Registry, Host) {
+    explicit FsFixture(NativeA32CtrFilesystem &fs, std::shared_ptr<NativeA32CtrFile> romFsLayers = nullptr)
+        : Host(Config(fs, std::move(romFsLayers))), Process(Registry, Host) {
         std::string error;
         Require(Memory.MapRegion({"tls", Tls, 0x1000U, true, false, {}}, &error), error);
         State.thread_pointer = Tls;
@@ -338,6 +341,32 @@ void TestFullHistoryIntentionalWait() {
             "full history turned a finite sleep into a fault");
     Require(host.HandleSvc(0xFFFFU, state, memory, context).Action == NativeA32HostAction::Fault,
             "full history missed an unimplemented SVC");
+}
+
+// Camada de RomFS (tela única do MM3D, sdmc:/switch/mm3dre/romfs-layer): com RomFsLayers o
+// arquivo RomFS do título é a RomFS reconstruída, do offset 0 e do tamanho dela, nunca a
+// imagem; a imagem nem é aberta, e o savestate religa a camada.
+void TestRomFsLayersServeTheTitleRomFs() {
+    TestFs plain;
+    FsFixture reference(plain);
+    TestFs fs;
+    TestFsStorage layer;
+    layer.Bytes = {9, 8, 7, 6, 5, 4};
+    FsFixture f(fs, std::make_shared<TestFsFile>(layer));
+    Require(fs.Opens + 1U == plain.Opens, "a imagem da RomFS foi aberta com a camada");
+    const auto readAll = [&](const char *what) {
+        f.Read(f.Rom, 0U, 8U, 0x8CU); // descritor de buffer de 8 bytes
+        uint32_t first = 0U, second = 0U;
+        Require(f.Word(1) == 0U && f.Word(2) == 6U, std::string(what) + ": tamanho da camada");
+        Require(f.Memory.Read32(FsFixture::Buffer, &first) && first == 0x06070809U &&
+                    f.Memory.Read32(FsFixture::Buffer + 4U, &second) && (second & 0xFFFFU) == 0x0405U,
+                std::string(what) + ": bytes da camada");
+    };
+    readAll("leitura");
+    std::string error;
+    const auto snapshot = f.Host.CaptureState();
+    Require(f.Host.RestoreState(snapshot, f.Process, &error), error);
+    readAll("depois do savestate");
 }
 
 void TestFsRootedRoundTrip() {
@@ -1838,6 +1867,7 @@ int main(int argc, char** argv) {
         {"TestFsSdkInitializeAndPriority", TestFsSdkInitializeAndPriority},
         {"TestFsFailuresAndRestore", TestFsFailuresAndRestore},
         {"TestFsRootedRoundTrip", TestFsRootedRoundTrip},
+        {"TestRomFsLayersServeTheTitleRomFs", TestRomFsLayersServeTheTitleRomFs},
         {"TestMasterQuestUnlockPolicy", TestMasterQuestUnlockPolicy},
         {"TestMasterQuestUnlockThroughFs", TestMasterQuestUnlockThroughFs},
         {"TestSaveDataFormatInfo", TestSaveDataFormatInfo},

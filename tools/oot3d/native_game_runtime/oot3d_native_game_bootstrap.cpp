@@ -54,6 +54,7 @@ void PrintOot3dNativeGameUsage() {
                  "--resource-root <directory> "
                  "[--ui-profile <oot3d|topscreen>] "
                  "[--mm3d-single-screen [--mm3d-single-screen-settings <presentation.json>]] "
+                 "[--title-romfs-layer <prepared-directory>] "
                  "[--topscreen-texture-overrides <textures.o3tu>] "
                  "[--topscreen-config <topscreen_ui.json>] "
                  "[--controls-config <oot3d_controls.json>] "
@@ -249,6 +250,8 @@ bool ParseOot3dNativeGameArgs(int argc, char** argv, Oot3dNativeGameLaunch& laun
             launch.Mm3dSingleScreen = true;
         } else if (arg == "--mm3d-single-screen-settings" && index + 1 < argc) {
             launch.Mm3dSingleScreenSettingsPath = argv[++index];
+        } else if (arg == "--title-romfs-layer" && index + 1 < argc) {
+            launch.TitleRomFsLayerPath = argv[++index];
         } else if (arg == "--whole-aot-block-budget" &&
                    index + 1 < argc) {
             launch.WholeAotBlockBudget =

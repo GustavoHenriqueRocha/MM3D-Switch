@@ -344,7 +344,7 @@ target_link_libraries(oot3d_native_game PRIVATE
 target_sources(oot3d_native_game PRIVATE tools/oot3d/native_game_runtime/oot3d_game_language.cpp)
 # Tela única do MM3D (CMake/oot3d/switch_product.cmake): só com a opção ligada.
 if (TRIAEVUM_MM3D_SINGLE_SCREEN)
-    target_link_libraries(oot3d_native_game PRIVATE oot3d_mm3d_single_screen)
+    target_link_libraries(oot3d_native_game PRIVATE oot3d_mm3d_single_screen oot3d_native_a32_romfs_layers)
     target_compile_definitions(oot3d_native_game PRIVATE TRIAEVUM_MM3D_SINGLE_SCREEN=1)
 endif()
 if (OOT3D_WHOLE_AOT_GCOV_GENERATE)

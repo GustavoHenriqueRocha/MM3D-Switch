@@ -79,6 +79,9 @@ struct Oot3dNativeGameLaunch {
     bool Mm3dSingleScreen = false;
     // presentation.json do dekui; vazio = padrões dele.
     std::filesystem::path Mm3dSingleScreenSettingsPath;
+    // Camada de RomFS do MM3D (texturas do dekui/Restoration preparadas por cima do
+    // RomFS do título; no Switch sdmc:/switch/mm3dre/romfs-layer). Vazio: sem camada.
+    std::filesystem::path TitleRomFsLayerPath;
     bool DisableOpenGlPicaGeometryCache = false;
 #if defined(__SWITCH__)
     // Bound the native C++ guest call chain on Horizon's smaller homebrew

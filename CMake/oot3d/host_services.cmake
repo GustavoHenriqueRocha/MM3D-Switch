@@ -344,6 +344,18 @@ add_executable(oot3d_mm3d_single_screen_tests EXCLUDE_FROM_ALL
     titles/mm3d/adapter/mm3d_single_screen_tests.cpp)
 target_link_libraries(oot3d_mm3d_single_screen_tests PRIVATE oot3d_mm3d_single_screen)
 oot3d_target_defaults(oot3d_mm3d_single_screen_tests FOLDER Tests)
+# Camada de RomFS (upstream 8429af14/8971f8f6; neutra de título): fora da
+# biblioteca do host para o build do OoT3D não mudar; a janela liga só com a
+# tela única do MM3D.
+add_library(oot3d_native_a32_romfs_layers STATIC EXCLUDE_FROM_ALL
+    tools/oot3d/native_game_runtime/oot3d_native_a32_romfs_layers.cpp
+    tools/oot3d/native_game_runtime/oot3d_native_a32_romfs_overlay.cpp)
+target_link_libraries(oot3d_native_a32_romfs_layers PUBLIC oot3d_native_a32_ctr_host)
+oot3d_target_defaults(oot3d_native_a32_romfs_layers FOLDER Tools)
+add_executable(oot3d_native_a32_romfs_layers_tests EXCLUDE_FROM_ALL
+    tools/oot3d/native_game_runtime/oot3d_native_a32_romfs_layers_tests.cpp)
+target_link_libraries(oot3d_native_a32_romfs_layers_tests PRIVATE oot3d_native_a32_romfs_layers)
+oot3d_target_defaults(oot3d_native_a32_romfs_layers_tests FOLDER Tests)
 add_executable(oot3d_mm3d_window_session_tests EXCLUDE_FROM_ALL
     titles/mm3d/adapter/mm3d_window_session_tests.cpp)
 target_link_libraries(oot3d_mm3d_window_session_tests PRIVATE oot3d_mm3d_single_screen)

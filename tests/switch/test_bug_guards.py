@@ -875,13 +875,25 @@ GUARDS = [
           "mm3d_window_session_tests"),
     Guard("[compatibilidade] o build do OoT3D não liga a cola da tela única do MM3D (opção desligada fora do produto mm3d)",
           "CMake/oot3d/game.cmake",
-          r'if \(TRIAEVUM_MM3D_SINGLE_SCREEN\)\s+target_link_libraries\(oot3d_native_game PRIVATE oot3d_mm3d_single_screen\)',
+          r'if \(TRIAEVUM_MM3D_SINGLE_SCREEN\)\s+target_link_libraries\(oot3d_native_game PRIVATE oot3d_mm3d_single_screen oot3d_native_a32_romfs_layers\)',
           "tests/switch/test_produto_mm3d.py (test_oot3d_padrao_nao_muda_nada)"),
     Guard("tela única do MM3D: savestate reinicia o estado de host do dekui e larga os SkipOnce",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_savestate.cpp",
           r'ApplyLoadedSavestateSettings\(runtime, applySettings\);\s+#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\).*?'
           r'if \(mm3dSingleScreen\) mm3dSingleScreen->StateRestored\(\);',
           "mm3d_window_session_tests (TestSettingsAndRestore)"),
+    Guard("[compatibilidade] camada de RomFS: só o MM3D monta, e a janela do OoT3D nem compila a camada",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'if \(!launch\.TitleRomFsLayerPath\.empty\(\)\) \{\s+#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\).*?'
+          r'if \(titleProfile\.Kind != Oot3dNativeGame::CtrTitleKind::Mm3d\)\s+'
+          r'throw std::runtime_error\("--title-romfs-layer is MM3D-only"\);.*?'
+          r'hostConfig\.RomFsLayers = built->File;',
+          "oot3d_native_a32_romfs_layers_tests"),
+    Guard("camada de RomFS: o arquivo RomFS do título é a camada inteira (offset 0, tamanho dela), também depois do savestate",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_ctr_host_fs.cpp",
+          r'if \(mConfig\.RomFsLayers != nullptr\) \{.*?file->FileOffset = 0U;\s+'
+          r'file->FileSize = mConfig\.RomFsLayers->Size\(\);\s+file->FileBackend = mConfig\.RomFsLayers;',
+          "oot3d_native_a32_ctr_fs_tests TestRomFsLayersServeTheTitleRomFs"),
     Guard("captura .png gravava BMP (primeira imagem do Mario em PNG)",
           "tools/oot3d/native_demo_host/oot3d_demo_host_screenshot.cpp",
           r'const bool png = ScreenshotPathIsPng\(screenshotPath\);.*?WritePngFromRgb8Framebuffer',

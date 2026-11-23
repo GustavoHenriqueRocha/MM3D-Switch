@@ -28,6 +28,7 @@
 #include "fast/switch_sd_root.h"
 #if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
 #include "mm3d_window_session.h"
+#include "oot3d_native_a32_romfs_layers.h"
 #endif
 
 namespace Oot3dA32Window {
@@ -311,6 +312,34 @@ void NativeA32WindowSession::Setup() {
   hostConfig.RomFsImageOffset = manifest->RomFsImageOffset;
   hostConfig.RomFsImageSize = manifest->RomFsImageSize;
   hostConfig.ExeFsDirectory = manifest->ExeFsDirectory;
+  if (!launch.TitleRomFsLayerPath.empty()) {
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
+    // Camada de RomFS do MM3D (upstream 8429af14): a pasta preparada fica por cima
+    // do RomFS do título (arquivo trocado no caminho dele ou acrescentado); os dados
+    // são lidos da imagem e da pasta quando o jogo lê, nada é copiado.
+    if (titleProfile.Kind != Oot3dNativeGame::CtrTitleKind::Mm3d)
+      throw std::runtime_error("--title-romfs-layer is MM3D-only");
+    std::string layerError;
+    auto base = Oot3dNativeGame::OpenNativeA32HostFileRange(
+        manifest->RomFsImagePath, manifest->RomFsImageOffset,
+        manifest->RomFsImageSize, &layerError);
+    const std::array layers{launch.TitleRomFsLayerPath};
+    auto built = base ? Oot3dNativeGame::BuildNativeA32RomFsLayers(
+                            base, layers, &layerError)
+                      : std::nullopt;
+    if (!built)
+      throw std::runtime_error("MM3D RomFS layer: " + layerError);
+    hostConfig.RomFsLayers = built->File;
+    std::fprintf(stderr,
+                 "TRIAEVUM_MM3D_ROMFS_LAYER trocados=%zu acrescentados=%zu "
+                 "pastas=%zu\n",
+                 built->ReplacedFiles, built->AddedFiles,
+                 built->AddedDirectories);
+#else
+    throw std::runtime_error(
+        "--title-romfs-layer: build with -DTRIAEVUM_MM3D_SINGLE_SCREEN=ON");
+#endif
+  }
   hostConfig.PicaFrontend = &picaFrontend;
   hostConfig.PicaCompositionDomain = &picaCompositionDomain;
   hostConfig.PicaCompositionProvider = &picaCompositionTracker;

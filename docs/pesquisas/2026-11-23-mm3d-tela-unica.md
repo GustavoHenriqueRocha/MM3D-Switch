@@ -68,9 +68,9 @@ janela quando `Kind == Mm3d`), sem a camada de título do upstream. As peças qu
 | 3 | rótulos do dekui em PT-BR | guest (texto nosso) | nosso | 24 rótulos | **feito** (e132f11f) |
 | 4 | Project Restoration no v1.1 (controles que substituem a tela de baixo, Calc UI) | guest | ec711140, 3e995ca7, 734b914c | 22 arq., ~240 KB | **feito** (3e335ee3) |
 | 5 | fronteiras de bloco dos sítios | gerador | `guest_patch_supplemental.csv` (já na branch) | 571 fronteiras | **guarda feita** (9d79d11c); falta o gerador usar |
-| 6 | cola `Mm3dSingleScreen` + overlay de botões + HUD de toque | host | `mm3d_single_screen.cpp`, `mm3d_button_overlay.h`, `mm3d_touch_hud.h`, `native_button_overlay.h`, `three_ds_touch_anchors.h` | ~90 KB com testes | falta |
-| 7 | sessão MM3D na janela (Verify, data patches, callback nativo, configurações, savestate) | host | `mm3d_title_session.cpp` (parte da tela única) | ~300 linhas nossas | falta |
-| 8 | camada de RomFS (layouts do dekui + Hud2 do Restoration) e overlay no host | RomFS + host | 8429af14, c3177f97, `restoration_layout.py` (ec3a6ea8), `layout.recipe.json`, 7 `.bps` | ~120 KB | falta |
+| 6 | cola `Mm3dSingleScreen` (overlay de botões/toque fica fora, ver decisões) | host | `mm3d_single_screen.cpp` | ~60 KB com testes | **feito** (3118f98a) |
+| 7 | sessão MM3D na janela (Verify, data patches, callback nativo, configurações, savestate) | host | `mm3d_title_session.cpp` (parte da tela única) | ~480 linhas nossas | **feito** (00794493) |
+| 8 | camada de RomFS (layouts do dekui + Hud2 do Restoration) e camada no host | RomFS + host | 8429af14/8971f8f6 (`romfs_layers`), `prepare_romfs_layer.py`, `dekui_gar.py`; sem receita/`.bps` | ~45 KB + preparador nosso | **feito** (leva 8) |
 | 9 | textos da tela única em PT-BR | RomFS | `single-screen.json` (18 trocas em 13 mensagens) | 13 mensagens | falta |
 | 10 | quadro 16:9 da UI + frustum largo no deko3d | host/renderer | d37c62fb + `mm3d_pica_composition.cpp` (56 KB) | ~60 KB | falta |
 | 11 | tela de baixo fora da apresentação no MM3D | host | nosso (`ShouldPresentNativeBottomFrontend`) | poucas linhas | falta (só junto com 6–10) |
@@ -79,19 +79,20 @@ Conta por tipo: guest ~1,29 MB (todo copiado do upstream, sem mudar uma linha, f
 portar e adaptar (cola, janela, overlay de RomFS, renderer), RomFS ~120 KB de ferramentas mais o trabalho de texto e
 layout do PT-BR.
 
-### Estimativa honesta do que falta
+### Estimativa do que falta (refeita em 23/11, em horas de agente)
 
-- 6 cola + overlay de botões: 2–3 dias. O overlay depende do sistema de âncoras de toque do TopScreen novo do
-  upstream, que a nossa linha não tem; entra como cópia só do MM3D (o OoT3D não pode mudar).
-- 7 sessão na janela: 2 dias + validação com o jogo rodando.
-- 5 gerador: meio dia (o `ctr_convert.py` passar o CSV ao `generate_aot.py`/`generate_whole_aot.py`), mais
-  regenerar e recompilar os 256 shards (é a branch do boot).
-- 8 RomFS: 3–4 dias. A preparação do upstream confere cada layout por sha256 do jogo original
-  (`setup-fingerprints.json`, USA) ou só aceita o EUR sem modificação (Forge); o nosso PT-BR muda os GAR do
-  `EU_Spanish`, então precisa de preparação própria sobre os nossos GAR.
-- 9 textos: 1 dia.
-- 10 renderer: 4–6 dias (deko3d, sem equivalente pronto).
-- Total: **~2,5 a 3,5 semanas de agente**, e a maior parte só se valida com o jogo passando da tela-título.
+Base: as levas 1–8 couberam num dia de agente (cópia + teste sintético + checagem no Ryzen por leva, 1–2 h cada).
+
+| item | horas de agente | o que pesa |
+|---|---|---|
+| 10 quadro 16:9 + frustum no deko3d | 8–12 h | d37c62fb é Vulkan (delta de clip Y por uniform de vértice, `PicaUiFrameContentCanvas`); no deko3d entra pelo nosso caminho de desenho. Pré-requisito que não temos: o rastreador de composição do MM3D (`titles/mm3d/adapter/mm3d_pica_composition.cpp`, 1015 linhas, puxa `mm3d_ui_subsystems`, `mm3d_scene_environment` e os sítios de iluminação) para marcar os desenhos de UI; é preciso separar só os escopos de UI. Teste de host da conta do quadro; a imagem só no jogo |
+| 9 13 textos PT-BR na tradução | 1–2 h | achar as 13 mensagens no `eus.gmsg`, escrever, `checar_lote.py` + limite de bytes, `mm3d.py montar` |
+| idioma do sistema `es` para o MM3D (achado abaixo) | 0,5 h | uma linha na janela + guarda |
+| 5 gerador com o CSV | 0,5 h nossas | a regeneração dos 256 shards é do agente do boot (horas de Ryzen, não de agente) |
+| ligar no produto (argv + stage) | 1 h | `--mm3d-single-screen --title-romfs-layer sdmc:/switch/mm3dre/romfs-layer`, teste do argv |
+| validação com o jogo | depende do boot | tudo que está em "Em aberto" |
+
+Total: **~12–16 h de agente** até ligar no produto; o resto é validação com o jogo passando da tela-título.
 
 ### Com o PT-BR
 
@@ -103,7 +104,8 @@ layout do PT-BR.
   com linhas guardadas pelo texto original de cada língua; no nosso `eus.gmsg` o texto é PT-BR, a guarda não bate e a
   troca falha fechada (o README diz que não cai para o inglês). Decisão: escrever esses 13 textos em PT-BR direto na
   nossa tradução (o produto é só tela única), não pelas edições em tempo de execução.
-- **Layouts**: o dekui edita `layout/<EU_Language>/Joker.Main*.gar`; o PT-BR também muda 10 GAR do `EU_Spanish`
+- **Layouts**: o dekui edita os layouts da raiz (`layout/Joker.gar`, `Joker.Main.gar`, `Joker.Main.Play.gar`,
+  `Joker.Main.Play.SubMenu.gar`, conferido na leva 8) e acrescenta `Joker.Main.New.gar`; o PT-BR também muda 10 GAR do `EU_Spanish`
   (texturas). Ordem: texturas PT-BR primeiro, transformações do dekui (`dekui_gar.py`) por cima, com impressões
   digitais nossas.
 
@@ -124,6 +126,31 @@ layout do PT-BR.
 - `9d79d11c` leva 5: `mm3d_guest_patch_boundaries_tests`: as 571 fronteiras dos sítios portados estão no CSV
   (negativo: tirar 0x001CFA78 do CSV faz sair 1). Os 12 alvos que a cola declara (`AddTargets`) também estão no CSV
   (grep).
+- `3118f98a` leva 6: `mm3d_single_screen.{h,cpp}` do upstream sem o overlay de botões, sem o sítio de glifo inline e
+  sem a sonda de pilha; `--block-boundaries` dá 588 fronteiras, todas no CSV.
+- `00794493` leva 7: `Mm3dWindowSession` (titles/mm3d/adapter) faz a sequência da TitleSession do upstream e a janela
+  chama em três pontos (SitePcs como saídas observáveis do whole-AOT; ImageMounted depois de montar; StateRestored
+  depois do savestate). `--mm3d-single-screen [--mm3d-single-screen-settings <json>]`, só MM3D, recusado no modo
+  produto e em build sem `TRIAEVUM_MM3D_SINGLE_SCREEN` (ON só no produto mm3d). Com ela,
+  `BottomScreenPictureInPicture = false`. Teste da sessão: 14 referências indefinidas antes, PASS depois;
+  `-fsyntax-only` dos 3 .cpp da janela com e sem a opção; 251/251 guardas.
+- leva 8: camada de RomFS.
+  - Host: `oot3d_native_a32_romfs_layers.*` e `_overlay.*` copiados do `origin/main` (biblioteca própria, ligada só
+    com a tela única); `NativeA32CtrHostConfig::RomFsLayers`; `OpenTitleRomFsFile`/OpenFileDirectly servem a camada
+    do offset 0 e do tamanho dela; o savestate religa a camada. `TestRomFsLayersServeTheTitleRomFs` (ctr_fs_tests).
+    `romfs_layers_tests` do upstream: ok.
+  - Janela: `--title-romfs-layer <pasta>` (só MM3D, só com a opção), linha `TRIAEVUM_MM3D_ROMFS_LAYER trocados=…`.
+  - Preparação: `prepare_romfs_layer.py`/`dekui_gar.py`/`setup-fingerprints.json` do upstream (um parâmetro
+    `manifest` a mais) e `preparar_camada_ptbr.py` nosso: texturas PT-BR primeiro, dekui por cima (o dekui lê a
+    visão RomFS + PT-BR), impressões em `impressoes-ptbr.json` (só hashes; `--gravar-impressoes` refaz). Teste
+    sintético de 7 casos; mutações (ignorar as texturas, não pôr o dekui por cima) derrubam.
+  - Real: sobre `romfs-ptbr.bin` os 3 layouts do jogo e o `Joker.Main.Play.gar` batem com as impressões do dekui
+    (o PT-BR não mexe neles); com o HD HUD do Restoration (`mm3d_big_screen_layout_779512b.7z`, sha256 2c55e262…,
+    baixado para `~/oot3d-work/conv/mm3d-ptbr/restoration-v1.5.9-hdhud/`, fora do git) saem 6 arquivos na camada
+    (`Joker.Main.New.gar` e08af793…, o mesmo do upstream) e 5 fontes de reedição. Ainda sem texturas PT-BR:
+    `impressoes-ptbr.json` hoje é igual às do dekui; refazer com `--gravar-impressoes` quando elas existirem.
+  - `stage-mm3d.sh --romfs-layer <pasta>` monta `sdmc:/switch/mm3dre/romfs-layer/` (troca inteira, recusa link
+    simbólico e pasta vazia); 3 testes novos em `test_produto_mm3d.py` (2 falharam antes).
 - CMake: alvos `oot3d_mm3d_*` todos `EXCLUDE_FROM_ALL`, nenhum ligado ao `oot3d_native_game`; o OoT3D não compila
   nada disso. `THIRD_PARTY_NOTICES.md`: seções do dekui e do Restoration.
 
@@ -144,12 +171,29 @@ Restoration falhou na primeira rodada por isso. Refiz todos os objetos e todos o
   sítio roda; sem as fronteiras no C++ gerado (5) o `Verify` com o registro desliga os sítios (MissingBlock); sem a
   camada de RomFS (8) os menus do dekui não têm os layouts dele; sem o 16:9 (10) o Hud2 sai das margens. Esconder a
   tela de baixo antes disso tira o inventário e o mapa do jogo. O argv do produto segue com `--ui-profile oot3d` (PiP).
+- **Overlay de botões/toque do upstream fica fora** (item 6): depende do `tools/oot3d/ui_menu` novo (glifos de
+  controle, `NativePromptSet`, âncoras de toque), que a nossa linha não tem. Os botões do Switch têm os nomes do 3DS
+  e o dekui desenha os rótulos com a fonte do jogo (`ButtonEmission` repete a carga nativa sem `layout_draw`).
+- **Camada sem receita/`.bps`** (item 8): a receita de ec3a6ea8 existe para o upstream não distribuir os layouts do
+  Restoration; aqui o usuário baixa o HD HUD (GPL-2.0-or-later quanto ao código; os layouts têm material da
+  Nintendo) e a preparação lê a pasta dele. Nada do Restoration, do jogo nem das texturas no git.
+- **Biblioteca `oot3d_native_a32_romfs_layers` separada** em vez de entrar no `oot3d_native_a32_ctr_host`: o OoT3D
+  não compila nem liga.
 - **Fica fora**: iluminação, câmera de foto, gameplay e dev tools do adaptador do upstream; 6f478bcc (é do OoT3D).
 - **Restoration por fonte** (GPL-2.0-or-later, compatível) e nenhum `.bps`/layout/texto deles no git: o `package/`
   do Restoration (7 `.bps` pequenos e a receita) vai com a leva 8, depois de conferir se o `.bps` carrega material
   da Nintendo (o upstream os versiona; é patch sobre layout do jogo).
 
 ## Em aberto / o que só se valida com o jogo rodando
+
+- **Achado (não corrigido):** para título que não é o OoT3D a janela entrega ao jogo só o idioma do sistema
+  `{"en","English",1}` (`oot3d_native_a32_window_setup.cpp`, `DetectGameLanguages` só no OoT3D). O MM3D carregaria o
+  arquivo inglês e o PT-BR (no espanhol) não apareceria. Correção provável: no produto MM3D, `es` (id 5). Decisão
+  do coordenador.
+- Texturas PT-BR: quando existirem como arquivos nos caminhos da RomFS, se alguma for um dos 4 layouts que o dekui
+  edita por offset (`Joker.gar`, `Joker.Main.gar`, `Joker.Main.Play.SubMenu.gar`, `Joker.Main.Play.gar`), as edições
+  do dekui só valem se o tamanho e a estrutura do GAR não mudarem; o `--gravar-impressoes` recusa se a guarda do
+  `dekui_gar` não bater, mas o resultado visual só se confere no jogo.
 
 - Quantos dos 122 sítios do dekui e dos sítios do Restoration ligam no `Verify` real (o teste de host diz 112
   substituições no code.bin; o upstream diz 122 com o Restoration).
