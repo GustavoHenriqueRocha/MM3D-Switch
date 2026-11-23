@@ -8,7 +8,10 @@ pool em 0x3A0DAC, que semeada como código derrubava 600 funções.
 
 Majora's Mask 3D (23/11/2026): o boot parou com MissingBlock em 0x103E08, uma
 função ARM chamada só por BLX de dentro de código Thumb (0x103DFE); a
-descoberta não decodificava Thumb e nunca chegava a ela.
+descoberta não decodificava Thumb e nunca chegava a ela. Depois dela parou em
+0x61A9B0, um construtor estático: a tabela 0x64AAE8-0x64AD28 guarda cada
+entrada relativa ao próprio endereço (slot + palavra), sem nenhum ponteiro
+absoluto, e o fim 0x64AD28 aparece como literal no .text (0x1042C0).
 """
 from __future__ import annotations
 
@@ -121,6 +124,48 @@ class DiscoverFunctionsTest(unittest.TestCase):
         struct.pack_into("<3I", exheader, 0x20, BASE + 0x1000, 1, 4)
         result, _ = discover.discover(code, bytes(exheader), "teste")
         self.assertIn(0x100020, {function.entry for function in result.functions})
+
+    @staticmethod
+    def self_relative_image(bound_literal: int) -> tuple[bytes, bytes]:
+        code, exheader = image([
+            0xE59F0004,  # 0x100000 ldr r0, [pc, #4]  ; literal 0x10000C
+            0xE12FFF1E,  # 0x100004 bx lr
+            0,
+            bound_literal,  # 0x10000C fim da tabela (0x101010) ou palavra qualquer
+            0xE3A00001,  # 0x100010 construtor ARM: mov r0, #1
+            0xE12FFF1E,  # 0x100014 bx lr
+            0xF000B500,  # 0x100018 construtor Thumb: push {lr}; blx 0x100028
+            0xBD00E806,  # 0x10001C pop {pc}
+            0, 0,
+            0xE3A00002,  # 0x100028 chamado só pelo construtor Thumb
+            0xE12FFF1E,  # 0x10002C bx lr
+        ])
+        # Quatro entradas (o mínimo de uma tabela): ARM, Thumb, ARM, Thumb.
+        table = struct.pack("<4I", (0x100010 - 0x101000) & 0xFFFFFFFF,
+                            (0x100019 - 0x101004) & 0xFFFFFFFF,
+                            (0x100010 - 0x101008) & 0xFFFFFFFF,
+                            (0x100019 - 0x10100C) & 0xFFFFFFFF)
+        exheader = bytearray(exheader)
+        struct.pack_into("<3I", exheader, 0x20, BASE + 0x1000, 1, len(table))
+        return code + table, bytes(exheader)
+
+    def test_self_relative_table_bounded_by_a_literal_is_code(self) -> None:
+        code, exheader = self.self_relative_image(0x101010)
+        result, _ = discover.discover(code, exheader, "teste")
+        entries = {function.entry for function in result.functions}
+        self.assertIn(0x100010, entries)
+        self.assertIn(0x100028, entries)
+
+    def test_short_self_relative_run_is_not_code(self) -> None:
+        # Fim 0x101004: só uma palavra antes dele, abaixo do mínimo de tabela.
+        code, exheader = self.self_relative_image(0x101004)
+        result, _ = discover.discover(code, exheader, "teste")
+        self.assertNotIn(0x100010, {function.entry for function in result.functions})
+
+    def test_self_relative_words_without_a_bound_are_not_code(self) -> None:
+        code, exheader = self.self_relative_image(0x12345678)
+        result, _ = discover.discover(code, exheader, "teste")
+        self.assertNotIn(0x100010, {function.entry for function in result.functions})
 
 
 if __name__ == "__main__":

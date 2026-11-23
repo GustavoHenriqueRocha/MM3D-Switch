@@ -38,6 +38,7 @@ import whole_aot_thumb as thumb  # noqa: E402
 from whole_aot_cpp import SELECTION_FORMAT  # noqa: E402
 
 PAGE = 0x1000
+MIN_SELF_RELATIVE_TABLE = 4
 INVENTORY_FIELDS = ("profile", "entry", "end", "size", "name", "status")
 AUDIT_FIELDS = ("entry", "size", "name", "boundary_kind", "body_status", "abi_status",
                 "classification", "evidence", "notes")
@@ -134,8 +135,60 @@ def pc_relative_code_pointers(code: bytes, segments: dict[str, tuple[int, int, i
     return pointers
 
 
+def self_relative_code_pointers(code: bytes,
+                                segments: dict[str, tuple[int, int, int]]) -> set[int]:
+    """Entries of self-relative code tables (slot + word) bounded by a literal.
+
+    Majora's Mask 3D runs its static constructors from the table
+    0x64AAE8-0x64AD28: each word is the constructor's address minus the
+    slot's own address (A32 even, Thumb odd), so no absolute pointer exists.
+    Its end 0x64AD28 is a literal in .text (0x1042C0). A table is the run of
+    words around a .text literal that names an .ro/.data address, read back
+    from it (the literal is the end) and forward (the literal is the start),
+    stopping at the first word whose target is not a 4-aligned .text
+    address or an odd (Thumb) one, and kept when it has at least
+    MIN_SELF_RELATIVE_TABLE entries: in MM3D the constructor table has 144
+    and the other 41 runs next to a bound have 1 to 3 (words that happen to
+    land in .text).
+    """
+    text_address, _, text_size = segments["text"]
+    data = [segments[name] for name in ("ro", "data")]
+
+    def word_at(address: int) -> int | None:
+        for start, offset, size in data:
+            if start <= address and address + 4 <= start + size and offset + address - start + 4 <= len(code):
+                return struct.unpack_from("<I", code, offset + address - start)[0]
+        return None
+
+    def target(slot: int) -> int | None:
+        word = word_at(slot)
+        if word is None:
+            return None
+        value = (slot + word) & 0xFFFFFFFF
+        if text_address <= (value & ~1) < text_address + text_size and (value & 1 or value % 4 == 0):
+            return value
+        return None
+
+    bounds = set()
+    for at in range(0, min(text_size, len(code)) - 3, 4):
+        value = struct.unpack_from("<I", code, at)[0]
+        if value % 4 == 0 and any(start <= value <= start + size for start, _, size in data):
+            bounds.add(value)
+    pointers: set[int] = set()
+    for bound in sorted(bounds):
+        for slot, step in ((bound - 4, -4), (bound, 4)):
+            run = []
+            while (value := target(slot)) is not None:
+                run.append(value)
+                slot += step
+            if len(run) >= MIN_SELF_RELATIVE_TABLE:
+                pointers.update(run)
+    return pointers
+
+
 def thumb_arm_targets(code: bytes, segments: dict[str, tuple[int, int, int]],
-                      result: program.AotProgram) -> set[int]:
+                      result: program.AotProgram,
+                      thumb_entries: set[int] = frozenset()) -> set[int]:
     """A32 functions that only Thumb code calls (BLX imm from Thumb).
 
     The A32 flow stops at a BLX imm to Thumb (a ``thumb_call`` edge) and
@@ -159,6 +212,7 @@ def thumb_arm_targets(code: bytes, segments: dict[str, tuple[int, int, int]],
 
     entries = {edge.target for block in result.blocks for edge in block.successors
                if edge.kind == "thumb_call" and edge.target is not None}
+    entries |= {entry for entry in thumb_entries if region(entry & ~1)}
     for name in ("text", "ro", "data"):
         _, offset, size = segments[name]
         for at in range(offset, min(offset + size, len(code)) - 3, 4):
@@ -181,11 +235,14 @@ def discover(code: bytes, exheader: bytes, profile: str) -> tuple[program.AotPro
     text_address, _, text_size = segments["text"]
     pointers = data_code_pointers(code, segments)
     seeds = pc_relative_code_pointers(code, segments)
+    relative = self_relative_code_pointers(code, segments)
+    seeds |= {entry for entry in relative if not entry & 1}
+    relative_thumb = {entry for entry in relative if entry & 1}
     thumb_seeds: set[int] = set()
     while True:
         result = _build(code, profile, segments, pointers, seeds | thumb_seeds)
         found = {function.entry for function in result.functions}
-        new = thumb_arm_targets(code, segments, result) - found - thumb_seeds
+        new = thumb_arm_targets(code, segments, result, relative_thumb) - found - thumb_seeds
         if not new:
             return result, pointers | seeds | thumb_seeds
         thumb_seeds |= new
