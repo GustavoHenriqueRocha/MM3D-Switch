@@ -327,6 +327,12 @@ add_executable(oot3d_mm3d_restoration_tests EXCLUDE_FROM_ALL
     titles/mm3d/adapter/mm3d_restoration_tests.cpp)
 target_link_libraries(oot3d_mm3d_restoration_tests PRIVATE oot3d_mm3d_restoration)
 oot3d_target_defaults(oot3d_mm3d_restoration_tests FOLDER Tests)
+# Fronteiras de bloco dos sítios portados contra titles/mm3d/a32/guest_patch_supplemental.csv
+# (argumento: o CSV; --list imprime as fronteiras para o gerador).
+add_executable(oot3d_mm3d_guest_patch_boundaries_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_guest_patch_boundaries_tests.cpp)
+target_link_libraries(oot3d_mm3d_guest_patch_boundaries_tests PRIVATE oot3d_mm3d_restoration)
+oot3d_target_defaults(oot3d_mm3d_guest_patch_boundaries_tests FOLDER Tests)
 
 # Exercise FS IPC through the same service-only host used by the product module.
 add_executable(oot3d_native_a32_ctr_fs_tests EXCLUDE_FROM_ALL
