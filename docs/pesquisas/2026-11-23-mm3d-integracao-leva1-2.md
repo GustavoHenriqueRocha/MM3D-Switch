@@ -237,6 +237,31 @@ de host dos serviços CTR e da PICA verdes e boot probe do MM3D: até onde chega
 
   Comando da contagem: `discover_functions.py` sem `--seed-functions` contra o programa da regeração.
 
+### Leva 9: tela-título, arquivo novo e o jogo (janela headless, roteiro de botões)
+
+- Rodada `dc50b5ac` com os shards da leva 8 (md5 do `oot3d_native_game` 6cc997e05d30ae6c84dca45eaeab1f9b), no Ryzen
+  com Xvfb + lavapipe e o roteiro `input_timelines/mm3d_title_to_new_file.json`:
+  - 900 s, 11 580 quadros, rc=0, nenhum pedido sem serviço e nenhuma falha;
+  - nos PNGs aparecem a tela de arquivos ("Select File", 660), o texto de abertura do jogo novo ("In the land of
+    Hyrule...", 1140–1860), a cena da Floresta Perdida (Link, Epona, Tatl/Tael, Skull Kid, 2100–3800) e o diálogo
+    do Skull Kid ("Hee, hee. You two fairies did great!", de 4020 em diante). O diálogo para ali porque o roteiro
+    só aperta A até o quadro 4100;
+  - PNGs e a folha de contato estão em `~/oot3d-work/conv/mm3d/shots-jogo-ingles/` (fora do repo).
+  Os 7 testes de host passaram com esse fonte.
+- Duas armadilhas do build no Ryzen:
+  - `rsync -a` preserva o mtime do notebook. Os shards novos ficavam mais velhos que os `.o` do Ryzen, o ninja
+    não os recompilava e o link falhava com `undefined reference Execute_pc_relative_...`. Correção: `touch` em
+    `cpp/*` depois de cada envio de shards novos.
+  - O ninja 1.13.2 aborta em `RefreshDyndepDependents`. O `NRI_Shaders` é um alvo que roda sempre e refaz o `.dd`
+    de módulos do NRI com os `.o` já prontos. Apagar só o `.dd` não basta; apagando os `.o` do NRI, o build passa
+    (o NRI recompila, poucos minutos).
+- Idioma: um título que não é o OoT3D só tinha o inglês. `06b5acd7` (`CtrSystemLanguages`) dá os idiomas do CFG com
+  o inglês como padrão, e o `game_language.json` com `"selected": "es"` escolhe o espanhol, onde está o PT-BR do
+  MM3D (`romfs-ptbr.bin`).
+- A mm3d-switch entrou por merge (`7e901c66`): scripts `build-mm3d.sh`/`stage-mm3d.sh` e perfil de título. O
+  c68d5732 entrou por cherry-pick só com o cabeçalho e o teste (`e83c2d65`, scratch por warp de 10 KiB para as 4
+  bases do pack previsto).
+
 ## Decisões nas resoluções
 
 Leva 1:
