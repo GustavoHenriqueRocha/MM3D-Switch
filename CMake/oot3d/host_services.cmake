@@ -314,6 +314,20 @@ foreach(_mm3d_test v110_address core settings update hud dungeon_map language pt
     oot3d_target_defaults(oot3d_mm3d_dekui_${_mm3d_test}_tests FOLDER Tests)
 endforeach()
 
+# Project Restoration (leoetlino/project-restoration 8bb2a7b8, GPL-2.0-or-later),
+# a base do dekui, portado como fonte para o v1.1 (titles/mm3d/restoration): os
+# controles que substituem os botões da tela de baixo (ocarina, itens I/II,
+# Pictograph Box) e a Calc UI. O teste aceita o code.bin do usuário (guardas).
+add_library(oot3d_mm3d_restoration STATIC EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_restoration.cpp)
+target_include_directories(oot3d_mm3d_restoration PUBLIC titles/mm3d/restoration)
+target_link_libraries(oot3d_mm3d_restoration PUBLIC oot3d_mm3d_dekui)
+oot3d_target_defaults(oot3d_mm3d_restoration FOLDER Tools)
+add_executable(oot3d_mm3d_restoration_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_restoration_tests.cpp)
+target_link_libraries(oot3d_mm3d_restoration_tests PRIVATE oot3d_mm3d_restoration)
+oot3d_target_defaults(oot3d_mm3d_restoration_tests FOLDER Tests)
+
 # Exercise FS IPC through the same service-only host used by the product module.
 add_executable(oot3d_native_a32_ctr_fs_tests EXCLUDE_FROM_ALL
     tools/oot3d/native_game_runtime/oot3d_native_a32_ctr_fs_tests.cpp
