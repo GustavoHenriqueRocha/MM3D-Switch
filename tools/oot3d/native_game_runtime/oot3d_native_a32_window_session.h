@@ -446,6 +446,12 @@ private:
   bool genericTitle = false;
   // Genérico sem nenhum gancho: nenhum callback de entrada de bloco.
   bool genericTitleWithoutHooks = false;
+  // Callback dos ganchos de entrada de bloco (fora da amostragem do perfil
+  // guest): a política do OoT3D (ApplyNativeWidescreenProjectionPolicy) ou,
+  // num título genérico cujos únicos ganchos são os da fronteira de quadro do
+  // perfil (MM3D), só o provedor (ObserveTitleFrameBoundaryBlock).
+  oot3d::recomp::a32::BlockEntryCallback blockEntryPolicy = nullptr;
+  void *blockEntryPolicyUser = nullptr;
   Oot3dNativeGame::NativeA32SceneViewProbe sceneViewProbe;
   Oot3dNativeGame::NativeA32PlayerTimingProbe playerTimingProbe;
   Oot3dNativeGame::NativeTemporalEventLedger temporalEventLedger;

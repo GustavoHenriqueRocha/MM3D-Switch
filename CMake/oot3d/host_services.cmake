@@ -267,6 +267,12 @@ target_link_libraries(oot3d_native_a32_ctr_host_tests PRIVATE
     oot3d_native_a32_ctr_host)
 oot3d_target_defaults(oot3d_native_a32_ctr_host_tests FOLDER Tests)
 
+# Perfil de título do MM3D e fronteira por PCs de título (só cabeçalhos).
+add_executable(ctr_title_profile_tests EXCLUDE_FROM_ALL
+    tools/oot3d/native_game_runtime/ctr_title_profile_tests.cpp)
+target_compile_features(ctr_title_profile_tests PRIVATE cxx_std_20)
+oot3d_target_defaults(ctr_title_profile_tests FOLDER Tests)
+
 # Exercise FS IPC through the same service-only host used by the product module.
 add_executable(oot3d_native_a32_ctr_fs_tests EXCLUDE_FROM_ALL
     tools/oot3d/native_game_runtime/oot3d_native_a32_ctr_fs_tests.cpp
