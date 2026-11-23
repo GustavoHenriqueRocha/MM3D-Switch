@@ -693,6 +693,24 @@ GUARDS = [
     Guard("ctr_title_boot_probe ligava núcleos manuais do OoT3D sem olhar o perfil",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_boot_probe.cpp",
           r'dispatch != nullptr && dispatch->ManualCompiledFunctions, true, 0U\);'),
+    # 23/11 (034405bd do upstream, muda o OoT3D de propósito): a saída de uma
+    # thread do guest com as outras só esperando fechava o jogo (fim de uma
+    # visão da Pedra Sheikah, thread do decodificador de vídeo).
+    Guard("ExitThread de uma thread encerrava o processo com as outras esperando (OoT3D fechava na Pedra Sheikah)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_process.cpp",
+          r'ResolveStoppedThreadRunKind\(\s*result\.Kind, AllThreadsTerminated\(\)\);.*?'
+          r'ResolveStoppedThreadRunKind\(\s*result\.Kind, AllThreadsTerminated\(\)\);',
+          test="oot3d_native_a32_process_tests (TestThreadExitWhileOthersWait)"),
+    # 23/11: o teclado do sistema e o seletor de Mii têm dois ids cada
+    # (0x201/0x401 e 0x202/0x402, como no Azahar); o MM3D usa 0x401 para nomear
+    # o arquivo novo, o OoT3D o 0x401 também.
+    Guard("applet de teclado/Mii reconhecia só um dos dois ids (0x201/0x401, 0x202/0x402)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_ctr_host_applet.cpp",
+          r'kAptSoftwareKeyboard1 = 0x201U;.*?kAptMiiSelectorEd1 = 0x202U;.*?'
+          r'kAptSoftwareKeyboard2 = 0x401U;.*?kAptMiiSelectorEd2 = 0x402U;.*?'
+          r'appletId == kAptMiiSelectorEd1 \|\| appletId == kAptMiiSelectorEd2.*?'
+          r'appletId == kAptSoftwareKeyboard1 \|\| appletId == kAptSoftwareKeyboard2',
+          test="oot3d_native_a32_ctr_host_tests (TestSoftwareKeyboardApplet)"),
     # 23/11: o MM3D esperava para sempre o evento do giroscópio do hid:USER
     # (WaitSynchronization1 sem prazo): a janela avança o HID a cada quadro,
     # o boot probe não, e o boot parava em 0 quadros com 600 VBlanks.

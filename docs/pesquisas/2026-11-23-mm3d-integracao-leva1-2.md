@@ -182,6 +182,33 @@ de host dos serviços CTR e da PICA verdes e boot probe do MM3D: até onde chega
 - O interpretador A32 como reserva para MissingBlock não é barato: `a32_thumb.cpp` interpreta só Thumb, e o A32 em
   tempo de execução só roda blocos do registro (`PackedOp` decodificado na geração, em Python). Não foi feito.
 
+### Leva 7: janela headless no Ryzen e a semente completa
+
+- A janela roda no WSL do Ryzen sem monitor: `xvfb-run` (Xvfb já instalado), `SDL_VIDEODRIVER=x11`, sem
+  `WAYLAND_DISPLAY`, e Vulkan por software (lavapipe, `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`).
+  O WSLg derrubava a janela antes (`2026-11-10-mk7-zero-draws.md`). `build_title_window.sh --run` grava os PNGs
+  (`--shot-start/--shot-interval`). O build do alvo `oot3d_native_game` reaproveita os objetos dos shards
+  (672 s com -j2). O boot probe não serve para PNG: ele só conclui o trabalho da GPU, não desenha.
+- Primeira rodada (`2ce3ebdc`, shards de `9d5bd4da`): 660 quadros em 87 s, 6 PNGs. O de 660 mostra a abertura
+  (Vendedor de Máscaras com a Majora's Mask, tela de baixo com "Return to HOME Menu"). Depois o jogo chamou
+  `file:romfs` 0x080C (OpenLinkFile, sem serviço), recebeu erro e abriu `err:f` (ConnectToPort sem serviço): falha.
+- Do agente "serviços" vieram por cherry-pick 416e86eb (OpenLinkFile, Set/GetPriority), c98e981c (ir:USER,
+  CreateMemoryBlock, esperas com prazo) e 109bc32f (Circle Pad Pro, ptm:u): `9d0c19d1`, `cb944faf`, `d1e0470a`.
+- `prove_whole_aot_coverage.py --check completeness` no programa de `9d5bd4da` (8 s):
+  - 23 640 bytes residuais em 359 trechos, 12 132 deles dentro dos `thumb_ranges` (o Thumb não é traduzido);
+  - os 145 trechos fora do Thumb (5698 bytes) são quase todos bordas dos intervalos Thumb;
+  - a alcançabilidade falha em 193 `thumb_call`, o esperado com o Thumb interpretado.
+
+  A ferramenta supõe Thumb traduzido; para nós ela não lista código ARM faltante de forma direta.
+- `fbeb35bb`: a semente lê todos os fatos revisados do upstream (seleção, `audited_dispatch_entries.csv`,
+  `guest_patch_supplemental.csv`, `inline_argument_calls.json`). `--inline-argument-calls` passa o fato do helper
+  0x1D8764 (comparação de float do RVCT), que lê uma palavra de flags depois de cada BL. Sem esse fato, a palavra
+  virava instrução e a volta da chamada caía nela: era um erro de execução no MM3D, não só de cobertura.
+- `95a8d737`: semeada, a descoberta caiu de 20 999 para 18 437 funções, com 3507 entradas `address_taken` a
+  menos. A busca de ponteiros do fluxo só registra raízes que ampliam o alcance, e a semente chegava antes a
+  esses endereços. Agora, quando há semente, a descoberta sem semente roda primeiro e as entradas dela entram
+  na semente. O teste sintético falhava antes.
+
 ## Decisões nas resoluções
 
 Leva 1:
