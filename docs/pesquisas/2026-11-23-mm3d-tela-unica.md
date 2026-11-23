@@ -71,7 +71,7 @@ janela quando `Kind == Mm3d`), sem a camada de título do upstream. As peças qu
 | 6 | cola `Mm3dSingleScreen` (overlay de botões/toque fica fora, ver decisões) | host | `mm3d_single_screen.cpp` | ~60 KB com testes | **feito** (3118f98a) |
 | 7 | sessão MM3D na janela (Verify, data patches, callback nativo, configurações, savestate) | host | `mm3d_title_session.cpp` (parte da tela única) | ~480 linhas nossas | **feito** (00794493) |
 | 8 | camada de RomFS (layouts do dekui + Hud2 do Restoration) e camada no host | RomFS + host | 8429af14/8971f8f6 (`romfs_layers`), `prepare_romfs_layer.py`, `dekui_gar.py`; sem receita/`.bps` | ~45 KB + preparador nosso | **feito** (leva 8) |
-| 9 | textos da tela única em PT-BR | RomFS | `single-screen.json` (18 trocas em 13 mensagens) | 13 mensagens | falta |
+| 9 | textos da tela única em PT-BR | RomFS | `single-screen.json` (18 trocas em 12 mensagens) | 12 mensagens | feito (8086826b + montar) |
 | 10 | quadro 16:9 da UI + frustum largo no deko3d | host/renderer | d37c62fb + `mm3d_pica_composition.cpp` (56 KB) | ~60 KB | falta |
 | 11 | tela de baixo fora da apresentação no MM3D | host | nosso (`ShouldPresentNativeBottomFrontend`) | poucas linhas | falta (só junto com 6–10) |
 
@@ -86,7 +86,7 @@ Base: as levas 1–8 couberam num dia de agente (cópia + teste sintético + che
 | item | horas de agente | o que pesa |
 |---|---|---|
 | 10 quadro 16:9 + frustum no deko3d | 8–12 h | d37c62fb é Vulkan (delta de clip Y por uniform de vértice, `PicaUiFrameContentCanvas`); no deko3d entra pelo nosso caminho de desenho. Pré-requisito que não temos: o rastreador de composição do MM3D (`titles/mm3d/adapter/mm3d_pica_composition.cpp`, 1015 linhas, puxa `mm3d_ui_subsystems`, `mm3d_scene_environment` e os sítios de iluminação) para marcar os desenhos de UI; é preciso separar só os escopos de UI. Teste de host da conta do quadro; a imagem só no jogo |
-| 9 13 textos PT-BR na tradução | 1–2 h | achar as 13 mensagens no `eus.gmsg`, escrever, `checar_lote.py` + limite de bytes, `mm3d.py montar` |
+| 9 12 textos PT-BR na tradução | 1–2 h | achar as 12 mensagens no `eus.gmsg`, escrever, `checar_lote.py` + limite de bytes, `mm3d.py montar` |
 | idioma do sistema `es` para o MM3D (achado abaixo) | 0,5 h | uma linha na janela + guarda |
 | 5 gerador com o CSV | 0,5 h nossas | a regeneração dos 256 shards é do agente do boot (horas de Ryzen, não de agente) |
 | ligar no produto (argv + stage) | 1 h | `--mm3d-single-screen --title-romfs-layer sdmc:/switch/mm3dre/romfs-layer`, teste do argv |
@@ -100,9 +100,9 @@ Total: **~12–16 h de agente** até ligar no produto; o resto é validação co
   mensagens. O nosso português está no espanhol (0x80), então sem mudança apareceria "Cambiar pestaña". Resolvido na
   leva 3: coluna `portuguese` e `SpanishArchiveIsPortuguese()`, ligada pela macro do produto. A fonte `ltn16.gzf` já
   tem ã/õ/ç (pesquisa do PT-BR).
-- **Textos da tela única** (c909c7c8 e o `reviewed-dialogue.json` atual): o upstream troca 18 trechos em 13 mensagens
+- **Textos da tela única** (c909c7c8 e o `reviewed-dialogue.json` atual): o upstream troca 18 trechos em 12 mensagens
   com linhas guardadas pelo texto original de cada língua; no nosso `eus.gmsg` o texto é PT-BR, a guarda não bate e a
-  troca falha fechada (o README diz que não cai para o inglês). Decisão: escrever esses 13 textos em PT-BR direto na
+  troca falha fechada (o README diz que não cai para o inglês). Decisão: escrever esses 12 textos em PT-BR direto na
   nossa tradução (o produto é só tela única), não pelas edições em tempo de execução.
 - **Layouts**: o dekui edita os layouts da raiz (`layout/Joker.gar`, `Joker.Main.gar`, `Joker.Main.Play.gar`,
   `Joker.Main.Play.SubMenu.gar`, conferido na leva 8) e acrescenta `Joker.Main.New.gar`; o PT-BR também muda 10 GAR do `EU_Spanish`
@@ -190,6 +190,20 @@ Total: **~12–16 h de agente** até ligar no produto; o resto é validação co
     --dry-run`), os 3 testes rc=0, mutação sem o filtro da lista → `ui_composition_tests` com 3 falhas, rc=1;
     `-fsyntax-only` de bootstrap, setup, savestate e projection_policy rc=0 sem e com
     `-DTRIAEVUM_MM3D_SINGLE_SCREEN=1`; `test_bug_guards.py` 258/258.
+
+- **Textos da tela única (item 9):** são 12 ids, não 13 (o `single-screen.json` do c909c7c8 e do `origin/main` tem 18
+  trocas em 12 ids: 003e, 0043, 0078, 00ff, 026b, 0270, 033f, 0e9b, 1bae, 1d18, 2056, 575b). A tela única troca o ícone
+  de toque (`⟦25:002e⟧`) e o HOME (`⟦25:0008⟧`) pelos botões, e a regra do `mm3d.py` (códigos iguais aos do inglês ou
+  do espanhol) recusava 9 dos 12. `8086826b` (worktree deko3d): lista explícita `TELA_UNICA` com esses 12 ids, onde o
+  ícone (0x25) e a cor ficam fora da conferência e só o fluxo (caixas, esperas) segue o inglês ou o espanhol; os outros
+  ids seguem a regra de antes. Teste `test_tela_unica_confere_so_o_fluxo`: falha sem a lista (`AttributeError`) e com a
+  lista sem efeito no `aplicar` (`[] != [62]`), passa com a mudança.
+  - `checar_lote.py lotes/lote-telaunica.pt.json`: 12 textos, 12 mensagens, saldo −736 B contra o espanhol, OK.
+  - Lote juntado ao `traducao.json` (5888 chaves, 12 trocadas) e `mm3d.py montar` uma vez com `ionice -c3`
+    (1 min 42 s): `eus.gmsg` PT-BR 754 500 de 808 028 B (antes 754 912, saldo −412 B), 6146 mensagens trocadas, 6
+    intactas, 6146 voltam ao texto; 101 texturas PT-BR regravadas. `romfs-ptbr.bin` novo: md5
+    `cad8a10cc76e28f79a97d85ca007008c` (antes `aa21fe0b…`). A camada do dekui (`romfs-layer`) só tem layouts, então
+    não muda.
 
 Armadilha que apareceu: a checagem de mutação restaurou a fonte mas não recompilou o `mm3d_guest_calls.o`; o teste do
 Restoration falhou na primeira rodada por isso. Refiz todos os objetos e todos os números acima são da rodada limpa.
