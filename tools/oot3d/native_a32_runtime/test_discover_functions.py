@@ -241,6 +241,20 @@ class DiscoverFunctionsTest(unittest.TestCase):
         self.assertLessEqual({function.entry for function in unseeded.functions}, found)
         self.assertIn(0x10000C, found)
 
+    def test_supplemental_entries_become_block_starts(self) -> None:
+        # Tela única do MM3D: um sítio de patch só roda se o registro tiver
+        # bloco começando no PC dele (o Verify desliga com MissingBlock).
+        code, exheader = image([0xE3A00001, 0xE3A01002, 0xE12FFF1E])
+        plain, _ = discover.discover(code, exheader, "teste")
+        self.assertNotIn(0x100004, {block.pc for block in plain.blocks})
+        result, _ = discover.discover(code, exheader, "teste", supplemental_entries={0x100004})
+        self.assertIn(0x100004, {block.pc for block in result.blocks})
+
+    def test_supplemental_entry_outside_code_is_refused(self) -> None:
+        code, exheader = image([0xE3A00001, 0xE12FFF1E, 0x00000000])
+        with self.assertRaisesRegex(ValueError, "0x00100008"):
+            discover.discover(code, exheader, "teste", supplemental_entries={0x100008})
+
 
 if __name__ == "__main__":
     unittest.main()

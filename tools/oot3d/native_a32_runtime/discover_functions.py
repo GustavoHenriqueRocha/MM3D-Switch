@@ -248,7 +248,8 @@ def load_seed_entries(paths: list[Path]) -> set[int]:
 
 def discover(code: bytes, exheader: bytes, profile: str,
              seed_functions: set[int] = frozenset(),
-             inline_argument_calls: Path | None = None) -> tuple[program.AotProgram, set[int]]:
+             inline_argument_calls: Path | None = None,
+             supplemental_entries: set[int] = frozenset()) -> tuple[program.AotProgram, set[int]]:
     """``seed_functions``: entries of a reviewed selection (MM3D: the
     upstream's whole_aot_functions.json) forced as roots, A32 even and Thumb
     odd; one that does not close its CFG stays out of closed_selection.
@@ -257,9 +258,14 @@ def discover(code: bytes, exheader: bytes, profile: str,
     reachable, so a seed that reaches an address-taken function first would
     turn it into an internal block (MM3D lost 3507 entries this way). With
     seeds, the unseeded discovery runs first and its entries join the seed.
+
+    ``supplemental_entries``: PCs that must start a block (guest patch sites:
+    the runtime's Verify disables a site without a block at its PC); one that
+    is not reachable code is refused.
     """
     if seed_functions:
-        unseeded, _ = discover(code, exheader, profile, inline_argument_calls=inline_argument_calls)
+        unseeded, _ = discover(code, exheader, profile, inline_argument_calls=inline_argument_calls,
+                               supplemental_entries=supplemental_entries)
         seed_functions = set(seed_functions) | {function.entry for function in unseeded.functions}
     segments = code_segments(exheader)
     text_address, _, text_size = segments["text"]
@@ -274,7 +280,8 @@ def discover(code: bytes, exheader: bytes, profile: str,
     inline = program.load_inline_argument_calls(inline_argument_calls, code, base=text_address)
     thumb_seeds: set[int] = set()
     while True:
-        result = _build(code, profile, segments, pointers, seeds | thumb_seeds, inline)
+        result = _build(code, profile, segments, pointers, seeds | thumb_seeds, inline,
+                        supplemental_entries)
         found = {function.entry for function in result.functions}
         new = thumb_arm_targets(code, segments, result, relative_thumb) - found - thumb_seeds
         if not new:
@@ -283,7 +290,8 @@ def discover(code: bytes, exheader: bytes, profile: str,
 
 
 def _build(code: bytes, profile: str, segments: dict[str, tuple[int, int, int]],
-           pointers: set[int], seeds: set[int], inline: dict[int, int]) -> program.AotProgram:
+           pointers: set[int], seeds: set[int], inline: dict[int, int],
+           boundaries: set[int] = frozenset()) -> program.AotProgram:
     text_address, _, text_size = segments["text"]
     with tempfile.TemporaryDirectory() as scratch:
         seed, audit = Path(scratch) / "seed.csv", Path(scratch) / "audit.csv"
@@ -298,7 +306,8 @@ def _build(code: bytes, profile: str, segments: dict[str, tuple[int, int, int]],
             csv.DictWriter(output, AUDIT_FIELDS).writeheader()
         result = program.build_program(code, seed, audit, base=text_address,
                                        executable_size=text_size, extra_roots=pointers,
-                                       seed_roots=seeds, inline_argument_calls=inline or None)
+                                       seed_roots=seeds, inline_argument_calls=inline or None,
+                                       observed_sites=boundaries)
     return result
 
 
@@ -329,11 +338,17 @@ def main() -> int:
                              "inline-argument JSON or CSV with an entry column); repeatable")
     parser.add_argument("--inline-argument-calls", type=Path,
                         help="title fact: callees that read argument words placed after each BL")
+    parser.add_argument("--supplemental-entries", type=Path, action="append", default=[],
+                        help="CSV with an entry column: PCs that must start a block "
+                             "(guest patch sites); repeatable")
     args = parser.parse_args()
     code = args.code.read_bytes()
     seed_functions = load_seed_entries(args.seed_functions)
+    supplemental = load_seed_entries(args.supplemental_entries)
     result, pointers = discover(code, args.exheader.read_bytes(), args.profile, seed_functions,
-                                args.inline_argument_calls)
+                                args.inline_argument_calls, supplemental)
+    if supplemental:
+        print(f"fronteiras suplementares: {len(supplemental)} PCs, todos início de bloco")
     with args.output.open("w", newline="") as output:
         writer = csv.DictWriter(output, INVENTORY_FIELDS)
         writer.writeheader()

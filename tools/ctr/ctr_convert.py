@@ -69,6 +69,9 @@ def main() -> int:
                              "entry) cujas entradas a descoberta força como raízes; repetível")
     parser.add_argument("--inline-argument-calls", type=Path,
                         help="fato do título: funções que leem palavras de argumento depois do BL")
+    parser.add_argument("--supplemental-entries", type=Path, action="append", default=[],
+                        help="CSV com coluna entry: PCs que têm de começar bloco (sítios de patch "
+                             "do guest, alvos da cola); repetível")
     args = parser.parse_args()
     if importlib.util.find_spec("capstone") is None:
         sys.exit("a descoberta precisa do capstone (pip install capstone==5.0.7)")
@@ -91,6 +94,8 @@ def main() -> int:
     if args.inline_argument_calls:
         seed += ["--inline-argument-calls", args.inline_argument_calls]
         discovery_inputs.append(args.inline_argument_calls)
+    seed += [item for path in args.supplemental_entries for item in ("--supplemental-entries", path)]
+    discovery_inputs += args.supplemental_entries
     if args.force or not fresh([program, selection], discovery_inputs):
         run("discover", [sys.executable, "-E", "-s", A32 / "discover_functions.py",
                          "--code", code, "--exheader", exheader,
