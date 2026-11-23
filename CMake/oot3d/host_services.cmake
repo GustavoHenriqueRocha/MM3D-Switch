@@ -268,6 +268,12 @@ target_link_libraries(oot3d_native_a32_ctr_host_tests PRIVATE
     oot3d_native_a32_ctr_host)
 oot3d_target_defaults(oot3d_native_a32_ctr_host_tests FOLDER Tests)
 
+# Perfil de título do MM3D e fronteira por PCs de título (só cabeçalhos).
+add_executable(ctr_title_profile_tests EXCLUDE_FROM_ALL
+    tools/oot3d/native_game_runtime/ctr_title_profile_tests.cpp)
+target_compile_features(ctr_title_profile_tests PRIVATE cxx_std_20)
+oot3d_target_defaults(ctr_title_profile_tests FOLDER Tests)
+
 # Exercise FS IPC through the same service-only host used by the product module.
 add_executable(oot3d_native_a32_ctr_fs_tests EXCLUDE_FROM_ALL
     tools/oot3d/native_game_runtime/oot3d_native_a32_ctr_fs_tests.cpp
@@ -302,6 +308,9 @@ add_executable(oot3d_hang_watchdog_tests EXCLUDE_FROM_ALL
     tools/oot3d/native_game_runtime/oot3d_heap_bin_check.cpp
 )
 target_compile_features(oot3d_hang_watchdog_tests PRIVATE cxx_std_20)
+# fast/switch_sd_root.h (pasta do produto no SD).
+target_include_directories(oot3d_hang_watchdog_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime/three_ds_recomp/include)
 oot3d_target_defaults(oot3d_hang_watchdog_tests NO_WARNING_OVERRIDE FOLDER Tests)
 
 # Guard-page allocator policy (config/guard_alloc): parsing, layout, quarantine.
@@ -310,6 +319,9 @@ add_executable(oot3d_switch_guard_alloc_tests EXCLUDE_FROM_ALL
     tools/oot3d/native_game_runtime/oot3d_switch_guard_alloc.cpp
 )
 target_compile_features(oot3d_switch_guard_alloc_tests PRIVATE cxx_std_20)
+# fast/switch_sd_root.h (pasta do produto no SD).
+target_include_directories(oot3d_switch_guard_alloc_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime/three_ds_recomp/include)
 oot3d_target_defaults(oot3d_switch_guard_alloc_tests NO_WARNING_OVERRIDE FOLDER Tests)
 
 # Switch thread layout policy (config/thread_layout): pure, host-testable.

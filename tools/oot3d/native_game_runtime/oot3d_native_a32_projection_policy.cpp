@@ -3,6 +3,14 @@
 
 namespace Oot3dA32Window {
 
+void ObserveTitleFrameBoundaryBlock(uint32_t pc,
+                                    oot3d::recomp::a32::GuestState &,
+                                    oot3d::recomp::a32::MemoryBus &,
+                                    void *user) {
+  static_cast<Oot3dNativeGame::FrameBoundaryProvider *>(user)
+      ->ObserveGuestBlock(pc);
+}
+
 void ApplyNativeWidescreenProjectionPolicy(
     uint32_t pc, oot3d::recomp::a32::GuestState &state,
     oot3d::recomp::a32::MemoryBus &memory, void *user) {

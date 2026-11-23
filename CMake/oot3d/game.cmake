@@ -549,12 +549,13 @@ if (CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
         -Wl,--wrap=SDL_SetThreadPriority
         -Wl,--wrap=_malloc_r -Wl,--wrap=_memalign_r -Wl,--wrap=_free_r -Wl,--wrap=_realloc_r
         -Wl,--wrap=_calloc_r -Wl,--wrap=_malloc_usable_size_r)
+    # Nome, autor, versão e ícone do produto (CMake/oot3d/switch_product.cmake).
     nx_generate_nacp(oot3d_native_game.nacp
-        NAME "The Legend of Zelda: Ocarina of Time 3D Recompiled"
-        AUTHOR "OoT3D Recompiled contributors"
-        VERSION "0.1.0")
+        NAME "${TRIAEVUM_SWITCH_NACP_NAME}"
+        AUTHOR "${TRIAEVUM_SWITCH_NACP_AUTHOR}"
+        VERSION "${TRIAEVUM_SWITCH_NACP_VERSION}")
     nx_create_nro(oot3d_native_game
         NACP oot3d_native_game.nacp
-        ICON ${CMAKE_CURRENT_SOURCE_DIR}/res/switch/icon.jpg)
+        ICON ${TRIAEVUM_SWITCH_ICON})
 endif()
 set_property(TARGET oot3d_native_game PROPERTY FOLDER Tools)

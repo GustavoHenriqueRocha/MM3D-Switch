@@ -34,7 +34,8 @@
 //    quadro apresentado e não depende de endereço nenhum do code.bin.
 //
 // O perfil de título (ctr_title_profile.h) escolhe a fonte: OoT3D usa os PCs
-// (comportamento byte a byte igual), qualquer outro título usa o GSP.
+// (comportamento byte a byte igual), um título com PCs conhecidos (MM3D) usa
+// os dele (TitleGuestPcs) e qualquer outro título usa o GSP.
 
 #include "ctr_title_profile.h"
 
@@ -67,6 +68,8 @@ constexpr const char* FrameBoundarySourceName(
         return "oot3d_guest_pcs";
     case CtrFrameBoundarySource::GspPresent:
         return "gsp_present";
+    case CtrFrameBoundarySource::TitleGuestPcs:
+        return "title_guest_pcs";
     }
     return "unknown";
 }
@@ -186,6 +189,36 @@ class Oot3dGuestPcFrameBoundaryProvider final : public FrameBoundaryProvider {
     }
 };
 
+// Título conhecido (MM3D...): a fronteira é a entrada do FrameStart do
+// perfil, como o GameState_Update do OoT3D. Só esse PC entra nos ganchos: os
+// do limitador ficam no perfil (conferidos pelas palavras de guarda) até
+// existir uma política de ritmo que os use; gancho sem uso custaria uma
+// chamada por quadro à toa.
+class TitleGuestPcFrameBoundaryProvider final : public FrameBoundaryProvider {
+  public:
+    explicit TitleGuestPcFrameBoundaryProvider(
+        const CtrTitleGuestFrameBoundary& sites) noexcept
+        : mHookPcs{sites.FrameStart.Pc} {}
+
+    [[nodiscard]] CtrFrameBoundarySource Source() const noexcept override {
+        return CtrFrameBoundarySource::TitleGuestPcs;
+    }
+    [[nodiscard]] std::span<const uint32_t>
+    GuestHookPcs() const noexcept override {
+        return mHookPcs;
+    }
+    bool ObserveGuestBlock(uint32_t pc) noexcept override {
+        if (pc != mHookPcs[0]) {
+            return false;
+        }
+        RecordBoundary();
+        return true;
+    }
+
+  private:
+    std::array<uint32_t, 1> mHookPcs;
+};
+
 // Genérica: commit de framebuffer apresentado no VBlank seguinte.
 class GspPresentFrameBoundaryProvider final : public FrameBoundaryProvider {
   public:
@@ -216,9 +249,11 @@ class GspPresentFrameBoundaryProvider final : public FrameBoundaryProvider {
     bool mCommitPending = false;
 };
 
+// TitleGuestPcs precisa dos PCs do perfil: sem eles, a do GSP.
 inline std::unique_ptr<FrameBoundaryProvider>
 MakeFrameBoundaryProvider(CtrFrameBoundarySource source) {
-    if (source == CtrFrameBoundarySource::GspPresent) {
+    if (source == CtrFrameBoundarySource::GspPresent ||
+        source == CtrFrameBoundarySource::TitleGuestPcs) {
         return std::make_unique<GspPresentFrameBoundaryProvider>();
     }
     return std::make_unique<Oot3dGuestPcFrameBoundaryProvider>();
@@ -226,6 +261,11 @@ MakeFrameBoundaryProvider(CtrFrameBoundarySource source) {
 
 inline std::unique_ptr<FrameBoundaryProvider>
 MakeFrameBoundaryProvider(const CtrTitleProfile& profile) {
+    if (profile.FrameBoundary == CtrFrameBoundarySource::TitleGuestPcs &&
+        profile.GuestFrameBoundary.has_value()) {
+        return std::make_unique<TitleGuestPcFrameBoundaryProvider>(
+            *profile.GuestFrameBoundary);
+    }
     return MakeFrameBoundaryProvider(profile.FrameBoundary);
 }
 

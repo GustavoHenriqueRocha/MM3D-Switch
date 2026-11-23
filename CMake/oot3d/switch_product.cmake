@@ -1,0 +1,37 @@
+# Produto Switch: qual jogo o NRO leva. Um NRO por jogo, cada um na sua pasta
+# do SD, com NACP (nome no menu) e ícone próprios.
+#
+#   oot3d (padrão): sdmc:/switch/oot3dre, nada muda (nenhuma definição de
+#                   compilação nova: os objetos do OoT3D ficam iguais).
+#   mm3d:           sdmc:/switch/mm3dre, TRIAEVUM_SWITCH_SD_DIR e
+#                   TRIAEVUM_SWITCH_PRODUCT_MM3D em todos os alvos (pasta,
+#                   argv do NRO sem TopScreen e sem importação de dump do
+#                   OoT3D). Script: scripts/switch/build-mm3d.sh.
+#
+# docs/pesquisas/2026-11-23-mm3d-produto-switch.md.
+set(TRIAEVUM_SWITCH_PRODUCT "oot3d" CACHE STRING
+    "Jogo do NRO do Switch: oot3d ou mm3d")
+set_property(CACHE TRIAEVUM_SWITCH_PRODUCT PROPERTY STRINGS oot3d mm3d)
+
+if(TRIAEVUM_SWITCH_PRODUCT STREQUAL "oot3d")
+    set(TRIAEVUM_SWITCH_SD_DIR "/switch/oot3dre")
+    set(TRIAEVUM_SWITCH_NACP_NAME
+        "The Legend of Zelda: Ocarina of Time 3D Recompiled")
+    set(TRIAEVUM_SWITCH_NACP_AUTHOR "OoT3D Recompiled contributors")
+    set(TRIAEVUM_SWITCH_NACP_VERSION "0.1.0")
+    set(TRIAEVUM_SWITCH_ICON "${CMAKE_CURRENT_SOURCE_DIR}/res/switch/icon.jpg")
+elseif(TRIAEVUM_SWITCH_PRODUCT STREQUAL "mm3d")
+    set(TRIAEVUM_SWITCH_SD_DIR "/switch/mm3dre")
+    set(TRIAEVUM_SWITCH_NACP_NAME
+        "The Legend of Zelda: Majora's Mask 3D Recompiled")
+    set(TRIAEVUM_SWITCH_NACP_AUTHOR "TriAevum contributors")
+    set(TRIAEVUM_SWITCH_NACP_VERSION "0.1.0")
+    set(TRIAEVUM_SWITCH_ICON
+        "${CMAKE_CURRENT_SOURCE_DIR}/res/switch/mm3d/icon.jpg")
+    add_compile_definitions(
+        TRIAEVUM_SWITCH_SD_DIR="${TRIAEVUM_SWITCH_SD_DIR}"
+        TRIAEVUM_SWITCH_PRODUCT_MM3D=1)
+else()
+    message(FATAL_ERROR
+        "TRIAEVUM_SWITCH_PRODUCT=${TRIAEVUM_SWITCH_PRODUCT}: use oot3d ou mm3d")
+endif()

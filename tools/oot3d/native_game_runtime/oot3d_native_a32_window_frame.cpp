@@ -23,6 +23,7 @@
 #include "fast/backends/gl_frame_profiler.h"
 #include "fast/backends/gl_pica_dynamic_scale.h"
 #include "fast/backends/gfx_deko3d.h"
+#include "fast/switch_sd_root.h"
 #if defined(__SWITCH__)
 namespace Fast {
 // gfx_opengl.h (its GL headers stay out).
@@ -258,13 +259,13 @@ void NativeA32WindowSession::EnsureInterpolationPacing() {
     // The window acquire's idle gap is not GPU work (gpu_frame_timer.h);
     // config/interp_count_acquire_wait counts it as before.
     const bool countAcquireWait =
-        std::ifstream("sdmc:/switch/oot3dre/config/interp_count_acquire_wait")
+        std::ifstream(TRIAEVUM_SWITCH_SD_ROOT "/config/interp_count_acquire_wait")
             .good();
     gCountRenderWait =
-        !std::ifstream("sdmc:/switch/oot3dre/config/interp_cpu_exclude_wait")
+        !std::ifstream(TRIAEVUM_SWITCH_SD_ROOT "/config/interp_cpu_exclude_wait")
              .good();
     gFlushBeforePacing =
-        std::ifstream("sdmc:/switch/oot3dre/config/gl_pacing_flush").good();
+        std::ifstream(TRIAEVUM_SWITCH_SD_ROOT "/config/gl_pacing_flush").good();
     GpuFrameTimer().SetExcludeAcquireWait(!countAcquireWait);
     // The hook also times the render thread's wait (perf rt_wait_ms_*).
     Fast::SetWindowAcquireHook(&MarkGpuFrameAcquire);
@@ -823,7 +824,7 @@ bool NativeA32WindowSession::RunFrame() {
   // config/fps_counter: FPS dos quadros apresentados (com os interpolados do
   // fps60) e o pior intervalo da última meia janela, no canto da tela.
   static const bool fpsCounterEnabled =
-      std::ifstream("sdmc:/switch/oot3dre/config/fps_counter").good();
+      std::ifstream(TRIAEVUM_SWITCH_SD_ROOT "/config/fps_counter").good();
   if (fpsCounterEnabled) {
     static Oot3dNativeGame::FpsCounter fpsCounter;
     fpsCounter.Observe(std::chrono::duration<double>(
@@ -1258,10 +1259,10 @@ bool NativeA32WindowSession::RunFrame() {
         nativeBlockEntryPcs = {};
       } else {
         processStorage->SetBlockEntryCallback(
-            &ApplyNativeWidescreenProjectionPolicy, &widescreenProjection,
+            blockEntryPolicy, blockEntryPolicyUser,
             forAll ? std::vector<uint32_t>{} : blockEntryHooks);
-        nativeCandidateDispatch.BlockEntry = &ApplyNativeWidescreenProjectionPolicy;
-        nativeCandidateDispatch.BlockEntryUser = &widescreenProjection;
+        nativeCandidateDispatch.BlockEntry = blockEntryPolicy;
+        nativeCandidateDispatch.BlockEntryUser = blockEntryPolicyUser;
         nativeBlockEntryPcs = forAll ? std::span<const uint32_t>{}
                                      : std::span<const uint32_t>{blockEntryHooks};
       }
@@ -1705,8 +1706,8 @@ bool NativeA32WindowSession::RunFrame() {
         // config/heap_stats or config/gpu_timing, every 20th window.
         static uint32_t heapWindows = 0U;
         static const bool heapStats =
-            std::ifstream("sdmc:/switch/oot3dre/config/heap_stats").good() ||
-            std::ifstream("sdmc:/switch/oot3dre/config/gpu_timing").good();
+            std::ifstream(TRIAEVUM_SWITCH_SD_ROOT "/config/heap_stats").good() ||
+            std::ifstream(TRIAEVUM_SWITCH_SD_ROOT "/config/gpu_timing").good();
         if (&__malloc_current_mallinfo != nullptr) {
           const volatile size_t& arena = __malloc_current_mallinfo.arena;
           perf << " heap_arena_mb=" << (static_cast<double>(arena) / kMb);
@@ -1721,7 +1722,7 @@ bool NativeA32WindowSession::RunFrame() {
         // config/gpu_timing. Absent: never (mallinfo holds the malloc lock and
         // is what trips over a damaged heap).
         static const uint32_t heapCheckWindows = [] {
-          std::ifstream input("sdmc:/switch/oot3dre/config/heap_check_windows");
+          std::ifstream input(TRIAEVUM_SWITCH_SD_ROOT "/config/heap_check_windows");
           long long value = 0;
           return input && (input >> value) && value >= 1 && value <= 1000
                      ? static_cast<uint32_t>(value)
@@ -1927,7 +1928,7 @@ bool NativeA32WindowSession::RunFrame() {
       } else {
         // The SD write (open, write, close) as before, on this thread.
         Oot3dNativeGame::HangWatch::Mark(Oot3dNativeGame::HangWatch::Stage::PerfFileClose);
-        std::ofstream file("sdmc:/switch/oot3dre/logs/perf.txt", std::ios::app);
+        std::ofstream file(TRIAEVUM_SWITCH_SD_ROOT "/logs/perf.txt", std::ios::app);
         file << perf.str();
       }
       perfLineGameMs = SecondsSince(perfLineStart) * 1000.0;
@@ -4163,7 +4164,7 @@ void NativeA32WindowSession::UpdateInputBench(Oot3dNativeGame::NativeA32InputFra
   const bool gameplay = warpStatus.Observation.Gameplay;
 #if defined(__SWITCH__)
   const bool stop = Fast::Oot3d::DebugMenuOpen();
-  const std::filesystem::path root = "sdmc:/switch/oot3dre";
+  const std::filesystem::path root = TRIAEVUM_SWITCH_SD_ROOT;
 #else
   const bool stop = false;
   const std::filesystem::path root = ".";

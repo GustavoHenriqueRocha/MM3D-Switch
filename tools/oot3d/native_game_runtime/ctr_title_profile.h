@@ -14,6 +14,8 @@
 //
 // Defaults do NativeA32CtrHostConfig = perfil OoT3D: o Zelda não muda.
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -23,6 +25,9 @@ namespace Oot3dNativeGame {
 enum class CtrTitleKind : uint8_t {
     Oot3d,
     Generic,
+    // Majora's Mask 3D EUR (Rev 1): o genérico mais os PCs do code.bin dele
+    // que o produto Switch usa (fronteira de quadro).
+    Mm3d,
 };
 
 // Como o runtime acha a fronteira de quadro do jogo (ctr_frame_boundary.h).
@@ -31,6 +36,25 @@ enum class CtrFrameBoundarySource : uint8_t {
     Oot3dGuestPcs,
     // Commit de framebuffer no GSP apresentado no VBlank: qualquer título.
     GspPresent,
+    // PCs do code.bin de um título conhecido (CtrTitleProfile::GuestFrameBoundary),
+    // conferidos pelas palavras de guarda antes de valer.
+    TitleGuestPcs,
+};
+
+// Um PC do code.bin e as quatro primeiras palavras da instrução dele: o PC só
+// vale se o code.bin carregado tem essas palavras ali (outra revisão do mesmo
+// title id tem outro código no mesmo endereço).
+struct CtrGuestPcSite {
+    uint32_t Pc = 0;
+    std::array<uint32_t, 4> Words{};
+};
+
+// Fronteira de quadro por PCs de um título: FrameStart fecha um quadro (como
+// o GameState_Update do OoT3D); os do limitador só entram nos ganchos e nas
+// contagens (o OoT3D usa os dele na política de frame rate).
+struct CtrTitleGuestFrameBoundary {
+    CtrGuestPcSite FrameStart;
+    std::array<CtrGuestPcSite, 3> Pacing{};
 };
 
 struct CtrTitleProfile {
@@ -86,6 +110,8 @@ struct CtrTitleProfile {
     // Fronteira de quadro: no OoT3D, pelos PCs de sempre (Zelda não muda).
     CtrFrameBoundarySource FrameBoundary =
         CtrFrameBoundarySource::Oot3dGuestPcs;
+    // Só com FrameBoundary == TitleGuestPcs.
+    std::optional<CtrTitleGuestFrameBoundary> GuestFrameBoundary;
 };
 
 // Program ids conhecidos do OoT3D (JPN, USA, EUR).
@@ -99,6 +125,27 @@ constexpr bool IsOot3dTitleId(uint64_t titleId) noexcept {
         return false;
     }
 }
+
+// Majora's Mask 3D EUR. A ROM do port é a EUR Rev 1 (CTR-P-AJRP); a Rev 0
+// tem o mesmo program id, por isso os PCs do perfil vêm com palavras de guarda.
+inline constexpr uint64_t kMm3dEurTitleId = 0x0004000000125600ULL;
+
+constexpr bool IsMm3dTitleId(uint64_t titleId) noexcept {
+    return titleId == kMm3dEurTitleId;
+}
+
+// PCs do code.bin do MM3D EUR Rev 1 (upstream coccofresco/TriAevum,
+// titles/mm3d/adapter/mm3d_timing_observer.h, "EUR v1.1, MAP_4 G5.01/.02/.04";
+// docs/pesquisas/2026-11-23-mm3d-mapa-especifico.md). No MM3D o r0 do
+// GameState_Update é o contexto gráfico e o GameState vem em r1.
+inline constexpr CtrTitleGuestFrameBoundary kMm3dGuestFrameBoundary{
+    {0x00106750U, {0xE92D5FF3U, 0xE1A04000U, 0xED2D8B06U, 0xE24DDE76U}},
+    {{
+        {0x00124EC0U, {0xE92D41F0U, 0xE1A04000U, 0xE1A06002U, 0xE5D00004U}},
+        {0x00124F6CU, {0xE5960010U, 0xE59410D0U, 0xE1510000U, 0xCAFFFFF9U}},
+        {0x00124F7CU, {0xE1C40CDCU, 0xE5B62010U, 0xE596300CU, 0xE0421001U}},
+    }},
+};
 
 inline CtrTitleProfile Oot3dTitleProfile(
     std::optional<uint64_t> titleId = std::nullopt) {
@@ -130,9 +177,57 @@ inline CtrTitleProfile GenericTitleProfile(std::optional<uint64_t> titleId) {
     return profile;
 }
 
+// MM3D: tudo do genérico (nenhum PC do OoT3D) e a fronteira de quadro pelos
+// PCs dele. Nome "mm3d" no probe (save data e relatório).
+inline CtrTitleProfile Mm3dTitleProfile(std::optional<uint64_t> titleId) {
+    CtrTitleProfile profile = GenericTitleProfile(titleId);
+    profile.Kind = CtrTitleKind::Mm3d;
+    profile.Name = "mm3d";
+    profile.FrameBoundary = CtrFrameBoundarySource::TitleGuestPcs;
+    profile.GuestFrameBoundary = kMm3dGuestFrameBoundary;
+    return profile;
+}
+
+// Os PCs do perfil valem para o code.bin carregado? read32(endereço, &palavra)
+// lê do code.bin (false = fora dos segmentos). Sem PCs no perfil: true.
+template <class Read32>
+bool CtrTitleGuestPcsMatch(const CtrTitleProfile& profile, Read32&& read32) {
+    if (!profile.GuestFrameBoundary.has_value()) {
+        return profile.FrameBoundary != CtrFrameBoundarySource::TitleGuestPcs;
+    }
+    const auto matches = [&](const CtrGuestPcSite& site) {
+        for (size_t index = 0; index < site.Words.size(); ++index) {
+            uint32_t word = 0;
+            if (!read32(site.Pc + static_cast<uint32_t>(index * 4U), word) ||
+                word != site.Words[index]) {
+                return false;
+            }
+        }
+        return true;
+    };
+    if (!matches(profile.GuestFrameBoundary->FrameStart)) {
+        return false;
+    }
+    for (const auto& site : profile.GuestFrameBoundary->Pacing) {
+        if (!matches(site)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Code.bin que não confere: o perfil volta à fronteira genérica do GSP.
+inline void FallBackToGspFrameBoundary(CtrTitleProfile& profile) {
+    profile.FrameBoundary = CtrFrameBoundarySource::GspPresent;
+    profile.GuestFrameBoundary.reset();
+}
+
 inline CtrTitleProfile SelectCtrTitleProfile(std::optional<uint64_t> titleId) {
     if (!titleId.has_value() || IsOot3dTitleId(*titleId)) {
         return Oot3dTitleProfile(titleId);
+    }
+    if (IsMm3dTitleId(*titleId)) {
+        return Mm3dTitleProfile(titleId);
     }
     return GenericTitleProfile(titleId);
 }

@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <memory>
 #include <string>
+#include "fast/switch_sd_root.h"
 
 namespace Fast {
 namespace {
@@ -60,7 +61,7 @@ void Deko3dConfigureGrass(std::string_view graphicsJson) {
     if (gGrass.load(std::memory_order_acquire) != nullptr) {
         return;
     }
-    std::FILE* file = std::fopen("sdmc:/switch/oot3dre/config/grass", "rb");
+    std::FILE* file = std::fopen(TRIAEVUM_SWITCH_SD_ROOT "/config/grass", "rb");
     if (file == nullptr) {
         return;
     }

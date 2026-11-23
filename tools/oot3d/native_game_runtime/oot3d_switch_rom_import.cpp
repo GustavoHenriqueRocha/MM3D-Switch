@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "fast/switch_sd_root.h"
 
 namespace Oot3dNativeGame {
 namespace {
@@ -21,18 +22,18 @@ namespace {
 namespace fs = std::filesystem;
 namespace ri = RomImport;
 
-constexpr const char* kRoot = "sdmc:/switch/oot3dre";
-constexpr const char* kGame = "sdmc:/switch/oot3dre/game";
+constexpr const char* kRoot = TRIAEVUM_SWITCH_SD_ROOT;
+constexpr const char* kGame = TRIAEVUM_SWITCH_SD_ROOT "/game";
 // Arquivo presente desliga a importação: o boot lê o game/ como antes.
-constexpr const char* kDisabled = "sdmc:/switch/oot3dre/config/no_rom_import";
+constexpr const char* kDisabled = TRIAEVUM_SWITCH_SD_ROOT "/config/no_rom_import";
 
 class ImportCancelled : public std::exception {};
 
 std::string Where() {
     return "Copie o dump decriptado do seu cartucho (.3ds ou .cci) para\n"
-           "  sdmc:/switch/oot3dre/\n"
+           "  " TRIAEVUM_SWITCH_SD_ROOT "/\n"
            "ou code.bin, exheader.bin e romfs.bin (de um dump decriptado) para\n"
-           "  sdmc:/switch/oot3dre/import/\n"
+           "  " TRIAEVUM_SWITCH_SD_ROOT "/import/\n"
            "e abra o jogo de novo.\n\n"
            "Dumps aceitos:\n" + ri::SupportedRevisionsText() +
            "\nDumps encriptados e arquivos .cia não são aceitos.\n";
@@ -155,7 +156,7 @@ bool RunSwitchRomImport() {
 
     // Manter o dump é o padrão; apagar é escolha do jogador.
     const bool cartridge = plan->Input.Kind == ri::SourceKind::Cartridge;
-    screen.Show(header + "Pronto. Os dados do jogo estão em sdmc:/switch/oot3dre/game/.\n\n" +
+    screen.Show(header + "Pronto. Os dados do jogo estão em " TRIAEVUM_SWITCH_SD_ROOT "/game/.\n\n" +
                 (cartridge ? "Manter " + plan->Input.Path.filename().string() + "?\n"
                            : std::string("Manter os arquivos de import/?\n")) +
                 "  A: manter e abrir o jogo\n"

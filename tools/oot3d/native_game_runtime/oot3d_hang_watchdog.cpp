@@ -11,6 +11,7 @@
 #include <thread>
 
 #include "oot3d_switch_threads.h"
+#include "fast/switch_sd_root.h"
 #endif
 
 namespace Oot3dNativeGame::HangWatch {
@@ -159,8 +160,8 @@ void ReportEvent(const char*, const char*) noexcept {}
 
 namespace {
 
-constexpr const char* kDisablePath = "sdmc:/switch/oot3dre/config/no_hang_watchdog";
-constexpr const char* kHangPath = "/switch/oot3dre/logs/hang.txt";  // no sdmc
+constexpr const char* kDisablePath = TRIAEVUM_SWITCH_SD_ROOT "/config/no_hang_watchdog";
+constexpr const char* kHangPath = TRIAEVUM_SWITCH_SD_DIR "/logs/hang.txt";  // no sdmc
 constexpr uint32_t kMaximumReports = 8U;
 constexpr size_t kMaximumThreads = 48U;
 

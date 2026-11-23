@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include "fast/switch_sd_root.h"
 
 namespace Fast::Oot3d {
 
@@ -42,7 +43,7 @@ namespace Fast::Oot3d {
     static const bool enabled = [] {
 #if defined(__SWITCH__)
         constexpr bool kConsoleDefault = true;
-        std::ifstream file("sdmc:/switch/oot3dre/config/widescreen");
+        std::ifstream file(TRIAEVUM_SWITCH_SD_ROOT "/config/widescreen");
         std::string text;
         if (!file || !std::getline(file, text))
             return kConsoleDefault;

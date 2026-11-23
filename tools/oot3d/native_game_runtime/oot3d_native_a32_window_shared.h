@@ -693,6 +693,14 @@ void ApplyNativeWidescreenProjectionPolicy(
     uint32_t pc, oot3d::recomp::a32::GuestState &state,
     oot3d::recomp::a32::MemoryBus &memory, void *user);
 
+// Título com fronteira por PCs (CtrFrameBoundarySource::TitleGuestPcs): o
+// gancho só avisa o provedor (user = FrameBoundaryProvider). Nunca passa pela
+// política do OoT3D, que lê endereços do code.bin do Zelda em todo gancho.
+void ObserveTitleFrameBoundaryBlock(uint32_t pc,
+                                    oot3d::recomp::a32::GuestState &state,
+                                    oot3d::recomp::a32::MemoryBus &memory,
+                                    void *user);
+
 Oot3dNativeGame::NativeA32InputFrame
 PollNativeA32Input(Fast::Fast3dWindow &window,
                    bool nativeFrontendTouchEnabled,

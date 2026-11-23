@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "fast/switch_sd_root.h"
 
 #if defined(__SWITCH__) || defined(__ANDROID__)
 #include <SDL.h>
@@ -177,14 +178,17 @@ int main(int argc, char** argv) {
         // jogador antes que qualquer coisa leia o manifesto ou a RomFS. Só
         // no lançamento padrão (sem argumentos), que é o do OoT3D em
         // sdmc:/switch/oot3dre; um lançamento com argumentos próprios (outro
-        // título, testes) não passa por aqui.
+        // título, testes) não passa por aqui. O importador só conhece dumps
+        // do OoT3D: o produto do MM3D leva o game/ pronto (stage-mm3d.sh).
+#if !defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
         if (argc <= 1) {
             if (!Oot3dNativeGame::RunSwitchRomImport())
                 return 0;
         }
+#endif
         // A Mesa built with its Horizon disk cache (see docs) stores compiled
         // GLSL and nvc0 code here; the stock devkitPro Mesa ignores these.
-        setenv("MESA_SHADER_CACHE_DIR", "sdmc:/switch/oot3dre/mesacache", 0);
+        setenv("MESA_SHADER_CACHE_DIR", TRIAEVUM_SWITCH_SD_ROOT "/mesacache", 0);
         setenv("MESA_GLSL_CACHE_MAX_SIZE", "128M", 0);
         // SDL's positional face-button convention is useful for portable PC
         // layouts, but the Switch build should follow the labels printed on
@@ -192,6 +196,34 @@ int main(int argc, char** argv) {
         SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "1");
         launch.ControlConfig = Oot3dNativeGame::NativeControlPreset(
             Oot3dNativeGame::NativeControlProfile::Controller);
+#if defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+        // MM3D (CMake TRIAEVUM_SWITCH_PRODUCT=mm3d), na pasta dele: perfil de
+        // título MM3D (ctr_title_profile.h), sem o TopScreen (só OoT3D) e no
+        // ritmo do console, 30 nativo sem interpolação (a do OoT3D é presa
+        // aos PCs dele; o upstream também roda o MM3D assim,
+        // titles/mm3d/adapter/mm3d_frame_pacing.h). Sem config/fps60.
+        std::array<char*, 17> homebrewArguments{
+            argc > 0 ? argv[0] : const_cast<char*>("mm3d_native_game.nro"),
+            const_cast<char*>("--a32-process-manifest"),
+            const_cast<char*>(
+                TRIAEVUM_SWITCH_SD_ROOT "/game/oot3d_native_process_manifest.json"),
+            const_cast<char*>("--resource-root"),
+            const_cast<char*>(TRIAEVUM_SWITCH_SD_ROOT "/resources.o2r"),
+            const_cast<char*>("--renderer"),
+            const_cast<char*>("opengl"),
+            const_cast<char*>("--save-data"),
+            const_cast<char*>(TRIAEVUM_SWITCH_SD_ROOT "/savedata"),
+            const_cast<char*>("--ui-profile"),
+            const_cast<char*>("oot3d"),
+            const_cast<char*>("--controls-config"),
+            const_cast<char*>(
+                TRIAEVUM_SWITCH_SD_ROOT "/config/oot3d_controls.json"),
+            const_cast<char*>("--gameplay-timing"),
+            const_cast<char*>("native30_no_interpolation"),
+            const_cast<char*>("--presentation-rate"),
+            const_cast<char*>("30"),
+        };
+#else
         std::array<char*, 21> homebrewArguments{
             argc > 0 ? argv[0] : const_cast<char*>("oot3d_native_game.nro"),
             const_cast<char*>("--a32-process-manifest"),
@@ -227,6 +259,7 @@ int main(int argc, char** argv) {
             homebrewArguments[18] = const_cast<char*>("native30_interpolated");
             homebrewArguments[20] = const_cast<char*>("60");
         }
+#endif
         if (argc <= 1) {
             argc = static_cast<int>(homebrewArguments.size());
             argv = homebrewArguments.data();
