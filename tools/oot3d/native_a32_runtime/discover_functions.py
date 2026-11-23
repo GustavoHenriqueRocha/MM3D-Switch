@@ -230,8 +230,25 @@ def thumb_arm_targets(code: bytes, segments: dict[str, tuple[int, int, int]],
     return targets
 
 
+def load_seed_entries(paths: list[Path]) -> set[int]:
+    """Entries of reviewed title facts: a whole-AOT selection (``functions``),
+    inline-argument facts (``callees``) or a CSV with an ``entry`` column
+    (audited dispatch entries, guest patch sites)."""
+    entries: set[int] = set()
+    for path in paths:
+        if path.suffix == ".csv":
+            with path.open(newline="") as stream:
+                entries |= {int(row["entry"], 0) for row in csv.DictReader(stream) if row.get("entry")}
+            continue
+        document = json.loads(path.read_text())
+        for key in ("functions", "callees"):
+            entries |= {int(str(item["entry"]), 0) for item in document.get(key, [])}
+    return entries
+
+
 def discover(code: bytes, exheader: bytes, profile: str,
-             seed_functions: set[int] = frozenset()) -> tuple[program.AotProgram, set[int]]:
+             seed_functions: set[int] = frozenset(),
+             inline_argument_calls: Path | None = None) -> tuple[program.AotProgram, set[int]]:
     """``seed_functions``: entries of a reviewed selection (MM3D: the
     upstream's whole_aot_functions.json) forced as roots, A32 even and Thumb
     odd; one that does not close its CFG stays out of closed_selection."""
@@ -245,9 +262,10 @@ def discover(code: bytes, exheader: bytes, profile: str,
     relative |= in_text
     seeds |= {entry for entry in relative if not entry & 1}
     relative_thumb = {entry for entry in relative if entry & 1}
+    inline = program.load_inline_argument_calls(inline_argument_calls, code, base=text_address)
     thumb_seeds: set[int] = set()
     while True:
-        result = _build(code, profile, segments, pointers, seeds | thumb_seeds)
+        result = _build(code, profile, segments, pointers, seeds | thumb_seeds, inline)
         found = {function.entry for function in result.functions}
         new = thumb_arm_targets(code, segments, result, relative_thumb) - found - thumb_seeds
         if not new:
@@ -256,7 +274,7 @@ def discover(code: bytes, exheader: bytes, profile: str,
 
 
 def _build(code: bytes, profile: str, segments: dict[str, tuple[int, int, int]],
-           pointers: set[int], seeds: set[int]) -> program.AotProgram:
+           pointers: set[int], seeds: set[int], inline: dict[int, int]) -> program.AotProgram:
     text_address, _, text_size = segments["text"]
     with tempfile.TemporaryDirectory() as scratch:
         seed, audit = Path(scratch) / "seed.csv", Path(scratch) / "audit.csv"
@@ -271,7 +289,7 @@ def _build(code: bytes, profile: str, segments: dict[str, tuple[int, int, int]],
             csv.DictWriter(output, AUDIT_FIELDS).writeheader()
         result = program.build_program(code, seed, audit, base=text_address,
                                        executable_size=text_size, extra_roots=pointers,
-                                       seed_roots=seeds)
+                                       seed_roots=seeds, inline_argument_calls=inline or None)
     return result
 
 
@@ -297,15 +315,16 @@ def main() -> int:
     parser.add_argument("--compare", type=Path, help="reviewed inventory to measure recall against")
     parser.add_argument("--program-output", type=Path, help="whole-AOT program manifest (JSON)")
     parser.add_argument("--selection-output", type=Path, help="whole-AOT function selection (JSON)")
-    parser.add_argument("--seed-functions", type=Path,
-                        help="whole-AOT selection (JSON) whose entries are forced as roots")
+    parser.add_argument("--seed-functions", type=Path, action="append", default=[],
+                        help="reviewed title facts whose entries are forced as roots (selection JSON, "
+                             "inline-argument JSON or CSV with an entry column); repeatable")
+    parser.add_argument("--inline-argument-calls", type=Path,
+                        help="title fact: callees that read argument words placed after each BL")
     args = parser.parse_args()
     code = args.code.read_bytes()
-    seed_functions: set[int] = set()
-    if args.seed_functions:
-        seed_functions = {int(item["entry"]) for item in
-                          json.loads(args.seed_functions.read_text())["functions"]}
-    result, pointers = discover(code, args.exheader.read_bytes(), args.profile, seed_functions)
+    seed_functions = load_seed_entries(args.seed_functions)
+    result, pointers = discover(code, args.exheader.read_bytes(), args.profile, seed_functions,
+                                args.inline_argument_calls)
     with args.output.open("w", newline="") as output:
         writer = csv.DictWriter(output, INVENTORY_FIELDS)
         writer.writeheader()

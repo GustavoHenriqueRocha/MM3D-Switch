@@ -64,8 +64,11 @@ def main() -> int:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--window", action="store_true")
     parser.add_argument("--window-seconds", type=int, default=20)
-    parser.add_argument("--seed-functions", type=Path,
-                        help="seleção revisada (JSON) cujas entradas a descoberta força como raízes")
+    parser.add_argument("--seed-functions", type=Path, action="append", default=[],
+                        help="fatos revisados do título (seleção JSON, inline JSON ou CSV com coluna "
+                             "entry) cujas entradas a descoberta força como raízes; repetível")
+    parser.add_argument("--inline-argument-calls", type=Path,
+                        help="fato do título: funções que leem palavras de argumento depois do BL")
     args = parser.parse_args()
     if importlib.util.find_spec("capstone") is None:
         sys.exit("a descoberta precisa do capstone (pip install capstone==5.0.7)")
@@ -83,8 +86,11 @@ def main() -> int:
 
     program, selection = extract / "aot_program.json", extract / "functions.json"
     discovery_inputs = [code, exheader, A32 / "discover_functions.py", A32 / "whole_aot_program.py"]
-    seed = ["--seed-functions", args.seed_functions] if args.seed_functions else []
-    discovery_inputs += [args.seed_functions] if args.seed_functions else []
+    seed = [item for path in args.seed_functions for item in ("--seed-functions", path)]
+    discovery_inputs += args.seed_functions
+    if args.inline_argument_calls:
+        seed += ["--inline-argument-calls", args.inline_argument_calls]
+        discovery_inputs.append(args.inline_argument_calls)
     if args.force or not fresh([program, selection], discovery_inputs):
         run("discover", [sys.executable, "-E", "-s", A32 / "discover_functions.py",
                          "--code", code, "--exheader", exheader,

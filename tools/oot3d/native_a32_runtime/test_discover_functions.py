@@ -15,8 +15,11 @@ absoluto, e o fim 0x64AD28 aparece como literal no .text (0x1042C0).
 """
 from __future__ import annotations
 
+import json
 import struct
+import tempfile
 import unittest
+from pathlib import Path
 
 import discover_functions as discover
 
@@ -185,6 +188,39 @@ class DiscoverFunctionsTest(unittest.TestCase):
         selected = {item["entry"] for item in selection["functions"]}
         self.assertIn(0x100010, selected)
         self.assertNotIn(0x100018, selected)
+
+    def test_inline_argument_calls_skip_the_word_after_bl(self) -> None:
+        # MM3D 0x1D8764 (comparação de float do RVCT): "ldr r4, [lr], #4" lê
+        # uma palavra de flags posta logo depois de cada BL e volta depois dela.
+        code, exheader = image([
+            0xEB000006,  # 0x100000 bl 0x100020
+            0x00000004,  # 0x100004 palavra de argumento (não é instrução)
+            0xE12FFF1E,  # 0x100008 bx lr
+            0, 0, 0, 0, 0,
+            0xE49E4004,  # 0x100020 ldr r4, [lr], #4
+            0xE12FFF1E,  # 0x100024 bx lr
+        ])
+        facts = {"format": "a32_inline_argument_calls_v1", "callees": [
+            {"entry": "0x00100020", "guard_word": "0xE49E4004", "inline_words": 1}]}
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "inline.json"
+            path.write_text(json.dumps(facts))
+            result, _ = discover.discover(code, exheader, "teste", inline_argument_calls=path)
+        blocks = {int(block["pc"]) for block in result.to_manifest(False)["blocks"]}
+        self.assertIn(0x100008, blocks)
+        self.assertNotIn(0x100004, blocks)
+
+    def test_seed_entries_are_read_from_selection_csv_and_inline_facts(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            selection = Path(scratch) / "sel.json"
+            selection.write_text(json.dumps({"functions": [{"entry": 0x100010}]}))
+            table = Path(scratch) / "tab.csv"
+            table.write_text("entry,classification\n0x00100020,switch_owned_case\n")
+            facts = Path(scratch) / "inline.json"
+            facts.write_text(json.dumps({"format": "a32_inline_argument_calls_v1",
+                                         "callees": [{"entry": "0x00100030"}]}))
+            self.assertEqual(discover.load_seed_entries([selection, table, facts]),
+                             {0x100010, 0x100020, 0x100030})
 
 
 if __name__ == "__main__":
