@@ -5,6 +5,10 @@ Super Mario 3D Land (05/11/2026): 0x289EBC monta o callback 0x289EA8 com
 o boot parou com MissingBlock nele (e em 0x10CA24, que vem logo depois de um
 literal). O mesmo padrão aponta para uma tabela de dados depois do literal
 pool em 0x3A0DAC, que semeada como código derrubava 600 funções.
+
+Majora's Mask 3D (23/11/2026): o boot parou com MissingBlock em 0x103E08, uma
+função ARM chamada só por BLX de dentro de código Thumb (0x103DFE); a
+descoberta não decodificava Thumb e nunca chegava a ela.
 """
 from __future__ import annotations
 
@@ -81,6 +85,42 @@ class DiscoverFunctionsTest(unittest.TestCase):
         result, _ = discover.discover(code, exheader, "teste")
         blocks = result.to_manifest(False)["blocks"]
         self.assertIn(0x10000C, {int(block["pc"]) for block in blocks})
+
+
+    def test_arm_function_reached_only_from_thumb_is_found(self) -> None:
+        # ARM 0x100000 chama Thumb 0x100010 (BLX imm), que chama a função ARM
+        # 0x100020 (BLX imm do Thumb); nenhum código ARM chega a 0x100020.
+        code, exheader = image([
+            0xFA000002,  # 0x100000 blx 0x100010 (Thumb)
+            0xE12FFF1E,  # 0x100004 bx lr
+            0, 0,
+            0xF000B500,  # 0x100010 push {lr}; 0x100012 blx 0x100020 (1ª metade)
+            0xBD00E806,  # 0x100014 (2ª metade); 0x100016 pop {pc}
+            0, 0,
+            0xE3A00001,  # 0x100020 mov r0, #1
+            0xE12FFF1E,  # 0x100024 bx lr
+        ])
+        result, _ = discover.discover(code, exheader, "teste")
+        self.assertIn(0x100020, {function.entry for function in result.functions})
+        self.assertEqual(result.to_manifest(False)["counts"]["unclaimed_blocks"], 0)
+
+    def test_thumb_pointer_in_data_reaches_its_arm_callee(self) -> None:
+        # Ponteiro Thumb (0x100011) no .ro: a função Thumb só é alcançada por
+        # ele, e a função ARM 0x100020 só por ela.
+        code, exheader = image([
+            0xE12FFF1E,  # 0x100000 bx lr
+            0, 0, 0,
+            0xF000B500,  # 0x100010 push {lr}; blx 0x100020
+            0xBD00E806,  # 0x100014 pop {pc}
+            0, 0,
+            0xE3A00001,  # 0x100020 mov r0, #1
+            0xE12FFF1E,  # 0x100024 bx lr
+        ])
+        code += struct.pack("<I", 0x100011)  # .ro na página seguinte ao .text
+        exheader = bytearray(exheader)
+        struct.pack_into("<3I", exheader, 0x20, BASE + 0x1000, 1, 4)
+        result, _ = discover.discover(code, bytes(exheader), "teste")
+        self.assertIn(0x100020, {function.entry for function in result.functions})
 
 
 if __name__ == "__main__":

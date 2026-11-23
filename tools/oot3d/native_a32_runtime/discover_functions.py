@@ -31,7 +31,10 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bisect  # noqa: E402
+
 import whole_aot_program as program  # noqa: E402
+import whole_aot_thumb as thumb  # noqa: E402
 from whole_aot_cpp import SELECTION_FORMAT  # noqa: E402
 
 PAGE = 0x1000
@@ -131,11 +134,66 @@ def pc_relative_code_pointers(code: bytes, segments: dict[str, tuple[int, int, i
     return pointers
 
 
+def thumb_arm_targets(code: bytes, segments: dict[str, tuple[int, int, int]],
+                      result: program.AotProgram) -> set[int]:
+    """A32 functions that only Thumb code calls (BLX imm from Thumb).
+
+    The A32 flow stops at a BLX imm to Thumb (a ``thumb_call`` edge) and
+    Thumb functions may also be reached only through a Thumb pointer
+    (address|1) in .text/.ro/.data. From those entries the Thumb decoder
+    (whole_aot_thumb.walk) follows Thumb BL and branches over the .text bytes
+    no A32 block owns; an entry that does not decode as closed Thumb code is
+    dropped (pointer-shaped data). Majora's Mask 3D: 0x103E08 is called only
+    from the Thumb routine at 0x103DFE.
+    """
+    text_address, _, text_size = segments["text"]
+    spans = sorted((block.pc, block.end_pc) for block in result.blocks)
+    starts = [start for start, _ in spans]
+
+    def owned(address: int) -> bool:
+        index = bisect.bisect_right(starts, address) - 1
+        return index >= 0 and spans[index][0] <= address < spans[index][1]
+
+    def region(address: int) -> bool:
+        return text_address <= address < text_address + text_size and not owned(address)
+
+    entries = {edge.target for block in result.blocks for edge in block.successors
+               if edge.kind == "thumb_call" and edge.target is not None}
+    for name in ("text", "ro", "data"):
+        _, offset, size = segments[name]
+        for at in range(offset, min(offset + size, len(code)) - 3, 4):
+            value = struct.unpack_from("<I", code, at)[0]
+            if value & 1 and region(value & ~1):
+                entries.add(value)
+    targets: set[int] = set()
+    for entry in sorted(entries):
+        try:
+            flow = thumb.walk(code, text_address, (), (entry & ~1,), region=region)
+        except thumb.ThumbDecodeError:
+            continue
+        targets |= {target for target in flow.arm_call_targets
+                    if text_address <= target < text_address + text_size and target % 4 == 0}
+    return targets
+
+
 def discover(code: bytes, exheader: bytes, profile: str) -> tuple[program.AotProgram, set[int]]:
     segments = code_segments(exheader)
     text_address, _, text_size = segments["text"]
     pointers = data_code_pointers(code, segments)
     seeds = pc_relative_code_pointers(code, segments)
+    thumb_seeds: set[int] = set()
+    while True:
+        result = _build(code, profile, segments, pointers, seeds | thumb_seeds)
+        found = {function.entry for function in result.functions}
+        new = thumb_arm_targets(code, segments, result) - found - thumb_seeds
+        if not new:
+            return result, pointers | seeds | thumb_seeds
+        thumb_seeds |= new
+
+
+def _build(code: bytes, profile: str, segments: dict[str, tuple[int, int, int]],
+           pointers: set[int], seeds: set[int]) -> program.AotProgram:
+    text_address, _, text_size = segments["text"]
     with tempfile.TemporaryDirectory() as scratch:
         seed, audit = Path(scratch) / "seed.csv", Path(scratch) / "audit.csv"
         with seed.open("w", newline="") as output:
@@ -150,7 +208,7 @@ def discover(code: bytes, exheader: bytes, profile: str) -> tuple[program.AotPro
         result = program.build_program(code, seed, audit, base=text_address,
                                        executable_size=text_size, extra_roots=pointers,
                                        seed_roots=seeds)
-    return result, pointers | seeds
+    return result
 
 
 def closed_selection(manifest: dict) -> dict:
