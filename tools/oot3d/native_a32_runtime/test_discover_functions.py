@@ -222,6 +222,25 @@ class DiscoverFunctionsTest(unittest.TestCase):
             self.assertEqual(discover.load_seed_entries([selection, table, facts]),
                              {0x100010, 0x100020, 0x100030})
 
+    def test_seed_keeps_every_entry_the_unseeded_discovery_finds(self) -> None:
+        # MM3D com a seleção do upstream: 3507 entradas address_taken sumiram,
+        # porque a semente já alcançava o endereço antes da busca de
+        # ponteiros, que só registra raízes que ampliam o alcance. Aqui a
+        # semente 0x10000C cai em 0x100010, que um literal nomeia.
+        code, exheader = image([
+            0xE59F0000,  # 0x100000 ldr r0, [pc, #0]  ; literal 0x100008
+            0xE12FFF1E,  # 0x100004 bx lr
+            0x00100010,  # 0x100008 literal: ponteiro para 0x100010
+            0xE3A00002,  # 0x10000C semente: mov r0, #2 (cai em 0x100010)
+            0xE3A00001,  # 0x100010 mov r0, #1
+            0xE12FFF1E,  # 0x100014 bx lr
+        ])
+        unseeded, _ = discover.discover(code, exheader, "teste")
+        seeded, _ = discover.discover(code, exheader, "teste", seed_functions={0x10000C})
+        found = {function.entry for function in seeded.functions}
+        self.assertLessEqual({function.entry for function in unseeded.functions}, found)
+        self.assertIn(0x10000C, found)
+
 
 if __name__ == "__main__":
     unittest.main()

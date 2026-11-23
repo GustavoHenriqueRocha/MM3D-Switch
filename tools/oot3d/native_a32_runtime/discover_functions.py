@@ -251,7 +251,16 @@ def discover(code: bytes, exheader: bytes, profile: str,
              inline_argument_calls: Path | None = None) -> tuple[program.AotProgram, set[int]]:
     """``seed_functions``: entries of a reviewed selection (MM3D: the
     upstream's whole_aot_functions.json) forced as roots, A32 even and Thumb
-    odd; one that does not close its CFG stays out of closed_selection."""
+    odd; one that does not close its CFG stays out of closed_selection.
+
+    The flow's pointer search records only roots that extend what is already
+    reachable, so a seed that reaches an address-taken function first would
+    turn it into an internal block (MM3D lost 3507 entries this way). With
+    seeds, the unseeded discovery runs first and its entries join the seed.
+    """
+    if seed_functions:
+        unseeded, _ = discover(code, exheader, profile, inline_argument_calls=inline_argument_calls)
+        seed_functions = set(seed_functions) | {function.entry for function in unseeded.functions}
     segments = code_segments(exheader)
     text_address, _, text_size = segments["text"]
     pointers = data_code_pointers(code, segments)
