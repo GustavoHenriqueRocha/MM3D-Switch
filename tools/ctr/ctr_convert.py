@@ -64,6 +64,8 @@ def main() -> int:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--window", action="store_true")
     parser.add_argument("--window-seconds", type=int, default=20)
+    parser.add_argument("--seed-functions", type=Path,
+                        help="seleção revisada (JSON) cujas entradas a descoberta força como raízes")
     args = parser.parse_args()
     if importlib.util.find_spec("capstone") is None:
         sys.exit("a descoberta precisa do capstone (pip install capstone==5.0.7)")
@@ -81,11 +83,13 @@ def main() -> int:
 
     program, selection = extract / "aot_program.json", extract / "functions.json"
     discovery_inputs = [code, exheader, A32 / "discover_functions.py", A32 / "whole_aot_program.py"]
+    seed = ["--seed-functions", args.seed_functions] if args.seed_functions else []
+    discovery_inputs += [args.seed_functions] if args.seed_functions else []
     if args.force or not fresh([program, selection], discovery_inputs):
         run("discover", [sys.executable, "-E", "-s", A32 / "discover_functions.py",
                          "--code", code, "--exheader", exheader,
                          "--output", extract / "inventory.csv", "--profile", "title",
-                         "--program-output", program, "--selection-output", selection])
+                         "--program-output", program, "--selection-output", selection, *seed])
 
     manifest = cpp / "oot3d_whole_aot_generated.cpp"
     if args.force or not fresh([manifest], [program, selection, A32 / "whole_aot_cpp.py"]):

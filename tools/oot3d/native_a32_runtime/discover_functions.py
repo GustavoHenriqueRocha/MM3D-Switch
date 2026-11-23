@@ -230,12 +230,19 @@ def thumb_arm_targets(code: bytes, segments: dict[str, tuple[int, int, int]],
     return targets
 
 
-def discover(code: bytes, exheader: bytes, profile: str) -> tuple[program.AotProgram, set[int]]:
+def discover(code: bytes, exheader: bytes, profile: str,
+             seed_functions: set[int] = frozenset()) -> tuple[program.AotProgram, set[int]]:
+    """``seed_functions``: entries of a reviewed selection (MM3D: the
+    upstream's whole_aot_functions.json) forced as roots, A32 even and Thumb
+    odd; one that does not close its CFG stays out of closed_selection."""
     segments = code_segments(exheader)
     text_address, _, text_size = segments["text"]
     pointers = data_code_pointers(code, segments)
     seeds = pc_relative_code_pointers(code, segments)
     relative = self_relative_code_pointers(code, segments)
+    in_text = {entry for entry in seed_functions
+               if text_address <= (entry & ~1) < text_address + text_size}
+    relative |= in_text
     seeds |= {entry for entry in relative if not entry & 1}
     relative_thumb = {entry for entry in relative if entry & 1}
     thumb_seeds: set[int] = set()
@@ -290,9 +297,15 @@ def main() -> int:
     parser.add_argument("--compare", type=Path, help="reviewed inventory to measure recall against")
     parser.add_argument("--program-output", type=Path, help="whole-AOT program manifest (JSON)")
     parser.add_argument("--selection-output", type=Path, help="whole-AOT function selection (JSON)")
+    parser.add_argument("--seed-functions", type=Path,
+                        help="whole-AOT selection (JSON) whose entries are forced as roots")
     args = parser.parse_args()
     code = args.code.read_bytes()
-    result, pointers = discover(code, args.exheader.read_bytes(), args.profile)
+    seed_functions: set[int] = set()
+    if args.seed_functions:
+        seed_functions = {int(item["entry"]) for item in
+                          json.loads(args.seed_functions.read_text())["functions"]}
+    result, pointers = discover(code, args.exheader.read_bytes(), args.profile, seed_functions)
     with args.output.open("w", newline="") as output:
         writer = csv.DictWriter(output, INVENTORY_FIELDS)
         writer.writeheader()
@@ -311,6 +324,12 @@ def main() -> int:
         args.selection_output.write_text(json.dumps(selection, indent=2) + "\n")
         print(f"seleção: {len(selection['functions'])} funções com CFG fechado, "
               f"{len(selection['external_functions'])} externas")
+        if seed_functions:
+            closed = {item["entry"] for item in selection["functions"]}
+            found = {function.entry for function in result.functions}
+            print(f"semente: {len(seed_functions)} entradas; {len(seed_functions & closed)} com CFG "
+                  f"fechado, {len(seed_functions & found - closed)} abertas (fora da seleção), "
+                  f"{len(seed_functions - found)} não viraram função")
     print(f"{counts['functions']} funções, {counts['instructions']} instruções, "
           f"{counts['unclaimed_blocks']} blocos sem dono, {counts['unresolved_static_edges']} arestas "
           f"sem destino; {len(pointers)} ponteiros de código no ro/data -> {args.output}")

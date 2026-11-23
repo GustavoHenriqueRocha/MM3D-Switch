@@ -167,6 +167,25 @@ class DiscoverFunctionsTest(unittest.TestCase):
         result, _ = discover.discover(code, exheader, "teste")
         self.assertNotIn(0x100010, {function.entry for function in result.functions})
 
+    def test_seed_functions_enter_and_open_seeds_stay_out_of_the_selection(self) -> None:
+        # Semente de uma seleção revisada (MM3D: a do upstream): 0x100010 não é
+        # alcançada por nada; 0x100018 cai num desvio para fora da imagem e
+        # não fecha CFG, então fica fora da seleção.
+        code, exheader = image([
+            0xE12FFF1E,  # 0x100000 bx lr
+            0, 0, 0,
+            0xE3A00001,  # 0x100010 mov r0, #1
+            0xE12FFF1E,  # 0x100014 bx lr
+            0xEA0FFFFE,  # 0x100018 b 0x500018 (fora do .text)
+        ])
+        result, _ = discover.discover(code, exheader, "teste", seed_functions={0x100010, 0x100018})
+        entries = {function.entry for function in result.functions}
+        self.assertIn(0x100010, entries)
+        selection = discover.closed_selection(result.to_manifest(False))
+        selected = {item["entry"] for item in selection["functions"]}
+        self.assertIn(0x100010, selected)
+        self.assertNotIn(0x100018, selected)
+
 
 if __name__ == "__main__":
     unittest.main()
