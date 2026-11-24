@@ -159,6 +159,9 @@ Formato: sintoma → causa → o que fazer. Detalhe em `docs/pesquisas/` e nos c
   por `ssh ryzen wsl -u root -- bash -s` não é shell de login e não lê o perfil. → `export
   DEVKITPRO=/opt/devkitpro DEVKITA64=/opt/devkitpro/devkitA64` no começo do script (os shards compilam sem
   ela; só o link falha).
+- **Build do Ryzen recompilou tudo (1055 etapas, 24/11)** → `rsync -a` de uma worktree recém-criada leva o mtime do
+  checkout (agora) em todos os arquivos. → Para o fonte do Ryzen use `rsync -rlpc` (só o conteúdo que mudou ganha
+  mtime novo); worktree nova contra build antigo: espere build completo.
 - **MTP não sobrescreve** → `gio copy` falha em arquivo existente. → `gio remove` antes, ou use o
   FTP (`curl -T` sobrescreve).
 

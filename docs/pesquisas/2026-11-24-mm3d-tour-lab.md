@@ -56,12 +56,20 @@ O que do lab do OoT3D serve no MM3D, e o que falta?
 
 ## Em aberto
 
-- **O tour não roda na NRO enviada em 24/11** (`336fe9a9…`, branch `mm3d` fa7ac1bb no
-  `/root/agentes/conv/mm3d/src`): ela não tem a tela única, então não tem o Restoration nem o
-  GlobalContext. Precisa de uma NRO com `mm3d` + `mm3d-telaunica` juntas (o merge tem conflito) e
-  `TRIAEVUM_DEVELOPER_TOOLS=ON`; o sítio Calc só liga se o registro A32 tiver bloco em 0x00106740
-  (`guest_patch_supplemental.csv` no gerador; a branch `mm3d` tem `dc50b5ac`/`cc16eddb` sobre as
-  fronteiras, não conferido se os shards do Ryzen já as têm).
+- **Resolvido no mesmo dia:** a NRO de 24/11 cedo (`336fe9a9…`, branch `mm3d`) não tinha a tela única. A branch
+  `mm3d-tour` junta `mm3d` + `mm3d-telaunica` (bfd9ea7f, 1 conflito em `ctr_host_state.cpp`, ficaram os dois lados).
+  O C++ gerado no Ryzen já tinha o bloco do sítio Calc (`Execute_pc_relative_00106740_00106740`), então os 256
+  shards não precisaram ser regerados, só recompilados (1055 etapas: a cópia nova do fonte e a flag nova).
+  E o argv padrão do NRO não ligava a tela única (6d92a3da): sem isso o Restoration não roda e o tour não acha o
+  GlobalContext. NRO do tour: `d572b72d…`, com `config/dev_lab`, `lab/script.jsonl` (45 áreas, 183 comandos,
+  como o tour27 do OoT3D) e o pack v2.
+- **Pack v2 dos shaders** (`~/oot3d-work/conv/mm3d-shaders-v2/deko3d.mm3d-previsto.v2.pack`, md5 14675545…): os 20
+  fragment que faltaram na primeira abertura (`logs/deko3d_shaders/`, GPU a 84 ms/quadro) trouxeram 5 partes de
+  cena novas (luz + sombra, com e sem fog/wbuf: 213–238 linhas) e 6 materiais novos. `deko3d_shader_predict.py`
+  com eles: 13 cenas × 1618 materiais, podado pela luz → 12676; pack com 12691 (7089 compilados agora, 0 falhas,
+  62 MiB, era 28). 19 dos 20 saem do previsor; o outro não divide em cena/material e entrou direto.
+- **Tela roxa depois do A da abertura** (print 08:39:42 da NRO 336fe9a9): imagem 4:3 (960×720), proporção da tela
+  de baixo. Não investigado: a NRO nova troca a apresentação pela tela única; conferir nela primeiro.
 - Não visto no console: se a troca de cena chega em todas as 45 áreas (algumas podem abrir cutscene de
   primeira visita) e se o `frame_counter` zera mesmo a cada cena no MM3D (o teste usa dado sintético).
 - Duplicação: a op `stick` está copiada do `UpdateDevLab` do OoT3D (proposta de extração depois do teste).
