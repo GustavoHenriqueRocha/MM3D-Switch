@@ -99,8 +99,20 @@ O que do lab do OoT3D serve no MM3D, e o que falta?
     `TRIAEVUM_GPU_COPY_SAMPLER producer=0 gpu_bound=0` e `RAW_COPY copies=0`: o PC acerta sem esse caminho.
   - Visto: vários alvos dividem a profundidade 18537fc0 (o de 512x400 e os de 64x128/32x64/16x32 da cadeia do
     borrão), e o deko3d dá a cada alvo uma profundidade própria que nasce limpa (`gfx_deko3d_pica_targets.cpp:155-165`).
-  - Próximo: um censo de draws de um quadro no deko3d (alvo, profundidade, blend, texturas com endereço), como o
-    `census` do Vulkan, para comparar o mesmo quadro com o PC.
+  - Censo do deko3d (deaa047c, `config/deko3d_census` "<intervalo> <máximo>" → `logs/deko3d_census.jsonl`).
+  - **Causa 1, o brilho (93627fa4):** um draw aditivo (ONE+ONE) de tela cheia amostra 183c9280/183cb300, alvos da
+    cadeia de borrão que começa na cópia da cena para 18381180. O deko3d decodificava essas texturas da memória do
+    guest, que a GPU nunca atualiza: um borrão azul-claro parado somado à cena. Hoje lê preto transparente (o
+    brilho some; ligar a textura à imagem da GPU fica em aberto).
+  - Névoa rejeitada (0d31b0b6): a cor do fundo é a da névoa (0,157/0,549/0,863), mas a tabela estava normal
+    (0,997 perto, 0,491 longe) e com `config/deko3d_nofog` (fator 1) nada mudou. O azul é o fundo pintado antes
+    da cena; nenhum draw com teste de profundidade aparecia.
+  - **Causa 2, a profundidade (174c9a76, confirmada no Switch pelo Gustavo, NRO fa9523a2):** o preenchimento que
+    limpa a profundidade (18537fc0-185fffc0, 00ffffff) vale para o primeiro alvo que o cobre e sai da fila. A cena
+    e os alvos do borrão dividem esse endereço, cada um com a sua imagem; o `ForEach` percorria um unordered_map e
+    um alvo do borrão podia levar a limpeza. A cena nunca era limpa e só passava o que estava mais perto que tudo
+    já desenhado (os personagens "atravessavam a camada"). O GL percorre um std::map (cor menor primeiro): o
+    deko3d agora usa a mesma ordem (`PicaTargetKeyOrder`).
 - **Tela roxa depois do A da abertura** (print 08:39:42 da NRO 336fe9a9): imagem 4:3 (960×720), proporção da tela
   de baixo. Não investigado: a NRO nova troca a apresentação pela tela única; conferir nela primeiro.
 - Não visto no console: se a troca de cena chega em todas as 45 áreas (algumas podem abrir cutscene de
