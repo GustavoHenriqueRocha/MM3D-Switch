@@ -982,6 +982,11 @@ GUARDS = [
           r'const auto host = mm3dSingleScreen->HostPcs\(\);\s+std::erase_if\(pcs, \[&\]\(uint32_t pc\) \{\s+'
           r'return !std::binary_search\(host\.begin\(\), host\.end\(\), pc\);',
           "tools/oot3d/native_a32_runtime/test_apply_title_sites.py"),
+    Guard("deko3d: a resolução dinâmica vale para o alvo da cena de cima de 480 ou 512 (MM3D: drs_scale_avg=0 "
+          "em todas as janelas com o alvo de 512x400)",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_targets.cpp",
+          r'target\.DynamicEligible = IsPicaTopScreenTarget\(key\.Width, key\.Height, kTopScreenPhysicalWidth,\s+kTopScreenPhysicalHeight\);',
+          "oot3d_deko3d_backend_tests (IsPicaTopScreenTarget)"),
     Guard("[compatibilidade] o build do OoT3D não liga a cola da tela única do MM3D (opção desligada fora do produto mm3d)",
           "CMake/oot3d/game.cmake",
           r'if \(TRIAEVUM_MM3D_SINGLE_SCREEN\)\s+target_link_libraries\(oot3d_native_game PRIVATE oot3d_mm3d_single_screen oot3d_native_a32_romfs_layers\)',

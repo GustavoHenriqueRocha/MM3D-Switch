@@ -340,6 +340,12 @@ void TestTargetsAndRects() {
   Require(!PlanPicaTargetExtent(512, 256, 3.0F, 1.0666F, 480, 400).Wide &&
               !PlanPicaTargetExtent(256, 400, 3.0F, 1.0666F, 480, 400).Wide,
           "só a largura 480 ou 512 com altura 400");
+  // A resolução dinâmica vale para o mesmo alvo que alarga: no MM3D (512x400)
+  // ela ficava ligada sem nenhum alvo elegível (drs_scale_avg=0 no perf.txt).
+  Require(IsPicaTopScreenTarget(480, 400, 480, 400) && IsPicaTopScreenTarget(512, 400, 480, 400),
+          "alvo da cena de cima: 480 (OoT3D) e 512 (MM3D)");
+  Require(!IsPicaTopScreenTarget(512, 256, 480, 400) && !IsPicaTopScreenTarget(240, 400, 480, 400),
+          "outros alvos não são a cena de cima");
   Require(ScaledEdge(7, 1.5F) == 11 && ScaledExtent(0, 2.0F) == 0 && ScaledExtent(1, 0.1F) == 1,
           "bordas iguais às do PicaGlScale");
   const PicaRect viewport = PlanPicaViewport(10.7F, 0.0F, 240.9F, 400.0F, 2.0F);

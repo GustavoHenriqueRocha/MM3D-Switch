@@ -143,7 +143,8 @@ PicaTarget* PicaTargets::Get(const PicaTargetKey& key, bool* created) {
         return nullptr;
     }
     target.Alloc = target.Extent;
-    target.DynamicEligible = key.Width == kTopScreenPhysicalWidth && key.Height == kTopScreenPhysicalHeight;
+    target.DynamicEligible = IsPicaTopScreenTarget(key.Width, key.Height, kTopScreenPhysicalWidth,
+                                                   kTopScreenPhysicalHeight);
     target.Id = mNextId++;
     mStats.TargetBytes += bytes;
     ++mStats.TargetsCreated;

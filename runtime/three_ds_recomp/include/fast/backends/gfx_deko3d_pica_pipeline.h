@@ -218,6 +218,14 @@ struct PicaTargetExtent {
     float WideFactor = 1.0F;
 };
 
+// A cena de cima é o alvo da largura física (480, OoT3D) ou dela arredondada
+// para potência de 2 (512, MM3D), com a altura 400 (eixo largo): é o alvo que
+// alarga para 16:9 e o único elegível à resolução dinâmica.
+[[nodiscard]] constexpr bool IsPicaTopScreenTarget(uint32_t width, uint32_t height, uint32_t topWidth,
+                                                   uint32_t topHeight) noexcept {
+    return height == topHeight && (width == topWidth || width == std::bit_ceil(topWidth));
+}
+
 // GetPicaGlTarget's extent: the native extent times the scale; a top-screen
 // target taller by the widescreen factor (> 1 only when enabled and the
 // window is wider than 5:3).
@@ -229,10 +237,7 @@ struct PicaTargetExtent {
     extent.Width = ScaledExtent(width, scale);
     extent.Height = ScaledExtent(height, scale);
     extent.ScaleY = scale;
-    // A cena de cima é o alvo da largura física (480, OoT3D) ou dela arredondada
-    // para potência de 2 (512, MM3D); só a altura 400 (eixo largo) é alargada.
-    const bool topScreen = height == topHeight && (width == topWidth || width == std::bit_ceil(topWidth));
-    if (topScreen && widescreenFactor > 1.0F) {
+    if (IsPicaTopScreenTarget(width, height, topWidth, topHeight) && widescreenFactor > 1.0F) {
         extent.Height = static_cast<uint32_t>(std::lround(static_cast<float>(extent.Height) * widescreenFactor));
         extent.ScaleY = static_cast<float>(extent.Height) / static_cast<float>(height);
         extent.Wide = true;
