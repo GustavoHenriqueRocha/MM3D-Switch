@@ -31,10 +31,11 @@ viu o jogo mais lento no Switch. Quanto custou, e de onde vem?
   declarados (`0x1696C8`, `0x1DF978`, `0x192984`, `0x17EAFC`, `0x1E806C`, `0x60AEE8`, `0x1619A0`...),
   que só precisam ser início de bloco.
 - Corrigido (69decb3e): saída só nos sítios (`ExitPcs`). PC: **37,12 ms** (um terço da perda de volta).
+- Sítios compilados nos blocos (`apply_title_sites.py`, 2566 blocos em 253 shards): PC **34,21 ms** (sem sítios: 33,84), 0 crash, `TRIAEVUM_MM3D_COMPILED_SITES shards=253`; o rastro `rst.LoadPackages` mostra `replaced` e `skip_once_resume` (o HUD depende dele).
 
 ## Decisão e alternativas
 
-- **Próximo passo: prólogo no C++ gerado.** Todo bloco começa com `Oot3dAotEnterBlock(...)`; logo
+- **Feito: prólogo no C++ gerado.** Todo bloco começa com `Oot3dAotEnterBlock(...)`; logo
   depois dele, nos blocos de sítio, um prólogo chama o mesmo callback do despachante
   (`Mm3dGuestPatches::Execute`, com `commitState`/`Flush` antes e `Reload`/`reloadState` depois): recusou
   → segue o bloco; continuou num PC que é rótulo da função (PC + 4, alvo) → `goto block_<PC>`; senão →
@@ -55,5 +56,5 @@ viu o jogo mais lento no Switch. Quanto custou, e de onde vem?
 
 ## Em aberto
 
-- Quanto o prólogo devolve no Switch (alvo: perto dos ~16 ms de antes).
+- Quanto o prólogo devolve no Switch (alvo: perto dos ~16 ms de antes); segunda rodada no PC.
 - O `+` (Start) só abre o Caderno dos Bombers depois de tê-lo (Restoration); o `−` abre Itens.

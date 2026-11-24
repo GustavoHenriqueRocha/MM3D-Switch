@@ -983,15 +983,23 @@ void NativeA32WindowSession::Setup() {
     wholeAotObservableExitBlocks.clear();
   }
 #if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+  bool mm3dCompiledSites = false;
   if (mm3dSingleScreen) {
-    // O código compilado sai para o despachante em cada sítio, onde o callback
-    // de função nativa é consultado: o gancho de entrada no PC é o que lança a
-    // saída (ObserveMm3dSingleScreenBlock). PC + 4 e alvos só são bloco.
-    for (const uint32_t pc : mm3dSingleScreen->ExitPcs())
-      if (pc >= 0x00100000U) {
-        wholeAotObservableExitBlocks.push_back(pc);
-        blockEntryHooks.push_back(pc);
-      }
+    // Sítios compilados nos blocos (apply_title_sites.py: cada shard processado
+    // se registra): o prólogo chama o callback de função nativa sem sair.
+    // Senão, o código compilado sai para o despachante em cada sítio: o gancho
+    // de entrada no PC lança a saída (ObserveMm3dSingleScreenBlock). PC + 4 e
+    // alvos só são bloco.
+    mm3dCompiledSites = Oot3dNativeGame::gOot3dWholeAotTitleSites.CompiledShards > 0U;
+    std::fprintf(stderr, "TRIAEVUM_MM3D_COMPILED_SITES shards=%u\n",
+                 Oot3dNativeGame::gOot3dWholeAotTitleSites.CompiledShards);
+    if (!mm3dCompiledSites) {
+      for (const uint32_t pc : mm3dSingleScreen->ExitPcs())
+        if (pc >= 0x00100000U) {
+          wholeAotObservableExitBlocks.push_back(pc);
+          blockEntryHooks.push_back(pc);
+        }
+    }
     // Escopos de UI (domínio Ui no 16:9) e o construtor de frustum (a cena
     // alarga para a saída, upstream 77e0dfe6): ganchos de entrada de bloco,
     // vistos pelo despachante ObserveMm3dSingleScreenBlock.
@@ -1205,8 +1213,19 @@ void NativeA32WindowSession::Setup() {
   if (mm3dSingleScreen) {
     const auto report = mm3dSingleScreen->ImageMounted(
         process.Memory(), &Oot3dNativeGame::Oot3dNativeA32Registry(),
-        [&process](oot3d::recomp::a32::NativeFunctionCallback callback,
-                   void *user, std::vector<uint32_t> pcs) {
+        [&](oot3d::recomp::a32::NativeFunctionCallback callback,
+            void *user, std::vector<uint32_t> pcs) {
+          if (mm3dCompiledSites) {
+            // O prólogo dos blocos consulta os sítios do guest; o despachante
+            // fica só com as sentinelas de host (senão o sítio rodaria duas vezes).
+            Oot3dNativeGame::gOot3dWholeAotTitleSites.Callback = callback;
+            Oot3dNativeGame::gOot3dWholeAotTitleSites.User = user;
+            Oot3dNativeGame::gOot3dWholeAotTitleSites.Pcs = mm3dSingleScreen->ExitPcs();
+            const auto host = mm3dSingleScreen->HostPcs();
+            std::erase_if(pcs, [&](uint32_t pc) {
+              return !std::binary_search(host.begin(), host.end(), pc);
+            });
+          }
           process.SetNativeFunctionCallback(callback, user, std::move(pcs));
         });
     std::fprintf(stderr, "%s\n",

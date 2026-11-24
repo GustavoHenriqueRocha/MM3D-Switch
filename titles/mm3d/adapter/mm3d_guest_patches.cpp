@@ -94,6 +94,18 @@ std::vector<std::uint32_t> Mm3dGuestPatches::GuestSitePcs() const {
     return pcs;
 }
 
+std::vector<std::uint32_t> Mm3dGuestPatches::HostSitePcs() const {
+    std::vector<std::uint32_t> pcs;
+    for (const auto& entry : mSites) {
+        if (!entry.Site.InGuestCode) {
+            pcs.push_back(entry.Site.Pc);
+        }
+    }
+    std::sort(pcs.begin(), pcs.end());
+    pcs.erase(std::unique(pcs.begin(), pcs.end()), pcs.end());
+    return pcs;
+}
+
 void Mm3dGuestPatches::AddTargets(const std::vector<std::uint32_t>& targets) {
     mTargets.insert(mTargets.end(), targets.begin(), targets.end());
 }

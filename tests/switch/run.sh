@@ -81,6 +81,9 @@ result test_backup_saves "$code"
 (cd "$here/../.." && python3 -m unittest tools.triaevum_release.test_topscreen_30_pack) > /tmp/switch-topscreen.$$ 2>&1; code=$?
 grep -E '^(FAIL|ERROR)' /tmp/switch-topscreen.$$ | sed 's/^/  /'; rm -f /tmp/switch-topscreen.$$
 result test_topscreen_30_pack "$code"
+python3 -I "$here/../../tools/oot3d/native_a32_runtime/test_apply_title_sites.py" > /tmp/switch-title-sites.$$ 2>&1; code=$?
+grep -E '^(FAIL|ERROR)' /tmp/switch-title-sites.$$ | sed 's/^/  /'; rm -f /tmp/switch-title-sites.$$
+result test_apply_title_sites "$code"
 [[ "${1:-}" == "--quick" ]] && { echo "passaram $pass, falharam $fail"; exit $((fail > 0)); }
 
 echo "== testes de unidade (host: $HOST_BUILD)"

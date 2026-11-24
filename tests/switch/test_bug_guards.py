@@ -959,7 +959,9 @@ GUARDS = [
           "mm3d_window_session_tests"),
     Guard("tela única do MM3D: o whole-AOT sai para o despachante em cada sítio, e o callback nativo vem depois de montar a imagem",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
-          r'if \(mm3dSingleScreen\) \{\s+(?://[^\n]*\n\s+)+for \(const uint32_t pc : mm3dSingleScreen->ExitPcs\(\)\)\s+'
+          r'if \(mm3dSingleScreen\) \{\s+(?://[^\n]*\n\s+)+'
+          r'mm3dCompiledSites = Oot3dNativeGame::gOot3dWholeAotTitleSites\.CompiledShards > 0U;.*?'
+          r'if \(!mm3dCompiledSites\) \{\s+for \(const uint32_t pc : mm3dSingleScreen->ExitPcs\(\)\)\s+'
           r'if \(pc >= 0x00100000U\) \{\s+wholeAotObservableExitBlocks\.push_back\(pc\);'
           r'.*?MountNativeA32ProcessImage\(.*?mm3dSingleScreen->ImageMounted\(\s+process\.Memory\(\), &Oot3dNativeGame::Oot3dNativeA32Registry\(\)',
           "mm3d_window_session_tests"),
@@ -971,6 +973,15 @@ GUARDS = [
           r'.*?for \(const uint32_t pc : mm3dSingleScreen->ExitPcs\(\)\)\s+'
           r'if \(pc >= 0x00100000U\) \{\s+wholeAotObservableExitBlocks\.push_back\(pc\);\s+blockEntryHooks\.push_back\(pc\);',
           "rastro TRIAEVUM_MM3D_GUEST_PATCH_TRACE=rst.LoadPackages na janela"),
+    Guard("tela única do MM3D: com os sítios compilados nos blocos (apply_title_sites.py), o callback vai para o "
+          "prólogo e o despachante fica só com as sentinelas de host (senão o sítio roda duas vezes)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'if \(mm3dCompiledSites\) \{.*?gOot3dWholeAotTitleSites\.Callback = callback;\s+'
+          r'Oot3dNativeGame::gOot3dWholeAotTitleSites\.User = user;\s+'
+          r'Oot3dNativeGame::gOot3dWholeAotTitleSites\.Pcs = mm3dSingleScreen->ExitPcs\(\);\s+'
+          r'const auto host = mm3dSingleScreen->HostPcs\(\);\s+std::erase_if\(pcs, \[&\]\(uint32_t pc\) \{\s+'
+          r'return !std::binary_search\(host\.begin\(\), host\.end\(\), pc\);',
+          "tools/oot3d/native_a32_runtime/test_apply_title_sites.py"),
     Guard("[compatibilidade] o build do OoT3D não liga a cola da tela única do MM3D (opção desligada fora do produto mm3d)",
           "CMake/oot3d/game.cmake",
           r'if \(TRIAEVUM_MM3D_SINGLE_SCREEN\)\s+target_link_libraries\(oot3d_native_game PRIVATE oot3d_mm3d_single_screen oot3d_native_a32_romfs_layers\)',

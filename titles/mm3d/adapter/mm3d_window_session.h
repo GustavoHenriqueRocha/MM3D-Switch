@@ -65,6 +65,9 @@ class Mm3dWindowSession {
     // Só os sítios (sem PC + 4 nem alvos, sem observadores), ordenados: onde o
     // whole-AOT sai para o despachante. PC + 4 e alvos só precisam ser bloco.
     std::vector<std::uint32_t> ExitPcs() const;
+    // Sentinelas de host (fora do código do guest), ordenadas: com os sítios
+    // compilados nos blocos (apply_title_sites.py), só elas ficam no despachante.
+    std::vector<std::uint32_t> HostPcs() const;
     // Depois de montar a imagem. registry nulo = sem conferência de bloco (teste).
     MountReport ImageMounted(oot3d::recomp::a32::MemoryBus& memory,
                              const oot3d::recomp::a32::Registry* registry,

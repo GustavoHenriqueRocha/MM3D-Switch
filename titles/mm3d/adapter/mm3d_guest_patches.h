@@ -100,6 +100,9 @@ class Mm3dGuestPatches {
     // Every registered non-observer site in guest code, sorted (before the
     // image is verified): where compiled code must return to the dispatcher.
     std::vector<std::uint32_t> GuestSitePcs() const;
+    // Every registered site outside guest code (host return sentinels), sorted:
+    // with the sites compiled into the blocks, only these stay with the dispatcher.
+    std::vector<std::uint32_t> HostSitePcs() const;
     // Guest PCs a handler may continue at besides a site's next
     // instruction (a branch into the middle of a function): each must start
     // a registry block too, as the runtime does not interpret code outside
