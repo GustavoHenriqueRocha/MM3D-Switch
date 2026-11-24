@@ -333,6 +333,13 @@ void TestTargetsAndRects() {
   const auto bottom = PlanPicaTargetExtent(320, 240, 2.0F, 1.0666F, 480, 400);
   Require(bottom.Width == 640 && bottom.Height == 480 && !bottom.Wide, "outros alvos não alargam");
   Require(!PlanPicaTargetExtent(480, 400, 3.0F, 1.0F, 480, 400).Wide, "widescreen desligado");
+  // MM3D: o alvo da cena tem a largura 480 arredondada para potência de 2
+  // (512x400, deko3d.txt do console); sem alargar, a UI 16:9 do dekui é cortada.
+  const auto padded = PlanPicaTargetExtent(512, 400, 3.0F, 1.0666F, 480, 400);
+  Require(padded.Wide && padded.Width == 1536 && padded.Height == 1280, "alvo de cima com largura 512 alargado");
+  Require(!PlanPicaTargetExtent(512, 256, 3.0F, 1.0666F, 480, 400).Wide &&
+              !PlanPicaTargetExtent(256, 400, 3.0F, 1.0666F, 480, 400).Wide,
+          "só a largura 480 ou 512 com altura 400");
   Require(ScaledEdge(7, 1.5F) == 11 && ScaledExtent(0, 2.0F) == 0 && ScaledExtent(1, 0.1F) == 1,
           "bordas iguais às do PicaGlScale");
   const PicaRect viewport = PlanPicaViewport(10.7F, 0.0F, 240.9F, 400.0F, 2.0F);
