@@ -75,6 +75,8 @@ class Mm3dWindowSession {
     Mm3dSingleScreen& SingleScreen() noexcept { return mSingleScreen; }
     // Escopos de UI do MM3D: provedor de composição da janela (domínio Ui no 16:9).
     Mm3dUiCompositionTracker& UiComposition() noexcept { return mUiComposition; }
+    // GlobalContext que o Restoration viu no último quadro em Play (0 fora).
+    std::uint32_t PlayState() const noexcept { return mRestoration.PlayState(); }
 
   private:
     bool mSettingsLoaded = true;

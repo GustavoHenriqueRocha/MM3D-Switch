@@ -2,14 +2,15 @@
 """Tour do lab no console: FPS por área (janelas do perf.txt casadas aos acks pelo quadro do guest).
 
 Uso: lab_tour_report.py <pasta com acks.jsonl e perf.txt> tools/oot3d/native_game_runtime/oot3d_dev_warp_catalog.inc
+     (MM3D: titles/mm3d/adapter/mm3d_dev_warp.cpp, as áreas do kAreas[])
 O roteiro (lab/script.jsonl) é: {"op":"gameplay"}, depois por área {"op":"warp","better":[i,0]} e
 {"op":"wait","frames":300}, i = 0..48 (a 49 é a sala Debug e congela)."""
 import json, re, sys
 d = sys.argv[1]
 names, inside = [], False
 for line in open(sys.argv[2]):
-    inside = inside or "kDevWarpBetterScenes[]" in line
-    m = re.match(r'\s*\{" ?\d+:([^"]*)"', line)
+    inside = inside or "kDevWarpBetterScenes[]" in line or "kAreas[]" in line
+    m = re.match(r'\s*\{" ?\d+:([^"]*)"', line) or re.match(r'\s*\{0x[0-9A-Fa-f]+, "([^"]*)"\}', line)
     if inside and m: names.append(m.group(1))
 acks = [json.loads(l) for l in open(f"{d}/acks.jsonl")]
 # Última sessão: host_frames volta a diminuir quando o jogo reabre.
@@ -30,7 +31,7 @@ for kv in wins:
     g += gfps * sec
 start = {a["id"]: a["frame"] for a in acks if "frame" in a}
 out = []
-for i in range(49):
+for i in range(len(names)):
     a, b = start.get(i), start.get(f"m{i}")
     if a is None or b is None: continue
     # Janelas com mais da metade dentro do trecho medido (sem o carregamento).

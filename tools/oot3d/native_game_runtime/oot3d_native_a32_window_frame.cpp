@@ -24,6 +24,12 @@
 #include "fast/backends/gl_pica_dynamic_scale.h"
 #include "fast/backends/gfx_deko3d.h"
 #include "fast/switch_sd_root.h"
+#if defined(TRIAEVUM_DEVELOPER_TOOLS) && defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+#include "mm3d_dev_warp.h"
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
+#include "mm3d_window_session.h"
+#endif
+#endif
 #if defined(__SWITCH__)
 namespace Fast {
 // gfx_opengl.h (its GL headers stay out).
@@ -2450,6 +2456,16 @@ bool NativeA32WindowSession::UpdateGuestServicesForRefresh(
     UpdateDevFreeCameraTour(frameCount);
     if (devLab) UpdateDevLab(frameCount);
   }
+#if defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+  if (mm3dDevWarp != nullptr) {
+    uint32_t playState = 0U;
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
+    if (mm3dSingleScreen != nullptr) playState = mm3dSingleScreen->PlayState();
+#endif
+    mm3dDevWarp->Advance(processStorage->Memory(), playState);
+    if (devLab) UpdateMm3dDevLab(frameCount);
+  }
+#endif
 #endif
   refreshTickRemainder += kCtrArm11TicksPerSecond;
   nextVblankTick += refreshTickRemainder / kGuestDisplayRefreshRate;
@@ -4144,6 +4160,106 @@ void NativeA32WindowSession::UpdateDevLab(uint64_t guestFrame) {
     if (seen.Gameplay) finish("ok", place());
   }
 }
+
+#if defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+// O lab do MM3D: só as ops do tour (gameplay, warp por área ou por entrada, wait,
+// stick, capture, status, quit) sobre o Mm3dDevWarp; as outras ops do UpdateDevLab leem
+// endereços do OoT3D e ficam recusadas.
+void NativeA32WindowSession::UpdateMm3dDevLab(uint64_t guestFrame) {
+  using Json = nlohmann::json;
+  using Phase = Oot3dNativeGame::Mm3dDevWarpPhase;
+  auto &warp = *mm3dDevWarp;
+  const auto &seen = warp.Observation();
+  const auto place = [&] {
+    return Json{{"frame", guestFrame},
+                {"scene", seen.Scene},
+                {"entrance", seen.Entrance},
+                {"position", {seen.Position[0], seen.Position[1], seen.Position[2]}},
+                {"gameplay", seen.Gameplay}};
+  };
+  const auto finish = [&](std::string_view result, Json detail) {
+    devLab->Answer(*devLabCommand, result, detail);
+    devLabCommand.reset();
+  };
+  if (!devLabCommand) {
+    devLabCommand = devLab->Next();
+    if (!devLabCommand) return;
+    devLabFrames = 0;
+    devLabSawArrival = false;
+    const auto &command = *devLabCommand;
+    const std::string op = command["op"].get<std::string>();
+    try {
+      if (op == "warp") {
+        // "better":[i,0] é a área i de Mm3dDevWarpAreas() (o roteiro do OoT3D);
+        // "entrance" é um índice de entrada qualquer do jogo.
+        uint16_t entrance = 0U;
+        if (command.contains("better")) {
+          const auto areas = Oot3dNativeGame::Mm3dDevWarpAreas();
+          const auto area = command["better"].at(0).get<size_t>();
+          if (area >= areas.size()) throw std::out_of_range("no such MM3D area");
+          entrance = areas[area].Entrance;
+        } else {
+          entrance = static_cast<uint16_t>(command.at("entrance").get<unsigned>());
+        }
+        warp.Request(entrance);
+      } else if (op == "stick") {
+        // Held on the circle pad from the next input frame until another
+        // "stick" (x/y in -1..1; y=1 walks forward, 0/0 releases).
+        devLabStickX = static_cast<int16_t>(std::lround(std::clamp(command.value("x", 0.0), -1.0, 1.0) * 154.0));
+        devLabStickY = static_cast<int16_t>(std::lround(std::clamp(command.value("y", 0.0), -1.0, 1.0) * 154.0));
+        // "buttons": 3DS buttons held with it (["R"] raises the shield).
+        devLabButtons = 0U;
+        static constexpr std::pair<const char *, ThreeDsRecomp::Input::Button> kNames[] = {
+            {"A", ThreeDsRecomp::Input::Button::A}, {"B", ThreeDsRecomp::Input::Button::B},
+            {"X", ThreeDsRecomp::Input::Button::X}, {"Y", ThreeDsRecomp::Input::Button::Y},
+            {"L", ThreeDsRecomp::Input::Button::L}, {"R", ThreeDsRecomp::Input::Button::R},
+            {"ZL", ThreeDsRecomp::Input::Button::Zl}, {"ZR", ThreeDsRecomp::Input::Button::Zr}};
+        for (const auto &name : command.value("buttons", Json::array())) {
+          for (const auto &[label, button] : kNames)
+            if (name == label) devLabButtons |= ThreeDsRecomp::Input::ButtonMask(button);
+        }
+        finish("ok", {{"frame", guestFrame}, {"x", devLabStickX}, {"y", devLabStickY}, {"buttons", devLabButtons}});
+      } else if (op == "capture") {
+        pendingForcedScreenshot = command.at("path").get<std::string>();
+        finish("ok", {{"frame", guestFrame}, {"path", pendingForcedScreenshot.string()}});
+      } else if (op == "status") {
+        auto detail = place();
+        detail["playState"] = seen.PlayState;
+        detail["warp"] = warp.Message();
+        finish("ok", detail);
+      } else if (op == "quit") {
+        finish("ok", place());
+        devLabQuit = true;
+      } else if (op != "wait" && op != "gameplay") {
+        finish("rejected", {{"reason", "op not available on MM3D"}});
+      }
+    } catch (const std::exception &error) {
+      finish("rejected", {{"reason", error.what()}});
+    }
+    return;
+  }
+  ++devLabFrames;
+  const auto &command = *devLabCommand;
+  const std::string op = command["op"].get<std::string>();
+  if (op == "warp") {
+    // Assentado: os quadros pedidos depois de chegar (título da área e fades).
+    if (warp.Phase() == Phase::Failed) {
+      finish("failed", {{"reason", warp.Message()}});
+    } else if (warp.Phase() == Phase::Arrived) {
+      if (!devLabSawArrival) {
+        devLabSawArrival = true;
+        devLabFrames = 0;
+      } else if (devLabFrames >= command.value("settleFrames", 60U)) {
+        finish("ok", place());
+      }
+    }
+  } else if (op == "wait") {
+    if (devLabFrames >= command.value("frames", 30U)) finish("ok", place());
+  } else if (op == "gameplay") {
+    if (seen.Gameplay) finish("ok", place());
+  }
+}
+#endif
 
 void NativeA32WindowSession::UpdateInputBench(Oot3dNativeGame::NativeA32InputFrame &inputFrame) {
   using Bench = Oot3dNativeGame::InputBench;

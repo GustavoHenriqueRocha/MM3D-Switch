@@ -1,0 +1,67 @@
+# Tour do lab no MM3D, igual ao do OoT3D (24/11)
+
+## Pergunta
+
+O Gustavo pediu um tour do MM3D no Switch "igual ao do oot3d": warp por área, um roteiro
+`lab/script.jsonl` e o relatório de FPS e imagens perdidas por área (`tools/oot3d/lab_tour_report.py`).
+O que do lab do OoT3D serve no MM3D, e o que falta?
+
+## Fontes
+
+- Lab do OoT3D: `tools/oot3d/native_game_runtime/oot3d_native_a32_window_frame.cpp` (`UpdateDevLab`),
+  `oot3d_dev_warp.{h,cpp}`, roteiro `~/oot3d-work/bench/tour27/script.jsonl` (gameplay, depois por área warp,
+  stick y=1, wait 600, stick 0).
+- `oot3d_dev_warp.cpp:21-43`: o warp do OoT3D lê e grava o SaveContext do OoT3D (`0x00587958`, idade,
+  respawn) e pede a transição por `FUN_003348E8`. No MM3D esses endereços são outra coisa.
+- PhlexPlexico/mm3d-practice-tools (f012eef, 31/08/2026), `code/source/msys/entrances.cpp:18-24`
+  (`EntranceWarp`): `gctx->next_entrance = i; cdata.sub13s[0].entrance_index = i;
+  gctx->field_C529_one_to_clear_input = 0x14;`. Lista de entradas em `include/entrances.h` (só os índices
+  foram usados: o repo não tem licença).
+- Z3DR/mm3dr (4948192, 23/11/2026), `code/include/game/context.h` e `common_data.h`: offsets calculados
+  compilando os headers para ARM com `clang++ --target=armv6k-none-eabi` e um `Show<offsetof(...)>`
+  incompleto (o erro imprime o número): `GlobalContext::next_entrance` = 0xC52E,
+  `CommonData::sub13s` = 0x13628 (RespawnData de 0x20, `entrance_index` em +0x10),
+  `CommonData::sub1` = 0x3518 (bate com `titles/mm3d/restoration/layout.h`, `sub1__entrance`).
+- O GlobalContext: practice tools, mm3dr e Restoration o pegam do mesmo jeito, num gancho no Calc do
+  estado (`state->type == Play` → `gctx = state`). No nosso port é o sítio `Calc` 0x00106740
+  (`titles/mm3d/restoration/sites.h:12`, `Engine::Calc` em `engine_state.inc`). Não existe ponteiro
+  global para ele.
+
+## Conclusão
+
+- **Feito:** `titles/mm3d/adapter/mm3d_dev_warp.{h,cpp}` (`Mm3dDevWarp`): grava os três campos do
+  practice tools no primeiro quadro em jogo, considera "chegou" quando o `frame_counter` do GlobalContext
+  volta (cena nova) e a entrada do save (sem os 4 bits de camada) é a pedida, e desiste em 3600 quadros.
+  45 áreas (cidade, campo, pântano, montanha, costa, Ikana e os 4 templos; sem cena de teste, cutscene,
+  Lua nem sala de chefe). Teste `oot3d_mm3d_dev_warp_tests` 6/6 com memória sintética; duas mutações
+  (chegada sem cena nova, gatilho ≠ 0x14) fazem ele falhar.
+- **Janela:** no produto mm3d com `TRIAEVUM_DEVELOPER_TOOLS` o `DevWarpRuntime` do OoT3D não é criado
+  (guarda nova em `test_bug_guards.py`, 259/259; tirar o `#elif` faz ela falhar) e o lab vai para
+  `UpdateMm3dDevLab`: gameplay, warp (`"better":[i,0]` = área i, ou `"entrance"`), wait, stick, capture,
+  status, quit. O GlobalContext vem de `Mm3dWindowSession::PlayState()` (o `Session::gctx` do Restoration).
+  `-fsyntax-only` dos dois .cpp da janela e do warp com o toolchain do Switch no WSL do Ryzen: limpo
+  (um `#error` plantado aparece, então a checagem compila de verdade).
+- **Relatório:** `lab_tour_report.py` lê também o `kAreas[]` do MM3D e conta as áreas pelo catálogo;
+  a saída do OoT3D no tour27 é idêntica byte a byte à de antes.
+
+## Decisão e alternativas rejeitadas
+
+- **Gravar o mesmo que o practice tools** em vez de chamar uma função do jogo: é o warp que a comunidade
+  de speedrun usa no console, e só escreve memória (sem chamada de guest).
+- **Rejeitado: tour manual** (o Gustavo joga uma rota e o `perf.txt` é lido): ele pediu igual ao do OoT3D.
+- **Rejeitado: banco de entrada gravada** (`oot3d_input_bench.h`): também depende do estado do warp do
+  OoT3D (`devWarp->Status()`).
+- **Rejeitado: achar o GlobalContext varrendo o heap** (assinatura tipo 4, status 2, `calc_fn` no código):
+  heurística, custa uma varredura de dezenas de MB e não precisa existir quando o sítio Calc já existe.
+
+## Em aberto
+
+- **O tour não roda na NRO enviada em 24/11** (`336fe9a9…`, branch `mm3d` fa7ac1bb no
+  `/root/agentes/conv/mm3d/src`): ela não tem a tela única, então não tem o Restoration nem o
+  GlobalContext. Precisa de uma NRO com `mm3d` + `mm3d-telaunica` juntas (o merge tem conflito) e
+  `TRIAEVUM_DEVELOPER_TOOLS=ON`; o sítio Calc só liga se o registro A32 tiver bloco em 0x00106740
+  (`guest_patch_supplemental.csv` no gerador; a branch `mm3d` tem `dc50b5ac`/`cc16eddb` sobre as
+  fronteiras, não conferido se os shards do Ryzen já as têm).
+- Não visto no console: se a troca de cena chega em todas as 45 áreas (algumas podem abrir cutscene de
+  primeira visita) e se o `frame_counter` zera mesmo a cada cena no MM3D (o teste usa dado sintético).
+- Duplicação: a op `stick` está copiada do `UpdateDevLab` do OoT3D (proposta de extração depois do teste).

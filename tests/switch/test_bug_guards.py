@@ -28,6 +28,16 @@ class Guard:
 
 
 GUARDS = [
+    # --- 24/11: tour do lab no MM3D ---
+    # O DevWarpRuntime do OoT3D (warp, painel F1, banco de entrada) grava o SaveContext do
+    # OoT3D (0x00587958): no produto mm3d ele escreveria em memória errada. O MM3D usa o
+    # Mm3dDevWarp (titles/mm3d/adapter/mm3d_dev_warp.h); o OoT3D segue criando o seu.
+    Guard("no produto mm3d o warp de desenvolvedor do OoT3D não é criado (grava endereços do OoT3D)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'#if defined\(TRIAEVUM_DEVELOPER_TOOLS\) && defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)\s+'
+          r'(?://[^\n]*\s+)*mm3dDevWarp = std::make_shared<Oot3dNativeGame::Mm3dDevWarp>\(\);\s+'
+          r'#elif defined\(TRIAEVUM_DEVELOPER_TOOLS\)\s+devWarp = std::make_shared<Oot3dNativeGame::DevWarpRuntime>\(',
+          "oot3d_mm3d_dev_warp_tests"),
     # --- 08/11: "cannot replace TopScreen UI config: File exists" ao salvar uma opção ---
     # O FS do Horizon recusa rename() por cima de arquivo existente (EEXIST); o gravador do
     # TopScreen (e o do cache) só tinham o rename POSIX. Uma troca para todos os gravadores

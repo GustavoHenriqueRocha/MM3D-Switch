@@ -162,6 +162,7 @@
 
 namespace Oot3dNativeGame {
 class Mm3dWindowSession;
+class Mm3dDevWarp;
 }
 
 namespace Oot3dA32Window {
@@ -408,6 +409,9 @@ private:
   int16_t devLabStickY = 0;
   uint32_t devLabButtons = 0U;
   void UpdateDevLab(uint64_t guestFrame);
+  // Tour do lab no MM3D, no lugar do devWarp (nulo fora do produto mm3d).
+  std::shared_ptr<Oot3dNativeGame::Mm3dDevWarp> mm3dDevWarp;
+  void UpdateMm3dDevLab(uint64_t guestFrame);
   // TRIAEVUM_DEV_EMITTERS=<file.jsonl>: the native lights per scene/room.
   std::unique_ptr<Oot3dNativeGame::NativeEmitterInventoryLog> devEmitterLog;
   uint64_t devEmitterFrames = 0;

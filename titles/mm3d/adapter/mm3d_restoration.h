@@ -51,6 +51,8 @@ class Mm3dRestorationPort {
     static std::vector<std::uint32_t> RegistryBoundaries();
     // Dynamic equivalent of donor s_hud.heart_group, zero before HUD Init.
     std::uint32_t HudHeartWidget() const noexcept;
+    // GlobalContext do último Calc de estado em Play (Engine::Calc); 0 fora dele.
+    std::uint32_t PlayState() const noexcept;
 
   private:
     Mm3dGuestTask Run(Mm3dGuestCallContext& context, std::string_view action);

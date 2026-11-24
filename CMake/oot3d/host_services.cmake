@@ -327,6 +327,17 @@ add_executable(oot3d_mm3d_restoration_tests EXCLUDE_FROM_ALL
     titles/mm3d/adapter/mm3d_restoration_tests.cpp)
 target_link_libraries(oot3d_mm3d_restoration_tests PRIVATE oot3d_mm3d_restoration)
 oot3d_target_defaults(oot3d_mm3d_restoration_tests FOLDER Tests)
+# Warp de desenvolvedor do MM3D (tour do lab por área): só lê e grava a memória
+# do guest, sem chamar função do jogo; o produto liga com TRIAEVUM_DEVELOPER_TOOLS.
+add_library(oot3d_mm3d_dev_warp STATIC EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_dev_warp.cpp)
+target_include_directories(oot3d_mm3d_dev_warp PUBLIC titles/mm3d/adapter titles/mm3d/restoration)
+target_link_libraries(oot3d_mm3d_dev_warp PUBLIC oot3d_mm3d_guest_patches)
+oot3d_target_defaults(oot3d_mm3d_dev_warp FOLDER Tools)
+add_executable(oot3d_mm3d_dev_warp_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_dev_warp_tests.cpp)
+target_link_libraries(oot3d_mm3d_dev_warp_tests PRIVATE oot3d_mm3d_dev_warp)
+oot3d_target_defaults(oot3d_mm3d_dev_warp_tests FOLDER Tests)
 # Fronteiras de bloco dos sítios portados contra titles/mm3d/a32/guest_patch_supplemental.csv
 # (argumento: o CSV; --list imprime as fronteiras para o gerador).
 add_executable(oot3d_mm3d_guest_patch_boundaries_tests EXCLUDE_FROM_ALL

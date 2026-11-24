@@ -30,6 +30,9 @@
 #include "mm3d_window_session.h"
 #include "oot3d_native_a32_romfs_layers.h"
 #endif
+#if defined(TRIAEVUM_DEVELOPER_TOOLS) && defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+#include "mm3d_dev_warp.h"
+#endif
 
 namespace Oot3dA32Window {
 
@@ -1334,7 +1337,11 @@ void NativeA32WindowSession::Setup() {
   applicationSettingsTabs.push_back(
       Oot3dNativeGame::CreateVideoSettingsPanel(TRIAEVUM_SWITCH_SD_ROOT "/config"));
 #endif
-#if defined(TRIAEVUM_DEVELOPER_TOOLS)
+#if defined(TRIAEVUM_DEVELOPER_TOOLS) && defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+  // O warp, o painel e o banco de entrada do OoT3D gravam endereços do OoT3D:
+  // no MM3D só o tour do lab, pelo Mm3dDevWarp (titles/mm3d/adapter/mm3d_dev_warp.h).
+  mm3dDevWarp = std::make_shared<Oot3dNativeGame::Mm3dDevWarp>();
+#elif defined(TRIAEVUM_DEVELOPER_TOOLS)
   devWarp = std::make_shared<Oot3dNativeGame::DevWarpRuntime>(
       std::filesystem::path(launch.Host.ConfigurationPath).parent_path() / "developer-tools.json");
 #if defined(__SWITCH__)
