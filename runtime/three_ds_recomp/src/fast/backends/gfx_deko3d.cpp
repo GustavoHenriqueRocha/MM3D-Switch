@@ -367,6 +367,27 @@ const DkShader* GfxRenderingAPIDeko3d::ResolvePicaStage(Deko3d::ShaderStage stag
     });
 }
 
+// O variante com clip_scale_delta do vertex canônico, resolvido uma vez por
+// identidade do canônico (o texto do variante tem chave própria no pack; um
+// faltante vai para logs/deko3d_shaders como qualquer outro).
+const DkShader* GfxRenderingAPIDeko3d::ResolvePicaUiFrameVertex(const GfxNativePicaDrawView& draw) {
+    if (draw.VertexShaderSource.empty()) {
+        return nullptr;
+    }
+    Renderer3ds::PicaShaderSourceIdentity identity = draw.VertexShaderSourceIdentity;
+    if (!identity.Available()) {
+        identity = Renderer3ds::IdentifyPicaShaderSource(draw.VertexShaderSource);
+    }
+    return mUiFrameVertexStages.Get(identity, [&]() -> const DkShader* {
+        std::string framed;
+        if (!Deko3d::AddPicaClipScaleDelta(draw.VertexShaderSource, framed)) {
+            Deko3d::Log("ui frame: vertex without the generator's flip_viewport lines; native canvas");
+            return nullptr;
+        }
+        return ResolvePicaStage(Deko3d::ShaderStage::Vertex, framed, Renderer3ds::IdentifyPicaShaderSource(framed));
+    });
+}
+
 GfxRenderingAPIDeko3d::PicaProgram GfxRenderingAPIDeko3d::ResolvePicaProgram(const GfxNativePicaDrawView& draw) {
     PicaProgram program;
     program.Vertex = ResolvePicaStage(Deko3d::ShaderStage::Vertex, draw.VertexShaderSource,
@@ -397,6 +418,12 @@ void GfxRenderingAPIDeko3d::LogPicaProgramCounters(const char* when) {
                 static_cast<unsigned long long>(programs.NoFragment), mVertexStages.Size(), mFragmentStages.Size(),
                 static_cast<unsigned long long>(shaders.Loaded), static_cast<unsigned long long>(shaders.Missing),
                 static_cast<unsigned long long>(shaders.CodeBytes >> 10));
+    if (mUiFrameExtensionY > 1.0F) {
+        Deko3d::Log("ui frame (%s): extension %.4f, draws framed=%llu native canvas (no variant)=%llu, "
+                    "variants=%zu",
+                    when, static_cast<double>(mUiFrameExtensionY), static_cast<unsigned long long>(mUiFrameDraws),
+                    static_cast<unsigned long long>(mUiFrameFallbacks), mUiFrameVertexStages.Size());
+    }
     const auto& resources = mResources.Stats();
     Deko3d::Log("resources (%s): draws prepared=%llu rejected=%llu; textures created=%llu evicted=%llu "
                 "live=%llu MiB predecoded=%llu failures=%llu shadow_fallbacks=%llu unsupported_wraps=%llu "

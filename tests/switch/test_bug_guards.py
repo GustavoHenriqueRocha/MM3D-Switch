@@ -61,6 +61,28 @@ GUARDS = [
           "runtime/three_ds_recomp/include/fast/backends/gfx_deko3d_pica_feedback.h",
           r'return \(flags & \(1U \| 2U \| 8U \| 0x10000U\)\) == 0U && \(flags & 0x20U\) != 0U && \(\(flags >> 24U\) & 3U\) <= 2U;',
           test="oot3d_deko3d_backend_tests (TestFeedbackTextures)"),
+    # --- 24/11: HUD do MM3D cortado fora do quadro nativo em 16:9 (deko3d) ---
+    # O mm3d-dekui põe o HUD num quadro 16:9 (margens além do clip nativo); o deko3d punha a UI
+    # no quadro nativo 5:3 e o clip cortava as margens. Lado do renderer do upstream d37c62fb:
+    # viewport da UI da tela inteira no quadro e clip Y encolhido por clip_scale_delta, num
+    # variante do vertex shader (o texto de sempre e o pack de sempre não mudam). Só no produto
+    # MM3D; no OoT3D o fator é 1 e nenhum draw passa pelo quadro.
+    Guard("deko3d: o quadro 16:9 da UI só existe no produto MM3D (fator 1 no OoT3D)",
+          "runtime/three_ds_recomp/include/fast/backends/gfx_deko3d_ui_frame.h",
+          r'ProductPicaUiFrameExtensionY\(\) noexcept \{\s*#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)\s*'
+          r'return kMm3dUiFrameExtensionY;\s*#else\s*return 1\.0F;',
+          "oot3d_deko3d_backend_tests (TestUiFrame)"),
+    Guard("deko3d: o draw só resolve o quadro com fator do produto > 1 e volta ao quadro nativo sem o variante",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_draw.cpp",
+          r'if \(mUiFrameExtensionY > 1\.0F && target->Extent\.Wide\) \{.*?'
+          r'if \(const DkShader\* framed = ResolvePicaUiFrameVertex\(draw\); framed != nullptr\) \{.*?'
+          r'\} else \{\s*uiFrame\.Extension = 1\.0F;',
+          "oot3d_deko3d_backend_tests (TestUiFrame)"),
+    Guard("[decisão] o vertex shader de sempre não ganha clip_scale_delta (o deko3d.pack do OoT3D e do MM3D vale)",
+          "tools/oot3d/native_pica_frontend/oot3d_native_pica_shader_gen.cpp",
+          r'"    int flip_viewport;\\n"',
+          "oot3d_deko3d_backend_tests (TestUiFrame: o variante tem chave própria)",
+          forbid=r'clip_scale_delta'),
     # --- 24/11: Floresta Perdida do MM3D azul chapada sem as árvores (deko3d) ---
     # A limpeza da profundidade (preenchimento de 18537fc0) vale para o primeiro alvo que a cobre
     # e sai da fila. A cena (cor 18237fc0) e os alvos do borrão (183c...) dividem esse endereço de
