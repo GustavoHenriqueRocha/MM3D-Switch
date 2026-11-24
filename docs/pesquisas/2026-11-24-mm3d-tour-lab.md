@@ -74,6 +74,20 @@ O que do lab do OoT3D serve no MM3D, e o que falta?
   `romfs-layer` renomeada para `romfs-layer.off` (o argv só passa a camada se a pasta existir) o jogo abriu e chegou
   na seleção de arquivos (print 09:15:37), com o "Select File" e o fundo roxo mas sem a lista de arquivos. A
   camada (6 GAR do dekui) nunca tinha rodado no jogo real; repro na janela de PC do Ryzen ainda não feita.
+- **Sítios desligados (f0c84352):** a janela de PC reproduziu o crash (mesmo PC) e mostrou `sitios=268 ligados=6
+  sem_bloco=262`: o Verify conferia contra o registro A32, vazio no MM3D (whole-AOT), embora os 736 PCs do CSV sejam
+  início de bloco nos shards (conferido no C++ gerado). Corrigido (registro vazio = sem registro): `ligados=268`.
+  O crash continuou: não era essa a causa, mas sem ela o sítio Calc (GlobalContext do tour) não roda.
+- **Causa do crash: o `Joker.Main.Play.gar` da camada.** Bissecção na janela de PC (Xvfb, 120 s cada; camada com os 5
+  layouts originais e um arquivo do dekui por vez): só os originais, `Joker.Main.New.gar`, `Joker.gar`,
+  `Joker.Main.gar`, `Joker.Main.Play.SubMenu.gar`, `Joker.mfpj` → passa (6 prints); `Joker.Main.Play.gar` → crash em
+  0x0015127C. Ele vem do HD HUD do Restoration v1.5.9 (67968 B, depois do `restore_actions` 72048 B) e não tem o
+  nome `main`, que o original (88152 B) tem duas vezes; o código procura `"main"` (r1 = 0x0059A394) e recebe nulo.
+  No 3DS o código do Restoration não deve procurar esse `main`: falta achar qual patch dele faz isso e se está nos
+  nossos sítios. Enquanto isso, a camada vai sem o Play.gar.
+- **Shaders, sessão 3 (09:1x):** 4,4 fps (present 209 ms/quadro), 78 fragment fora do pack (59 novos, 19 já no v2).
+  Previsor completo: 41 902 (≈210 MB, o pack é lido inteiro na RAM, o jogo já usa 3185 MB de proc_used). Escolhido:
+  v2 + os 78 reais + as 8 cenas novas com 3 ou mais usos no MM3D × materiais = 21 053 (`v3rank.py` no rascunho).
 - **Tela roxa depois do A da abertura** (print 08:39:42 da NRO 336fe9a9): imagem 4:3 (960×720), proporção da tela
   de baixo. Não investigado: a NRO nova troca a apresentação pela tela única; conferir nela primeiro.
 - Não visto no console: se a troca de cena chega em todas as 45 áreas (algumas podem abrir cutscene de
