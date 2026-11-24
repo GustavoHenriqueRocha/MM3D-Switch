@@ -149,6 +149,21 @@ void TestMissingBlockDisables() {
           "PC sem bloco fora do callback");
 }
 
+// Título whole-AOT (o MM3D): o registro A32 vem vazio (oot3d_native_a32_registry.cpp
+// sem OOT3D_NATIVE_GENERATED_TRUE_AOT) e os blocos dos sítios estão no C++ gerado com
+// guest_patch_supplemental.csv. Registro vazio não desliga sítio nenhum (24/11: com ele,
+// 262 de 268 caíam em sem_bloco e o jogo travava no boot com a camada de RomFS).
+void TestEmptyRegistryIsWholeAot() {
+    Mm3dWindowSession session({{}, {}});
+    auto memory = DifficultyCode();
+    const a32::Registry empty{};
+    Installed installed;
+    const auto report = session.ImageMounted(memory, &empty, Recorder(installed));
+    Check(report.MissingBlock == 0U && report.Enabled == 3U + kHostSentinels,
+          "registro vazio (whole-AOT) não desliga os sítios");
+    Check(GamePcs(installed.Pcs) == 3U, "registro vazio: callback com os sítios de dificuldade");
+}
+
 // Código diferente: nenhum sítio do jogo liga; só as sentinelas de host.
 void TestWrongImage() {
     Mm3dWindowSession session({{}, {}});
@@ -207,6 +222,7 @@ int main(int argc, char** argv) {
     }
     TestMountEnablesAndInstalls();
     TestMissingBlockDisables();
+    TestEmptyRegistryIsWholeAot();
     TestWrongImage();
     TestSettingsAndRestore(argv[1]);
     if (failures != 0) {

@@ -44,6 +44,10 @@ Mm3dWindowSession::MountReport Mm3dWindowSession::ImageMounted(
     // O dekui roda sobre a imagem que o Restoration modificou: data patches primeiro,
     // depois a conferência de todos os sítios.
     report.DataPatches = mRestoration.ApplyDataPatches(memory);
+    // Título whole-AOT: o registro A32 vem vazio e os blocos dos sítios estão no C++
+    // gerado (guest_patch_supplemental.csv, guarda em mm3d_guest_patch_boundaries_tests);
+    // conferir contra ele desligaria todos os sítios do código.
+    if (registry != nullptr && registry->shard_count == 0U) registry = nullptr;
     report.Enabled = mPatches.Verify(memory, registry);
     for (const auto& site : mPatches.Statistics()) {
         ++report.Sites;
