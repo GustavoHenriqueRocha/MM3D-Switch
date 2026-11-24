@@ -1711,6 +1711,64 @@ Um NRO por jogo, cada um na sua pasta do SD; nunca a do OoT3D. O que muda por jo
 - **Build e SD:** `scripts/switch/build-mm3d.sh` (modo produto desligado, como a janela de PC) e
   `scripts/switch/stage-mm3d.sh` (manifesto com caminhos relativos, RomFS PT-BR, pack de shaders, config).
 
+### 8.6 Ganchos de sítio dentro do código compilado (whole-AOT)
+
+Mod portado como "sítios" (PCs onde um handler de host substitui ou observa o guest: Restoration e dekui
+no MM3D) só roda se o código compilado **voltar ao despachante** naquele PC. Pôr o PC na lista de saídas
+observáveis (`wholeAotObservableExitBlocks`) não basta: no whole-AOT a função compilada só sai quando o
+**gancho de entrada de bloco lança** `Oot3dWholeAotExitAt(pc, state)`. Para isso:
+
+- o PC entra também em `blockEntryHooks` (senão o gancho nem é chamado ali);
+- a política de entrada do título lança a saída quando `Oot3dWholeAotExecutionActive()` e o PC está na
+  lista, como `ApplyNativeWidescreenProjectionPolicy` faz no OoT3D (no MM3D: `ObserveMm3dSingleScreenBlock`);
+- o sítio precisa ser entrada de bloco/função no programa gerado (CSV suplementar, ex.
+  `titles/mm3d/a32/guest_patch_supplemental.csv`), e a reentrada pula o gancho do 1º bloco.
+
+Sintoma de quando falta: nenhum sítio roda, sem erro nenhum. No MM3D (24/11, 82196ac5) o jogo caía na
+abertura em `0x0015127C` com o layout do HUD do dekui, porque o `LoadPackages` do Restoration nunca carregava
+o `Joker.Main.New.gar`; e o sítio `Calc`, de onde o tour pega o GlobalContext, também nunca rodava.
+**Confira sempre com o rastro antes de depurar o mod:** `TRIAEVUM_MM3D_GUEST_PATCH_TRACE=<prefixo>` (ex.
+`rst.`) imprime cada consulta (replaced/declined/skip_once_resume). 0 consultas = o despacho, não o mod.
+
+### 8.7 deko3d num título novo: diferenças contra a janela de PC
+
+Para achar o que o PC faz e o Switch não, compare draws, não prints: `config/deko3d_census` grava
+`logs/deko3d_census.jsonl` (uma linha por draw/transferência/preenchimento, com alvo, texturas, névoa).
+Dois erros genéricos achados no MM3D (`docs/pesquisas/2026-11-24-mm3d-tour-lab.md`):
+
+- **Textura lida de endereço que a GPU escreveu** (pós-processo que amostra um alvo de render): no deko3d o
+  conteúdo vive na imagem do alvo, e a memória do guest está velha. O bloom saía como lixo somado à tela.
+  Correção (93627fa4): slot de textura cujo endereço é alvo ou saída de tela usa uma imagem preta
+  transparente (`kFallbackClearImage`), não a decodificação da memória do guest.
+- **Preenchimento (fill) de profundidade no alvo errado:** o fill vai para o 1º alvo que cobre o endereço;
+  com `unordered_map` a ordem é arbitrária, e um alvo de blur levava o clear da cena (tela azul chapada
+  na Floresta Perdida). Correção (174c9a76): mesma ordem de chave do GL (`PicaTargetKeyOrder`).
+- Rejeitado: névoa (a cor de fundo era a da névoa, mas `config/deko3d_nofog` não mudou nada).
+
+### 8.8 Pack de shaders completo por título (leitura sob demanda)
+
+O pack previsto a partir dos materiais do jogo cobre tudo sem jogar antes: no MM3D, `deko3d_shader_pack.py
+--pack <base> --glsl <previstos> -j 4` no Ryzen levou ~5 min para 41.919 shaders (0 falhas, 232 MiB).
+Tamanho não é problema de memória: desde b91bd21d o runtime lê só o cabeçalho e a tabela (24 B por
+shader, ~1 MiB no MM3D) e busca cada DKSH no SD por `fseek`+`fread` quando o shader é pedido. O pack
+anterior fica no SD como `deko3d.vN.pack`.
+
+### 8.9 Fonte HD por título
+
+A fonte do sistema/jogo em A4 ganha uma versão HD sem trocar métricas: um pacote
+`triaevum_static_font_coverage_v1` (`font_coverage.zip`, ao lado da camada de RomFS) com a folha nativa e
+a folha ampliada; o runtime troca a folha enviada quando os bytes nativos batem exatamente
+(`oot3d_native_hd_font_runtime.cpp`, 8ee61437). Gerador do MM3D (GZFX, tiles Morton):
+`tools/oot3d/ptbr/fonte_hd_mm3d.py <ltn16.gzf> <qbf HD> <saída>` (03ca3426), com escala e linha de base
+medidas em letras de referência; no MM3D trocou 196 células, com todos os acentos do PT-BR.
+
+### 8.10 Tour do lab em outro título
+
+O roteiro (`lab/script.jsonl`, `config/dev_lab`) e o relatório (`lab_tour_report.py`) são os do OoT3D;
+o que muda é o warp. No MM3D o warp grava o mesmo que o practice tools (próxima entrada, entrada de
+respawn, gatilho 0x14) no GlobalContext, que só existe no gancho `Calc` do título (8.6), e o relatório lê
+o catálogo de áreas do título (`kAreas[]`). Detalhe: `docs/pesquisas/2026-11-24-mm3d-tour-lab.md`.
+
 ---
 
 ## 9. Lacunas conhecidas deste guia
@@ -1724,7 +1782,6 @@ Um NRO por jogo, cada um na sua pasta do SD; nunca a do OoT3D. O que muda por jo
   tem modo qemu-aarch64.
 - A faixa de texto do perfil guest está fixa no código para o OoT3D (`0x00100000`, tamanho
   `0x003CA000` em `oot3d_native_a32_window_setup.cpp`); para outro jogo, ler do ExHeader.
-- Caminho `sdmc:/switch/oot3dre/` espalhado pelo runtime; falta uma constante por jogo.
 - Scripts da Ryzen (`ryzen-build.sh`, `rt-build.sh`, `lean-use.sh`) fora do repo.
 - Sem script para achar a base do NRO nos crash reports (o `resolve_whole_aot_minidump.py` é do
   Windows).
