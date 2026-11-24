@@ -88,6 +88,19 @@ O que do lab do OoT3D serve no MM3D, e o que falta?
 - **Shaders, sessão 3 (09:1x):** 4,4 fps (present 209 ms/quadro), 78 fragment fora do pack (59 novos, 19 já no v2).
   Previsor completo: 41 902 (≈210 MB, o pack é lido inteiro na RAM, o jogo já usa 3185 MB de proc_used). Escolhido:
   v2 + os 78 reais + as 8 cenas novas com 3 ou mais usos no MM3D × materiais = 21 053 (`v3rank.py` no rascunho).
+- **Tela azul na abertura do arquivo novo (Switch, deko3d; o PC sai certo):** v3 a 30 fps cravados (present 16 ms;
+  era 4,4 fps com 209 ms). A janela de PC (900 s) passa pelo texto, pela Floresta Perdida com neblina, pelas fadas e
+  pelo diálogo do Skull Kid. No Switch o fundo borrado é idêntico nos prints das 10:00 e das 10:22 (imagem parada),
+  e só pedaços próximos (um tronco cortado em serrilhado) aparecem por cima.
+  - Rejeitado: shader fora do pack (uber). O pack v3b com os 2 fragment da cena (luz+sombra+névoa) não mudou nada.
+  - Rejeitado: transferência "repetida" pulada (só pula com a mesma versão da origem, `gfx_deko3d_pica_draw.cpp:696`).
+  - Rejeitado como causa: a cópia crua da GPU amostrada como textura (CopyReferences → captura da GPU no Vulkan;
+    o deko3d não tem, `TextureHandle` decodifica só `NativeBytes`). No PC a abertura inteira registrou
+    `TRIAEVUM_GPU_COPY_SAMPLER producer=0 gpu_bound=0` e `RAW_COPY copies=0`: o PC acerta sem esse caminho.
+  - Visto: vários alvos dividem a profundidade 18537fc0 (o de 512x400 e os de 64x128/32x64/16x32 da cadeia do
+    borrão), e o deko3d dá a cada alvo uma profundidade própria que nasce limpa (`gfx_deko3d_pica_targets.cpp:155-165`).
+  - Próximo: um censo de draws de um quadro no deko3d (alvo, profundidade, blend, texturas com endereço), como o
+    `census` do Vulkan, para comparar o mesmo quadro com o PC.
 - **Tela roxa depois do A da abertura** (print 08:39:42 da NRO 336fe9a9): imagem 4:3 (960×720), proporção da tela
   de baixo. Não investigado: a NRO nova troca a apresentação pela tela única; conferir nela primeiro.
 - Não visto no console: se a troca de cena chega em todas as 45 áreas (algumas podem abrir cutscene de
