@@ -507,6 +507,19 @@ NativeA32HostResult NativeA32CtrHostServices::OpenCtrSystemArchiveRomFs(
 }
 
 uint32_t NativeA32CtrHostServices::OpenTitleRomFsFile() {
+    if (mConfig.RomFsLayers != nullptr) {
+        // Camada de RomFS: a RomFS reconstruída é a visão inteira, do offset 0;
+        // a imagem não é aberta.
+        auto file = std::make_shared<KernelObject>();
+        file->Type = "client_session:file:romfs";
+        file->FilePath = mConfig.Filesystem != nullptr
+                             ? std::filesystem::path(mConfig.RomFsContentPath)
+                             : mConfig.RomFsImagePath;
+        file->FileOffset = 0U;
+        file->FileSize = mConfig.RomFsLayers->Size();
+        file->FileBackend = mConfig.RomFsLayers;
+        return CreateHandle(file);
+    }
     if (mConfig.RomFsImageSize == 0U ||
         (mConfig.Filesystem == nullptr && mConfig.RomFsImagePath.empty())) {
         return 0U;
@@ -723,9 +736,10 @@ NativeA32HostResult NativeA32CtrHostServices::HandleFsRequest(
                 pathType == 0U && pathReserved0 == 0U &&
                 pathReserved1 == 0U;
             const bool opensRomFs = requestsRomFs &&
-                                    mConfig.RomFsImageSize != 0U &&
-                                    (mConfig.Filesystem != nullptr ||
-                                     !mConfig.RomFsImagePath.empty());
+                                    (mConfig.RomFsLayers != nullptr ||
+                                     (mConfig.RomFsImageSize != 0U &&
+                                      (mConfig.Filesystem != nullptr ||
+                                       !mConfig.RomFsImagePath.empty())));
             if (words[1] == kCtrNcchArchiveId) {
                 return OpenCtrSystemArchiveRomFs(state, memory, commandBuffer, sessionType,
                                                  std::move(event), words);

@@ -227,6 +227,11 @@ struct NativeA32CtrHostConfig {
     uint64_t RomFsImageSize = 0;
     NativeA32CtrFilesystem* Filesystem = nullptr;
     std::string RomFsContentPath = "inputs/romfs";
+    // Camada de RomFS (tela única do MM3D; upstream 8429af14/8971f8f6): o arquivo
+    // RomFS do título passa a ser esta RomFS nível 3 reconstruída (BuildNativeA32RomFsLayers:
+    // pastas do host por cima dos arquivos do título), do offset 0 e do tamanho dela, no
+    // lugar da imagem. Nulo: a imagem.
+    std::shared_ptr<NativeA32CtrFile> RomFsLayers;
     Oot3dNativePicaFrontend* PicaFrontend = nullptr;
     NativeA32CtrPicaBridge* PicaBridge = nullptr;
     const Oot3dPicaCompositionDomain* PicaCompositionDomain = nullptr;

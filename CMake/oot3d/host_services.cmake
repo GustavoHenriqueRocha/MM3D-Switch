@@ -274,6 +274,117 @@ add_executable(ctr_title_profile_tests EXCLUDE_FROM_ALL
 target_compile_features(ctr_title_profile_tests PRIVATE cxx_std_20)
 oot3d_target_defaults(ctr_title_profile_tests FOLDER Tests)
 
+# Tela única do MM3D (port do mm3d-dekui do upstream, titles/mm3d/adapter):
+# sítios de patch de guest tipados, substituição de instruções simples e
+# chamadas ao guest por corrotina. Só o MM3D liga estes objetos.
+add_library(oot3d_mm3d_guest_patches STATIC EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_guest_patches.cpp
+    titles/mm3d/adapter/mm3d_a32_substitute.cpp
+    titles/mm3d/adapter/mm3d_guest_calls.cpp
+)
+target_include_directories(oot3d_mm3d_guest_patches PUBLIC titles/mm3d/adapter)
+target_link_libraries(oot3d_mm3d_guest_patches PUBLIC oot3d_native_a32_runtime)
+target_compile_features(oot3d_mm3d_guest_patches PUBLIC cxx_std_20)
+oot3d_target_defaults(oot3d_mm3d_guest_patches FOLDER Tools)
+
+foreach(_mm3d_test mm3d_guest_patches_tests mm3d_a32_substitute_tests mm3d_guest_calls_tests)
+    add_executable(oot3d_${_mm3d_test} EXCLUDE_FROM_ALL titles/mm3d/adapter/${_mm3d_test}.cpp)
+    target_link_libraries(oot3d_${_mm3d_test} PRIVATE oot3d_mm3d_guest_patches)
+    oot3d_target_defaults(oot3d_${_mm3d_test} FOLDER Tests)
+endforeach()
+
+# Lado guest do mm3d-dekui (titles/mm3d/dekui, GPL-2.0-or-later, endereços já
+# traduzidos para o code.bin v1.1, o mesmo do EUR Rev 1) e o seu núcleo de
+# emulador (Mm3dDekui::Core). Os testes que aceitam argumento comparam as
+# guardas com o code.bin do usuário; sem ele rodam só com dado sintético.
+add_library(oot3d_mm3d_dekui STATIC EXCLUDE_FROM_ALL
+    titles/mm3d/dekui/core.cpp
+    titles/mm3d/dekui/settings.cpp)
+target_include_directories(oot3d_mm3d_dekui PUBLIC titles/mm3d/dekui)
+target_link_libraries(oot3d_mm3d_dekui PUBLIC oot3d_mm3d_guest_patches nlohmann_json::nlohmann_json)
+oot3d_target_defaults(oot3d_mm3d_dekui FOLDER Tools)
+
+foreach(_mm3d_test v110_address core settings update hud dungeon_map language ptbr_prompt)
+    if(_mm3d_test STREQUAL "v110_address")
+        set(_mm3d_test_source titles/mm3d/dekui/v110_address_tests.cpp)
+    else()
+        set(_mm3d_test_source titles/mm3d/dekui/${_mm3d_test}_tests.cpp)
+    endif()
+    add_executable(oot3d_mm3d_dekui_${_mm3d_test}_tests EXCLUDE_FROM_ALL ${_mm3d_test_source})
+    target_link_libraries(oot3d_mm3d_dekui_${_mm3d_test}_tests PRIVATE oot3d_mm3d_dekui)
+    oot3d_target_defaults(oot3d_mm3d_dekui_${_mm3d_test}_tests FOLDER Tests)
+endforeach()
+
+# Project Restoration (leoetlino/project-restoration 8bb2a7b8, GPL-2.0-or-later),
+# a base do dekui, portado como fonte para o v1.1 (titles/mm3d/restoration): os
+# controles que substituem os botões da tela de baixo (ocarina, itens I/II,
+# Pictograph Box) e a Calc UI. O teste aceita o code.bin do usuário (guardas).
+add_library(oot3d_mm3d_restoration STATIC EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_restoration.cpp)
+target_include_directories(oot3d_mm3d_restoration PUBLIC titles/mm3d/restoration)
+target_link_libraries(oot3d_mm3d_restoration PUBLIC oot3d_mm3d_dekui)
+oot3d_target_defaults(oot3d_mm3d_restoration FOLDER Tools)
+add_executable(oot3d_mm3d_restoration_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_restoration_tests.cpp)
+target_link_libraries(oot3d_mm3d_restoration_tests PRIVATE oot3d_mm3d_restoration)
+oot3d_target_defaults(oot3d_mm3d_restoration_tests FOLDER Tests)
+# Warp de desenvolvedor do MM3D (tour do lab por área): só lê e grava a memória
+# do guest, sem chamar função do jogo; o produto liga com TRIAEVUM_DEVELOPER_TOOLS.
+add_library(oot3d_mm3d_dev_warp STATIC EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_dev_warp.cpp)
+target_include_directories(oot3d_mm3d_dev_warp PUBLIC titles/mm3d/adapter titles/mm3d/restoration)
+target_link_libraries(oot3d_mm3d_dev_warp PUBLIC oot3d_mm3d_guest_patches)
+oot3d_target_defaults(oot3d_mm3d_dev_warp FOLDER Tools)
+add_executable(oot3d_mm3d_dev_warp_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_dev_warp_tests.cpp)
+target_link_libraries(oot3d_mm3d_dev_warp_tests PRIVATE oot3d_mm3d_dev_warp)
+oot3d_target_defaults(oot3d_mm3d_dev_warp_tests FOLDER Tests)
+# Fronteiras de bloco dos sítios portados contra titles/mm3d/a32/guest_patch_supplemental.csv
+# (argumento: o CSV; --list imprime as fronteiras para o gerador).
+add_executable(oot3d_mm3d_guest_patch_boundaries_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_guest_patch_boundaries_tests.cpp)
+target_link_libraries(oot3d_mm3d_guest_patch_boundaries_tests PRIVATE oot3d_mm3d_restoration)
+oot3d_target_defaults(oot3d_mm3d_guest_patch_boundaries_tests FOLDER Tests)
+# Cola da tela única (Mm3dSingleScreen): roda o núcleo do dekui como o emulador
+# dele roda, um sítio por PC candidato. Sem o overlay de botões do upstream.
+add_library(oot3d_mm3d_single_screen STATIC EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_single_screen.cpp
+    titles/mm3d/adapter/mm3d_ui_composition.cpp
+    titles/mm3d/adapter/mm3d_window_session.cpp)
+target_link_libraries(oot3d_mm3d_single_screen PUBLIC oot3d_mm3d_restoration
+    oot3d_native_pica_frontend)
+oot3d_target_defaults(oot3d_mm3d_single_screen FOLDER Tools)
+add_executable(oot3d_mm3d_single_screen_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_single_screen_tests.cpp)
+target_link_libraries(oot3d_mm3d_single_screen_tests PRIVATE oot3d_mm3d_single_screen)
+oot3d_target_defaults(oot3d_mm3d_single_screen_tests FOLDER Tests)
+# Camada de RomFS (upstream 8429af14/8971f8f6; neutra de título): fora da
+# biblioteca do host para o build do OoT3D não mudar; a janela liga só com a
+# tela única do MM3D.
+add_library(oot3d_native_a32_romfs_layers STATIC EXCLUDE_FROM_ALL
+    tools/oot3d/native_game_runtime/oot3d_native_a32_romfs_layers.cpp
+    tools/oot3d/native_game_runtime/oot3d_native_a32_romfs_overlay.cpp)
+target_link_libraries(oot3d_native_a32_romfs_layers PUBLIC oot3d_native_a32_ctr_host)
+oot3d_target_defaults(oot3d_native_a32_romfs_layers FOLDER Tools)
+add_executable(oot3d_native_a32_romfs_layers_tests EXCLUDE_FROM_ALL
+    tools/oot3d/native_game_runtime/oot3d_native_a32_romfs_layers_tests.cpp)
+target_link_libraries(oot3d_native_a32_romfs_layers_tests PRIVATE oot3d_native_a32_romfs_layers)
+oot3d_target_defaults(oot3d_native_a32_romfs_layers_tests FOLDER Tests)
+add_executable(oot3d_mm3d_window_session_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_window_session_tests.cpp)
+target_link_libraries(oot3d_mm3d_window_session_tests PRIVATE oot3d_mm3d_single_screen)
+oot3d_target_defaults(oot3d_mm3d_window_session_tests FOLDER Tests)
+add_executable(oot3d_mm3d_ui_composition_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_ui_composition_tests.cpp)
+target_link_libraries(oot3d_mm3d_ui_composition_tests PRIVATE oot3d_mm3d_single_screen)
+oot3d_target_defaults(oot3d_mm3d_ui_composition_tests FOLDER Tests)
+# O gancho do construtor de frustum (OoT3D e MM3D), só cabeçalho + a política de FOV.
+add_executable(oot3d_native_a32_frustum_hook_tests EXCLUDE_FROM_ALL
+    tools/oot3d/native_game_runtime/oot3d_native_a32_frustum_hook_tests.cpp
+    runtime/three_ds_recomp/src/fast/oot3d/perspective_fov_policy.cpp)
+target_link_libraries(oot3d_native_a32_frustum_hook_tests PRIVATE oot3d_mm3d_single_screen)
+oot3d_target_defaults(oot3d_native_a32_frustum_hook_tests FOLDER Tests)
+
 # Exercise FS IPC through the same service-only host used by the product module.
 add_executable(oot3d_native_a32_ctr_fs_tests EXCLUDE_FROM_ALL
     tools/oot3d/native_game_runtime/oot3d_native_a32_ctr_fs_tests.cpp

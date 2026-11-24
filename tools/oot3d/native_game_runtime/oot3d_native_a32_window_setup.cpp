@@ -26,6 +26,13 @@
 #include "fast/oot3d/graphics_settings_persistence.h"
 #include "fast/oot3d/gl_widescreen_policy.h"
 #include "fast/switch_sd_root.h"
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
+#include "mm3d_window_session.h"
+#include "oot3d_native_a32_romfs_layers.h"
+#endif
+#if defined(TRIAEVUM_DEVELOPER_TOOLS) && defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+#include "mm3d_dev_warp.h"
+#endif
 
 namespace Oot3dA32Window {
 
@@ -149,6 +156,31 @@ void ObserveUntranslatedCode(uint32_t pc, bool thumb, void *user) {
 
 } // namespace
 
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+// Despachante dos ganchos de entrada de bloco da tela única do MM3D: a
+// fronteira de quadro do perfil (o que ObserveTitleFrameBoundaryBlock fazia),
+// os escopos de UI e o construtor de frustum. Nenhum gancho do OoT3D.
+struct Mm3dBlockEntryDispatch {
+  Oot3dNativeGame::FrameBoundaryProvider *FrameBoundary = nullptr;
+  Oot3dNativeGame::Mm3dUiCompositionTracker *Ui = nullptr;
+  NativeWidescreenProjectionState *Projection = nullptr;
+};
+
+namespace {
+void ObserveMm3dSingleScreenBlock(uint32_t pc,
+                                  oot3d::recomp::a32::GuestState &state,
+                                  oot3d::recomp::a32::MemoryBus &memory,
+                                  void *user) {
+  auto &dispatch = *static_cast<Mm3dBlockEntryDispatch *>(user);
+  if (dispatch.FrameBoundary != nullptr)
+    dispatch.FrameBoundary->ObserveGuestBlock(pc);
+  dispatch.Ui->ObserveBlockEntry(pc, state, memory);
+  if (pc == dispatch.Projection->Projection.PerspectiveFrustumEntry)
+    ObservePerspectiveFrustumEntry(pc, state, *dispatch.Projection);
+}
+} // namespace
+#endif
+
 void NativeA32WindowSession::Setup() {
   // Before any settings load: configurations older than schema 15 take the
   // title's shipped grass source and mask rules.
@@ -222,6 +254,31 @@ void NativeA32WindowSession::Setup() {
         "--ui-profile topscreen is OoT3D-only; run another title with "
         "--ui-profile oot3d");
   }
+  if (launch.Mm3dSingleScreen) {
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+    // Tela única do MM3D (mm3d-dekui + Project Restoration): os sítios entram
+    // pelo callback de função nativa depois de montar a imagem, e a tela de
+    // baixo sai da apresentação (sem picture-in-picture).
+    if (titleProfile.Kind != Oot3dNativeGame::CtrTitleKind::Mm3d)
+      throw std::runtime_error("--mm3d-single-screen is MM3D-only");
+    mm3dSingleScreen = std::make_shared<Oot3dNativeGame::Mm3dWindowSession>(
+        Oot3dNativeGame::Mm3dWindowSession::Options{
+            launch.Mm3dSingleScreenSettingsPath, [this]() -> std::int64_t {
+              return hostServicesStorage.has_value()
+                         ? static_cast<std::int64_t>(
+                               hostServicesStorage->SystemTimeMicroseconds())
+                         : 0;
+            }});
+    titleProfile.BottomScreenPictureInPicture = false;
+#elif defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+    // O modo produto não consulta o callback de função nativa.
+    throw std::runtime_error(
+        "--mm3d-single-screen needs the registry runtime (product mode off)");
+#else
+    throw std::runtime_error(
+        "--mm3d-single-screen: build with -DTRIAEVUM_MM3D_SINGLE_SCREEN=ON");
+#endif
+  }
 
   if (!launch.ScenarioId.empty()) {
     scenarioCatalog =
@@ -284,9 +341,43 @@ void NativeA32WindowSession::Setup() {
   hostConfig.RomFsImageOffset = manifest->RomFsImageOffset;
   hostConfig.RomFsImageSize = manifest->RomFsImageSize;
   hostConfig.ExeFsDirectory = manifest->ExeFsDirectory;
+  if (!launch.TitleRomFsLayerPath.empty()) {
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
+    // Camada de RomFS do MM3D (upstream 8429af14): a pasta preparada fica por cima
+    // do RomFS do título (arquivo trocado no caminho dele ou acrescentado); os dados
+    // são lidos da imagem e da pasta quando o jogo lê, nada é copiado.
+    if (titleProfile.Kind != Oot3dNativeGame::CtrTitleKind::Mm3d)
+      throw std::runtime_error("--title-romfs-layer is MM3D-only");
+    std::string layerError;
+    auto base = Oot3dNativeGame::OpenNativeA32HostFileRange(
+        manifest->RomFsImagePath, manifest->RomFsImageOffset,
+        manifest->RomFsImageSize, &layerError);
+    const std::array layers{launch.TitleRomFsLayerPath};
+    auto built = base ? Oot3dNativeGame::BuildNativeA32RomFsLayers(
+                            base, layers, &layerError)
+                      : std::nullopt;
+    if (!built)
+      throw std::runtime_error("MM3D RomFS layer: " + layerError);
+    hostConfig.RomFsLayers = built->File;
+    std::fprintf(stderr,
+                 "TRIAEVUM_MM3D_ROMFS_LAYER trocados=%zu acrescentados=%zu "
+                 "pastas=%zu\n",
+                 built->ReplacedFiles, built->AddedFiles,
+                 built->AddedDirectories);
+#else
+    throw std::runtime_error(
+        "--title-romfs-layer: build with -DTRIAEVUM_MM3D_SINGLE_SCREEN=ON");
+#endif
+  }
   hostConfig.PicaFrontend = &picaFrontend;
   hostConfig.PicaCompositionDomain = &picaCompositionDomain;
   hostConfig.PicaCompositionProvider = &picaCompositionTracker;
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+  // Os escopos de UI do MM3D dão os spans Ui (o 16:9 não estica a UI); o
+  // rastreador do OoT3D fica sem ganchos num título genérico.
+  if (mm3dSingleScreen)
+    hostConfig.PicaCompositionProvider = &mm3dSingleScreen->UiComposition();
+#endif
   // Pasta por título: um título que não é o OoT3D nunca grava na pasta de
   // save do Zelda (o argv padrão do NRO passa sdmc:/switch/oot3dre/savedata);
   // vai para sdmc:/switch/triaevum/<title id>/savedata. O OoT3D não muda.
@@ -854,6 +945,27 @@ void NativeA32WindowSession::Setup() {
     typedGameplayObservableExitHooks = {};
     wholeAotObservableExitBlocks.clear();
   }
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+  if (mm3dSingleScreen) {
+    // O código compilado sai para o despachante em cada sítio (e na instrução
+    // seguinte e nos alvos), onde o callback de função nativa é consultado.
+    for (const uint32_t pc : mm3dSingleScreen->SitePcs())
+      if (pc >= 0x00100000U) wholeAotObservableExitBlocks.push_back(pc);
+    // Escopos de UI (domínio Ui no 16:9) e o construtor de frustum (a cena
+    // alarga para a saída, upstream 77e0dfe6): ganchos de entrada de bloco,
+    // vistos pelo despachante ObserveMm3dSingleScreenBlock.
+    const auto uiHooks = Oot3dNativeGame::Mm3dUiCompositionTracker::HookPcs();
+    blockEntryHooks.insert(blockEntryHooks.end(), uiHooks.begin(), uiHooks.end());
+    blockEntryHooks.push_back(Oot3dNativeGame::kMm3dMtx44Frustum);
+    std::sort(blockEntryHooks.begin(), blockEntryHooks.end());
+    blockEntryHooks.erase(std::unique(blockEntryHooks.begin(), blockEntryHooks.end()),
+                          blockEntryHooks.end());
+    widescreenProjection.Projection.PerspectiveFrustumEntry =
+        Oot3dNativeGame::kMm3dMtx44Frustum;
+    // O MM3D usa o construtor também para outras vistas (upstream 77e0dfe6).
+    widescreenProjection.Projection.FrustumIsSceneView = false;
+  }
+#endif
   std::sort(wholeAotObservableExitBlocks.begin(),
             wholeAotObservableExitBlocks.end());
   wholeAotObservableExitBlocks.erase(
@@ -923,6 +1035,16 @@ void NativeA32WindowSession::Setup() {
       titleFrameBoundaryHooksOnly
           ? static_cast<void *>(frameBoundaryProvider.get())
           : static_cast<void *>(&widescreenProjection);
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+  if (mm3dSingleScreen && titleFrameBoundaryHooksOnly) {
+    mm3dBlockDispatch = std::make_shared<Mm3dBlockEntryDispatch>(
+        Mm3dBlockEntryDispatch{frameBoundaryProvider.get(),
+                               &mm3dSingleScreen->UiComposition(),
+                               &widescreenProjection});
+    blockEntryPolicy = &ObserveMm3dSingleScreenBlock;
+    blockEntryPolicyUser = mm3dBlockDispatch.get();
+  }
+#endif
   if (guestProfiler.Active()) {
     // O perfil vê todos os blocos e repassa à política só os ganchos dela.
     guestProfiler.Chain(blockEntryPolicy, blockEntryPolicyUser,
@@ -1038,6 +1160,21 @@ void NativeA32WindowSession::Setup() {
           process, *manifest, std::filesystem::path{}, &error)) {
     throw std::runtime_error(error);
   }
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+  if (mm3dSingleScreen) {
+    const auto report = mm3dSingleScreen->ImageMounted(
+        process.Memory(), &Oot3dNativeGame::Oot3dNativeA32Registry(),
+        [&process](oot3d::recomp::a32::NativeFunctionCallback callback,
+                   void *user, std::vector<uint32_t> pcs) {
+          process.SetNativeFunctionCallback(callback, user, std::move(pcs));
+        });
+    std::fprintf(stderr, "%s\n",
+                 Oot3dNativeGame::Mm3dWindowSession::Describe(report).c_str());
+    if (!report.FrustumBuilder)
+      throw std::runtime_error(
+          "--mm3d-single-screen: the perspective frustum builder is not at 0x00122FE8");
+  }
+#endif
 #if defined(__SWITCH__)
   WriteSwitchBootStage("process_image_mounted");
 #endif
@@ -1211,7 +1348,11 @@ void NativeA32WindowSession::Setup() {
   applicationSettingsTabs.push_back(
       Oot3dNativeGame::CreateVideoSettingsPanel(TRIAEVUM_SWITCH_SD_ROOT "/config"));
 #endif
-#if defined(TRIAEVUM_DEVELOPER_TOOLS)
+#if defined(TRIAEVUM_DEVELOPER_TOOLS) && defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+  // O warp, o painel e o banco de entrada do OoT3D gravam endereços do OoT3D:
+  // no MM3D só o tour do lab, pelo Mm3dDevWarp (titles/mm3d/adapter/mm3d_dev_warp.h).
+  mm3dDevWarp = std::make_shared<Oot3dNativeGame::Mm3dDevWarp>();
+#elif defined(TRIAEVUM_DEVELOPER_TOOLS)
   devWarp = std::make_shared<Oot3dNativeGame::DevWarpRuntime>(
       std::filesystem::path(launch.Host.ConfigurationPath).parent_path() / "developer-tools.json");
 #if defined(__SWITCH__)

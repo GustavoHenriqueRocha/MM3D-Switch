@@ -160,7 +160,13 @@
 #include "oot3d_dev_lab.h"
 #endif
 
+namespace Oot3dNativeGame {
+class Mm3dWindowSession;
+class Mm3dDevWarp;
+}
+
 namespace Oot3dA32Window {
+struct Mm3dBlockEntryDispatch;
 
 #if defined(__SWITCH__)
 inline size_t gSwitchBlockHookCount = 0U;
@@ -241,6 +247,7 @@ class ScopedA32BlockTraceWriter final {
 // and Finish() the code after it; the setup's lambdas are member functions. A member constructed with
 // arguments lives in `<name>Storage` and is emplaced where the local was declared; a reference lives in
 // `<name>Pointer`. Methods bind `<name>` to either on entry, so the bodies read as before.
+
 class NativeA32WindowSession {
 public:
   explicit NativeA32WindowSession(const Oot3dNativeGameLaunch &launch) : launch(launch) {}
@@ -402,6 +409,9 @@ private:
   int16_t devLabStickY = 0;
   uint32_t devLabButtons = 0U;
   void UpdateDevLab(uint64_t guestFrame);
+  // Tour do lab no MM3D, no lugar do devWarp (nulo fora do produto mm3d).
+  std::shared_ptr<Oot3dNativeGame::Mm3dDevWarp> mm3dDevWarp;
+  void UpdateMm3dDevLab(uint64_t guestFrame);
   // TRIAEVUM_DEV_EMITTERS=<file.jsonl>: the native lights per scene/room.
   std::unique_ptr<Oot3dNativeGame::NativeEmitterInventoryLog> devEmitterLog;
   uint64_t devEmitterFrames = 0;
@@ -443,6 +453,12 @@ private:
   // por PC do OoT3D, sem núcleos manuais, typed gameplay, mass/true AOT nem
   // substituições; só o whole-AOT do próprio título.
   Oot3dNativeGame::CtrTitleProfile titleProfile{};
+  // Tela única do MM3D (--mm3d-single-screen; titles/mm3d/adapter/
+  // mm3d_window_session.h). Nulo fora dela. shared_ptr: o tipo fica completo
+  // só nos arquivos que o usam (setup e savestate, com TRIAEVUM_MM3D_SINGLE_SCREEN).
+  std::shared_ptr<Oot3dNativeGame::Mm3dWindowSession> mm3dSingleScreen;
+  // Usuário do despachante de blocos da tela única (window_setup.cpp).
+  std::shared_ptr<Mm3dBlockEntryDispatch> mm3dBlockDispatch;
   bool genericTitle = false;
   // Genérico sem nenhum gancho: nenhum callback de entrada de bloco.
   bool genericTitleWithoutHooks = false;

@@ -342,6 +342,11 @@ target_link_libraries(oot3d_native_game PRIVATE
     oot3d_native_control_config
     oot3d_ui_topscreen)
 target_sources(oot3d_native_game PRIVATE tools/oot3d/native_game_runtime/oot3d_game_language.cpp)
+# Tela única do MM3D (CMake/oot3d/switch_product.cmake): só com a opção ligada.
+if (TRIAEVUM_MM3D_SINGLE_SCREEN)
+    target_link_libraries(oot3d_native_game PRIVATE oot3d_mm3d_single_screen oot3d_native_a32_romfs_layers)
+    target_compile_definitions(oot3d_native_game PRIVATE TRIAEVUM_MM3D_SINGLE_SCREEN=1)
+endif()
 if (OOT3D_WHOLE_AOT_GCOV_GENERATE)
     # GCC profile-generate build of the whole-AOT shards (native_runtime.cmake):
     # create the profile directory and flush counters while playing.
@@ -401,6 +406,10 @@ if (TARGET oot3d_native_a32_aot OR TARGET oot3d_native_whole_aot OR
             tools/oot3d/native_game_runtime/oot3d_dev_emitter_inventory.cpp
             PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/tools/oot3d/decomp_support/include")
         target_compile_definitions(oot3d_native_game PRIVATE TRIAEVUM_DEVELOPER_TOOLS=1)
+        # O tour do lab no MM3D (o warp do OoT3D grava endereços do OoT3D).
+        if(TRIAEVUM_SWITCH_PRODUCT STREQUAL "mm3d")
+            target_link_libraries(oot3d_native_game PRIVATE oot3d_mm3d_dev_warp)
+        endif()
         add_executable(oot3d_dev_warp_tests EXCLUDE_FROM_ALL
             tools/oot3d/native_game_runtime/oot3d_dev_warp.cpp
             tools/oot3d/native_game_runtime/oot3d_dev_warp_tests.cpp)

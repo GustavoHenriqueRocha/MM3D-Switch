@@ -155,6 +155,10 @@ Formato: sintoma → causa → o que fazer. Detalhe em `docs/pesquisas/` e nos c
 - **Rodada da janela "sai limpa" no meio** → rodada em segundo plano do agente sem timeout explícito morre
   aos 120 s (SIGTERM vira SDL_QUIT). Bench na ws2 com VSync ligado e janela escondida segura o ritmo. →
   Timeout explícito e bench só com VSync desligado (docs/pesquisas/2026-11-06-sm3dl-*.md).
+- **Link do NRO no WSL do Ryzen: "environment variable 'DEVKITPRO' not defined" (24/11)** → script mandado
+  por `ssh ryzen wsl -u root -- bash -s` não é shell de login e não lê o perfil. → `export
+  DEVKITPRO=/opt/devkitpro DEVKITA64=/opt/devkitpro/devkitA64` no começo do script (os shards compilam sem
+  ela; só o link falha).
 - **MTP não sobrescreve** → `gio copy` falha em arquivo existente. → `gio remove` antes, ou use o
   FTP (`curl -T` sobrescreve).
 

@@ -34,7 +34,8 @@ def cmake_product(work: Path, product: str | None) -> subprocess.CompletedProces
         'message(STATUS "DEFS=[${defs}]")\n'
         'message(STATUS "DIR=[${TRIAEVUM_SWITCH_SD_DIR}]")\n'
         'message(STATUS "NACP=[${TRIAEVUM_SWITCH_NACP_NAME}]")\n'
-        'message(STATUS "ICON=[${TRIAEVUM_SWITCH_ICON}]")\n',
+        'message(STATUS "ICON=[${TRIAEVUM_SWITCH_ICON}]")\n'
+        'message(STATUS "TELA_UNICA=[${TRIAEVUM_MM3D_SINGLE_SCREEN}]")\n',
         encoding="utf-8")
     command = ["cmake", "-S", str(work), "-B", str(work / "build")]
     if product is not None:
@@ -58,6 +59,8 @@ class SwitchProductCMake(unittest.TestCase):
             self.assertEqual(field(result.stdout, "NACP"),
                              "The Legend of Zelda: Ocarina of Time 3D Recompiled")
             self.assertTrue(field(result.stdout, "ICON").endswith("res/switch/icon.jpg"))
+            # A cola da tela única do MM3D não entra no build do OoT3D.
+            self.assertEqual(field(result.stdout, "TELA_UNICA"), "OFF")
 
     def test_mm3d_pasta_nacp_e_icone_proprios(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -66,11 +69,15 @@ class SwitchProductCMake(unittest.TestCase):
             definitions = field(result.stdout, "DEFS").split(";")
             self.assertIn('TRIAEVUM_SWITCH_SD_DIR="/switch/mm3dre"', definitions)
             self.assertIn("TRIAEVUM_SWITCH_PRODUCT_MM3D=1", definitions)
+            # RomFS PT-BR no arquivo do espanhol: os rótulos do dekui (tela única) seguem o PT-BR.
+            self.assertIn("TRIAEVUM_MM3D_SPANISH_ARCHIVE_PTBR=1", definitions)
             self.assertEqual(field(result.stdout, "DIR"), "/switch/mm3dre")
             self.assertIn("Majora's Mask 3D", field(result.stdout, "NACP"))
             icon = Path(field(result.stdout, "ICON"))
             self.assertEqual(icon.parent.name, "mm3d")
             self.assertTrue((ROOT / "res/switch/mm3d/icon.jpg").is_file())
+            # O produto MM3D compila a tela única (ligada pelo argv do NRO).
+            self.assertEqual(field(result.stdout, "TELA_UNICA"), "ON")
 
     def test_produto_desconhecido_para(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -147,6 +154,38 @@ class StageMm3d(unittest.TestCase):
                           source["romfs_image_path"], source["exefs_directory"]),
                          ("code.bin", "exheader.bin", "romfs.bin", "exefs"))
         self.assertEqual(source["romfs_image_file_size"], self.romfs_ptbr.stat().st_size)
+
+    def layer(self) -> Path:
+        layer = Path(self.tmp.name) / "romfs-layer"
+        (layer / "layout").mkdir(parents=True)
+        (layer / "layout" / "Joker.Main.New.gar").write_bytes(b"GAR\x02hud")
+        return layer
+
+    def test_monta_a_camada_de_romfs(self):
+        # Camada da tela única (preparar_camada_ptbr.py) em sdmc:/switch/mm3dre/romfs-layer,
+        # trocada inteira: um arquivo de uma camada velha não sobra.
+        layer = self.layer()
+        stale = self.sd / "switch" / "mm3dre" / "romfs-layer" / "layout" / "velho.gar"
+        stale.parent.mkdir(parents=True)
+        stale.write_bytes(b"velho")
+        result = self.stage("--romfs-layer", str(layer))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        dest = self.sd / "switch" / "mm3dre" / "romfs-layer"
+        self.assertEqual((dest / "layout" / "Joker.Main.New.gar").read_bytes(), b"GAR\x02hud")
+        self.assertFalse(stale.exists())
+
+    def test_sem_camada_nao_cria_a_pasta(self):
+        result = self.stage()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.sd / "switch" / "mm3dre" / "romfs-layer").exists())
+
+    def test_recusa_camada_com_link_simbolico(self):
+        layer = self.layer()
+        (layer / "layout" / "fora.gar").symlink_to(self.nro)
+        result = self.stage("--romfs-layer", str(layer))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("link simbólico", result.stderr)
+        self.assertFalse((self.sd / "switch").exists())
 
     def test_recusa_exheader_que_nao_e_do_mm3d(self):
         (self.work / "extract" / "exheader.bin").write_bytes(synthetic_exheader(OOT3D_EUR))

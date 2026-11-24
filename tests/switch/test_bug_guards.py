@@ -28,6 +28,16 @@ class Guard:
 
 
 GUARDS = [
+    # --- 24/11: tour do lab no MM3D ---
+    # O DevWarpRuntime do OoT3D (warp, painel F1, banco de entrada) grava o SaveContext do
+    # OoT3D (0x00587958): no produto mm3d ele escreveria em memória errada. O MM3D usa o
+    # Mm3dDevWarp (titles/mm3d/adapter/mm3d_dev_warp.h); o OoT3D segue criando o seu.
+    Guard("no produto mm3d o warp de desenvolvedor do OoT3D não é criado (grava endereços do OoT3D)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'#if defined\(TRIAEVUM_DEVELOPER_TOOLS\) && defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)\s+'
+          r'(?://[^\n]*\s+)*mm3dDevWarp = std::make_shared<Oot3dNativeGame::Mm3dDevWarp>\(\);\s+'
+          r'#elif defined\(TRIAEVUM_DEVELOPER_TOOLS\)\s+devWarp = std::make_shared<Oot3dNativeGame::DevWarpRuntime>\(',
+          "oot3d_mm3d_dev_warp_tests"),
     # --- 08/11: "cannot replace TopScreen UI config: File exists" ao salvar uma opção ---
     # O FS do Horizon recusa rename() por cima de arquivo existente (EEXIST); o gravador do
     # TopScreen (e o do cache) só tinham o rename POSIX. Uma troca para todos os gravadores
@@ -895,6 +905,69 @@ GUARDS = [
           r'blockEntryPolicy = titleFrameBoundaryHooksOnly\s+\? &ObserveTitleFrameBoundaryBlock\s+'
           r': &ApplyNativeWidescreenProjectionPolicy;',
           "ctr_title_profile_tests (TestProvider)"),
+    # --- 23/11: tela única do MM3D (docs/pesquisas/2026-11-23-mm3d-tela-unica.md) ---
+    Guard("[compatibilidade] tela única do MM3D: só o MM3D aceita, e só ela tira o picture-in-picture da tela de baixo",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'if \(launch\.Mm3dSingleScreen\) \{\s+#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\) && !defined\(OOT3D_WHOLE_AOT_PRODUCT_MODE\)'
+          r'.*?if \(titleProfile\.Kind != Oot3dNativeGame::CtrTitleKind::Mm3d\)\s+'
+          r'throw std::runtime_error\("--mm3d-single-screen is MM3D-only"\);'
+          r'.*?titleProfile\.BottomScreenPictureInPicture = false;\s+#elif defined\(OOT3D_WHOLE_AOT_PRODUCT_MODE\)',
+          "mm3d_window_session_tests"),
+    Guard("tela única do MM3D: o whole-AOT sai para o despachante em cada sítio, e o callback nativo vem depois de montar a imagem",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'if \(mm3dSingleScreen\) \{\s+//[^\n]*\n\s+//[^\n]*\n\s+for \(const uint32_t pc : mm3dSingleScreen->SitePcs\(\)\)\s+'
+          r'if \(pc >= 0x00100000U\) wholeAotObservableExitBlocks\.push_back\(pc\);'
+          r'.*?MountNativeA32ProcessImage\(.*?mm3dSingleScreen->ImageMounted\(\s+process\.Memory\(\), &Oot3dNativeGame::Oot3dNativeA32Registry\(\)',
+          "mm3d_window_session_tests"),
+    Guard("[compatibilidade] o build do OoT3D não liga a cola da tela única do MM3D (opção desligada fora do produto mm3d)",
+          "CMake/oot3d/game.cmake",
+          r'if \(TRIAEVUM_MM3D_SINGLE_SCREEN\)\s+target_link_libraries\(oot3d_native_game PRIVATE oot3d_mm3d_single_screen oot3d_native_a32_romfs_layers\)',
+          "tests/switch/test_produto_mm3d.py (test_oot3d_padrao_nao_muda_nada)"),
+    Guard("tela única do MM3D: savestate reinicia o estado de host do dekui e larga os SkipOnce",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_savestate.cpp",
+          r'ApplyLoadedSavestateSettings\(runtime, applySettings\);\s+#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\).*?'
+          r'if \(mm3dSingleScreen\) mm3dSingleScreen->StateRestored\(\);',
+          "mm3d_window_session_tests (TestSettingsAndRestore)"),
+    Guard("[compatibilidade] camada de RomFS: só o MM3D monta, e a janela do OoT3D nem compila a camada",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'if \(!launch\.TitleRomFsLayerPath\.empty\(\)\) \{\s+#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\).*?'
+          r'if \(titleProfile\.Kind != Oot3dNativeGame::CtrTitleKind::Mm3d\)\s+'
+          r'throw std::runtime_error\("--title-romfs-layer is MM3D-only"\);.*?'
+          r'hostConfig\.RomFsLayers = built->File;',
+          "oot3d_native_a32_romfs_layers_tests"),
+    Guard("camada de RomFS: o arquivo RomFS do título é a camada inteira (offset 0, tamanho dela), também depois do savestate",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_ctr_host_fs.cpp",
+          r'if \(mConfig\.RomFsLayers != nullptr\) \{.*?file->FileOffset = 0U;\s+'
+          r'file->FileSize = mConfig\.RomFsLayers->Size\(\);\s+file->FileBackend = mConfig\.RomFsLayers;',
+          "oot3d_native_a32_ctr_fs_tests TestRomFsLayersServeTheTitleRomFs"),
+    Guard("[compatibilidade] 16:9 do MM3D: o frustum do OoT3D continua o padrão (0x002FDE9C, publicado como vista da cena)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_shared.h",
+          r'uint32_t PerspectiveFrustumEntry = kMtx4x4BuildFrustum;.*?bool FrustumIsSceneView = true;',
+          "oot3d_native_a32_frustum_hook_tests"),
+    Guard("[compatibilidade] 16:9 do MM3D: a política do OoT3D usa o mesmo gancho de frustum, com a mesma conta e a mesma publicação",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_projection_policy.cpp",
+          r'if \(pc != projection\.PerspectiveFrustumEntry &&\s+pc != kMtx4x4BuildOrthographicProjectionRotated\).*?'
+          r'ApplyPerspectiveFrustumHook\(state, projection\.Presentation,\s+projection\.FovMultiplier\);.*?'
+          r'if \(hook\.Changed\) \{\s+\+\+projection\.FrustumCalls;.*?'
+          r'runtime\.SceneViewProbe != nullptr && projection\.FrustumIsSceneView',
+          "oot3d_native_a32_frustum_hook_tests"),
+    Guard("[compatibilidade] 16:9 do MM3D: só a tela única troca o frustum, o provedor de composição e o despachante de blocos",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\) && !defined\(OOT3D_WHOLE_AOT_PRODUCT_MODE\)\s+'
+          r'// Os escopos de UI do MM3D.*?if \(mm3dSingleScreen\)\s+'
+          r'hostConfig\.PicaCompositionProvider = &mm3dSingleScreen->UiComposition\(\);.*?'
+          r'if \(mm3dSingleScreen\) \{.*?widescreenProjection\.Projection\.PerspectiveFrustumEntry =\s+'
+          r'Oot3dNativeGame::kMm3dMtx44Frustum;.*?'
+          r'if \(mm3dSingleScreen && titleFrameBoundaryHooksOnly\) \{.*?blockEntryPolicy = &ObserveMm3dSingleScreenBlock;',
+          "oot3d_mm3d_ui_composition_tests"),
+    Guard("16:9 do MM3D: spans de UI só dentro da lista submetida (o frontend recusa a lista se um sair dela)",
+          "titles/mm3d/adapter/mm3d_ui_composition.cpp",
+          r'recorded\.Span\.BeginAddress >= commandListAddress && recorded\.Span\.EndAddress <= listEnd',
+          "oot3d_mm3d_ui_composition_tests (TestOnlySpansOfTheSubmittedList)"),
+    Guard("16:9 do MM3D: o savestate larga os spans de UI",
+          "titles/mm3d/adapter/mm3d_window_session.cpp",
+          r'void Mm3dWindowSession::StateRestored\(\) \{.*?mUiComposition\.Reset\(\);',
+          "mm3d_window_session_tests (TestSettingsAndRestore)"),
     Guard("captura .png gravava BMP (primeira imagem do Mario em PNG)",
           "tools/oot3d/native_demo_host/oot3d_demo_host_screenshot.cpp",
           r'const bool png = ScreenshotPathIsPng\(screenshotPath\);.*?WritePngFromRgb8Framebuffer',

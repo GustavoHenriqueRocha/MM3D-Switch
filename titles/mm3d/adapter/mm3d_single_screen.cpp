@@ -1,0 +1,233 @@
+#include "mm3d_single_screen.h"
+
+#include "core.h"
+#include "settings.h"
+#include "mm3d_a32_substitute.h"
+#include "mm3d_restoration.h"
+
+#include <cstdio>
+#include <mutex>
+#include <cstdlib>
+
+namespace Oot3dNativeGame {
+
+namespace a32 = oot3d::recomp::a32;
+
+namespace {
+
+class BusMemory final : public Mm3dDekui::Memory {
+  public:
+    explicit BusMemory(a32::MemoryBus& bus,
+                       const Mm3dRestorationPort* restoration = nullptr,
+                       const Mm3dSingleScreen::QuadQueueObserver* observer = nullptr) noexcept
+        : mBus(bus), mRestoration(restoration), mQuadQueueObserver(observer) {}
+    void NativeQuadQueueCommitted(std::span<const Mm3dDekui::NativeQuadQueueMove> moves) override {
+        if (mQuadQueueObserver && *mQuadQueueObserver) (*mQuadQueueObserver)(moves, mBus);
+    }
+    // Project Restoration's appended code, ported as source: dekui's checks
+    // of that code accept the port's verified sites instead.
+    bool RestorationMessagePort() const override {
+        return mRestoration != nullptr && mRestoration->Capabilities(mBus).message_getter;
+    }
+    bool RestorationCameraPort() const override {
+        return mRestoration != nullptr && mRestoration->Capabilities(mBus).camera_bridge;
+    }
+    Mm3dDekui::U32 RestorationHeartWidget() const override {
+        return mRestoration != nullptr ? mRestoration->HudHeartWidget() : 0U;
+    }
+    std::optional<Mm3dDekui::U32> Read(Mm3dDekui::U32 address) override {
+        std::uint32_t value = 0;
+        if (!mBus.Read32(address, &value)) {
+            return std::nullopt;
+        }
+        return value;
+    }
+    void Write(Mm3dDekui::U32 address, Mm3dDekui::U32 value) override {
+        (void)mBus.Write32(address, value);
+    }
+    std::uint8_t Read8(Mm3dDekui::U32 address) override {
+        std::uint8_t value = 0;
+        return mBus.Read8(address, &value) ? value : 0U;
+    }
+
+  private:
+    a32::MemoryBus& mBus;
+    const Mm3dRestorationPort* mRestoration;
+    const Mm3dSingleScreen::QuadQueueObserver* mQuadQueueObserver;
+};
+
+// The guest thread's state in dynarmic's register view: S0..S31 are copied
+// into the 64-word extension bank and back.
+class StateCpu final : public Mm3dDekui::Cpu {
+  public:
+    explicit StateCpu(a32::GuestState& state) : mState(state) {
+        std::copy(state.vfp.begin(), state.vfp.end(), mExt.begin());
+    }
+    ~StateCpu() override { std::copy(mExt.begin(), mExt.begin() + 32, mState.vfp.begin()); }
+    std::array<Mm3dDekui::U32, 16>& Regs() override { return mState.r; }
+    Mm3dDekui::U32 Cpsr() override { return mState.cpsr; }
+    void SetCpsr(Mm3dDekui::U32 value) override { mState.cpsr = value; }
+    std::array<Mm3dDekui::U32, 64>& ExtRegs() override { return mExt; }
+
+  private:
+    a32::GuestState& mState;
+    std::array<Mm3dDekui::U32, 64> mExt{};
+};
+
+constexpr std::uint32_t kThumbBit = 0x20U;
+
+} // namespace
+
+Mm3dSingleScreen::Mm3dSingleScreen(std::function<std::int64_t()> globalTimeUs)
+    : mCore(std::make_unique<Mm3dDekui::Core>(Mm3dDekui::HostFacts{std::move(globalTimeUs), {}, {}})) {}
+
+Mm3dSingleScreen::~Mm3dSingleScreen() = default;
+
+namespace {
+// The settings last applied to dekui's live owners; the defaults until then.
+std::mutex gActiveSettingsMutex;
+Mm3dDekui::Settings& ActiveSettings() {
+    static Mm3dDekui::Settings settings = [] {
+        Mm3dDekui::Settings defaults;
+        (void)defaults.LoadFromString(Mm3dDekui::DefaultSettingsJson());
+        return defaults;
+    }();
+    return settings;
+}
+} // namespace
+
+void Mm3dSingleScreen::ResetHostState() {
+    auto facts = mCore->host;
+    mCore = std::make_unique<Mm3dDekui::Core>(std::move(facts));
+    ++mHostStateGeneration;
+}
+
+std::string Mm3dSingleScreen::ActiveSettingsJson() {
+    std::scoped_lock lock(gActiveSettingsMutex);
+    return ActiveSettings().SaveToString();
+}
+
+bool Mm3dSingleScreen::ApplySettingsJson(std::string_view text, std::string* error) {
+    Mm3dDekui::Settings settings;
+    if (!settings.LoadFromString(text)) {
+        if (error != nullptr) *error = "unreadable dekui settings (version 1 presentation.json expected)";
+        return false;
+    }
+    Mm3dDekui::ApplySettings(settings);
+    std::scoped_lock lock(gActiveSettingsMutex);
+    ActiveSettings() = std::move(settings);
+    return true;
+}
+
+bool Mm3dSingleScreen::LoadSettings(const std::filesystem::path& path) {
+    Mm3dDekui::Settings settings;
+    bool loaded = true;
+    std::error_code error;
+    if (path.empty() || !std::filesystem::exists(path, error) || !settings.Load(path)) {
+        loaded = path.empty() || !std::filesystem::exists(path, error);
+        settings = Mm3dDekui::Settings{};
+        if (!settings.LoadFromString(Mm3dDekui::DefaultSettingsJson())) {
+            return false;
+        }
+    }
+    Mm3dDekui::ApplyStartupSettings(settings);
+    {
+        std::scoped_lock lock(gActiveSettingsMutex);
+        ActiveSettings() = std::move(settings);
+    }
+    return loaded;
+}
+
+void Mm3dSingleScreen::BindRestoration(Mm3dRestorationPort& restoration) {
+    mRestoration = &restoration;
+    // The port's calls into dekui (form camera, camera mode, message entry)
+    // reach this Core, which holds the state the native sites share.
+    restoration.SetDekuiBridge([this](std::uint32_t svc, a32::GuestState& state,
+                                      a32::MemoryBus& bus) {
+        StateCpu cpu(state);
+        BusMemory memory(bus, mRestoration);
+        mCore->CallSvc(svc, cpu, memory);
+    });
+}
+
+void Mm3dSingleScreen::SetDamageMultiplier(int multiplier) {
+    Mm3dDekui::Difficulty::damage_multiplier = multiplier;
+    std::scoped_lock lock(gActiveSettingsMutex);
+    ActiveSettings().damage_multiplier = multiplier;
+}
+
+std::vector<std::uint32_t> Mm3dSingleScreen::CandidatePcs() {
+    return Mm3dDekui::Core::CandidatePcs();
+}
+
+void Mm3dSingleScreen::Register(Mm3dGuestPatches& patches) {
+    // Where dekui's handlers branch into the middle of guest functions
+    // (titles/mm3d/dekui: inventory navigation, item present, dungeon map,
+    // death penalties, menu memory and page switch, prices, Bomber approach,
+    // owl introduction).
+    patches.AddTargets({
+        0x0056E494U, // BomberApproach::ResetPC (reference 0x56e324)
+        0x0043FC50U, // OwlIntro::IntroReturn, native pop (reference 0x43faf8)
+        0x0058DA44U, // OwlIntro::Idle (reference 0x58d8d4)
+        0x005A5850U, 0x005A58BCU,                 // InventoryNavigation::GearMove (ref 0x5a56e0, 0x5a574c)
+        0x005A1020U, 0x005A1630U,                 // InventoryNavigation::Move (ref 0x5a0eb0, 0x5a14c0)
+        0x001AD990U,                              // NativeItemPresent intro BL (ref 0x1adb90)
+        Mm3dDekui::DungeonMap::WorldEnd,          // (ref 0x596ff4)
+        Mm3dDekui::DungeonMap::SetZoom,           // site 5 call target (ref 0x1b2c48)
+        Mm3dDekui::DungeonMap::OverviewCursorEnd, // site 7 skip target (ref 0x594b68)
+        Mm3dDekui::DeathPenalties::NativeRespawn, // (ref 0x190a9c)
+        Mm3dDekui::DeathPenalties::NativeMoonCrash, // (ref 0x1bfdc8)
+        0x001BB118U,                              // MenuMemory / MenuPageSwitch tail (ref 0x1bb320)
+        0x002004D4U,                              // MenuPageSwitch, play sound (ref 0x2006e4)
+        0x00198708U,                              // MenuPageSwitch (ref 0x198864)
+        0x005A6170U,                              // MenuPageSwitch (ref 0x5a6000)
+        Mm3dDekui::Prices::ChangeRupees,          // (ref 0x2c1634)
+    });
+    for (const std::uint32_t pc : CandidatePcs()) {
+        char name[32];
+        std::snprintf(name, sizeof(name), "dekui@%08X", pc);
+        Mm3dGuestPatchSite site;
+        site.Pc = pc;
+        site.Name = name;
+        site.Prepare = [this, pc](a32::MemoryBus& bus) {
+            std::uint32_t word = 0;
+            if (!bus.Read32(pc, &word)) {
+                return false;
+            }
+            BusMemory memory(bus, mRestoration);
+            const std::uint32_t replacement = mCore->Instruction(memory, pc, word);
+            if (replacement == word) {
+                return false;
+            }
+            mReplacements[pc] = replacement;
+            return true;
+        };
+        site.Handler = [this, pc](a32::GuestState& state,
+                                  a32::MemoryBus& bus) -> std::optional<std::uint32_t> {
+            const std::uint32_t replacement = mReplacements.at(pc);
+            if ((replacement & 0x0F000000U) != 0x0F000000U) {
+                return ExecuteMm3dSubstitute(replacement, pc, state, bus);
+            }
+            if (!Mm3dConditionPassed(replacement, state.cpsr)) {
+                return pc + 4U;
+            }
+            state.r[15] = pc + 4U;
+            {
+                StateCpu cpu(state);
+                BusMemory memory(bus, mRestoration, &mQuadQueueObserver);
+                mCore->CallSvc(replacement & 0x00FFFFFFU, cpu, memory);
+            }
+            // dekui leaves Thumb as the CPSR T bit; the A32 runtime keeps it
+            // in the PC.
+            std::uint32_t next = state.r[15];
+            if ((state.cpsr & kThumbBit) != 0U) {
+                state.cpsr &= ~kThumbBit;
+                next |= 1U;
+            }
+            return next;
+        };
+        patches.Add(std::move(site));
+    }
+}
+
+} // namespace Oot3dNativeGame

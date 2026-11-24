@@ -30,8 +30,24 @@ elseif(TRIAEVUM_SWITCH_PRODUCT STREQUAL "mm3d")
         "${CMAKE_CURRENT_SOURCE_DIR}/res/switch/mm3d/icon.jpg")
     add_compile_definitions(
         TRIAEVUM_SWITCH_SD_DIR="${TRIAEVUM_SWITCH_SD_DIR}"
-        TRIAEVUM_SWITCH_PRODUCT_MM3D=1)
+        TRIAEVUM_SWITCH_PRODUCT_MM3D=1
+        # RomFS PT-BR: o português fica no arquivo do espanhol europeu
+        # (eus.gmsg); os rótulos do dekui (tela única) seguem ele.
+        TRIAEVUM_MM3D_SPANISH_ARCHIVE_PTBR=1)
 else()
     message(FATAL_ERROR
         "TRIAEVUM_SWITCH_PRODUCT=${TRIAEVUM_SWITCH_PRODUCT}: use oot3d ou mm3d")
 endif()
+
+# Tela única do MM3D (titles/mm3d/adapter/mm3d_window_session.h): a janela
+# compila a cola do dekui/Restoration e aceita --mm3d-single-screen. Padrão:
+# ligado no produto mm3d, desligado no oot3d (os objetos do OoT3D não mudam).
+# A janela de PC do MM3D liga com -DTRIAEVUM_MM3D_SINGLE_SCREEN=ON.
+if(TRIAEVUM_SWITCH_PRODUCT STREQUAL "mm3d")
+    set(_triaevum_mm3d_single_screen_default ON)
+else()
+    set(_triaevum_mm3d_single_screen_default OFF)
+endif()
+option(TRIAEVUM_MM3D_SINGLE_SCREEN
+    "Compila a tela única do MM3D (mm3d-dekui + Project Restoration)"
+    ${_triaevum_mm3d_single_screen_default})

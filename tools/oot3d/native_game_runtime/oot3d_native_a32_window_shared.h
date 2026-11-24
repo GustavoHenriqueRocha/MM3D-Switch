@@ -417,6 +417,13 @@ struct NativeSceneProjectionState {
 
   Fast::Oot3d::ScenePresentationPolicy Presentation{};
   float FovMultiplier = 1.0F;
+  // O construtor de frustum perspectivo do título (s0..s5 = left, right,
+  // bottom, top, near, far), ganchado na entrada; o do OoT3D por padrão
+  // (upstream 77e0dfe6).
+  uint32_t PerspectiveFrustumEntry = kMtx4x4BuildFrustum;
+  // Se cada frustum dele é a vista da cena que os efeitos do renderer usam.
+  // O MM3D usa o construtor também para outras vistas: não publica.
+  bool FrustumIsSceneView = true;
   uint64_t FrustumCalls = 0;
   uint64_t OrthographicCalls = 0;
   std::map<std::pair<uint32_t, uint32_t>, CallsiteStats> Callsites;
@@ -692,6 +699,11 @@ bool ExecuteNativeCandidate(uint32_t pc, oot3d::recomp::a32::GuestState &state,
 void ApplyNativeWidescreenProjectionPolicy(
     uint32_t pc, oot3d::recomp::a32::GuestState &state,
     oot3d::recomp::a32::MemoryBus &memory, void *user);
+// A parte do frustum da política acima, também chamada sozinha pelo
+// despachante da tela única do MM3D.
+void ObservePerspectiveFrustumEntry(uint32_t pc,
+                                    oot3d::recomp::a32::GuestState &state,
+                                    NativeWidescreenProjectionState &runtime);
 
 // Título com fronteira por PCs (CtrFrameBoundarySource::TitleGuestPcs): o
 // gancho só avisa o provedor (user = FrameBoundaryProvider). Nunca passa pela

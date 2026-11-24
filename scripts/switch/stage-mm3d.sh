@@ -7,6 +7,7 @@
 #       --work ~/oot3d-work/conv/mm3d \
 #       [--romfs ~/oot3d-work/conv/mm3d-ptbr/romfs-ptbr.bin] \
 #       [--pack ~/oot3d-work/conv/mm3d-shaders/deko3d.mm3d-previsto.pack] \
+#       [--romfs-layer ~/oot3d-work/conv/mm3d-ptbr/romfs-layer] \
 #       [--sd <raiz do SD local>]   (padrão: <work>/../sd-mm3d)
 #
 # Resultado em <sd>/switch/mm3dre/:
@@ -17,6 +18,9 @@
 #   game/exefs/                     icon/banner/logo (archive SelfNCCH), se houver
 #   game/oot3d_native_process_manifest.json  manifesto com caminhos relativos
 #   shadercache/deko3d.pack         pack previsto do MM3D (--pack), se houver
+#   romfs-layer/                    camada da tela única (--romfs-layer, feita por
+#                                   titles/mm3d/dekui/setup/preparar_camada_ptbr.py),
+#                                   trocada inteira; sem a opção, não é tocada
 #   config/                         renderer=deko3d, controles e os ajustes de
 #                                   apresentação do SD do OoT3D (17/11)
 #   savedata/, logs/                vazios
@@ -27,16 +31,17 @@
 set -euo pipefail
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-NRO="" WORK="" ROMFS="" PACK="" SD=""
+NRO="" WORK="" ROMFS="" PACK="" SD="" LAYER=""
 PYTHON=${PYTHON:-python3}
 
-usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-64}"; }
+usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-64}"; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --nro) NRO=$2; shift 2 ;;
     --work) WORK=$2; shift 2 ;;
     --romfs) ROMFS=$2; shift 2 ;;
     --pack) PACK=$2; shift 2 ;;
+    --romfs-layer) LAYER=$2; shift 2 ;;
     --sd) SD=$2; shift 2 ;;
     -h|--help) usage 0 ;;
     *) echo "opção desconhecida: $1" >&2; usage ;;
@@ -52,6 +57,14 @@ DEST=$SD/switch/mm3dre
 for f in "$NRO" "$EXTRACT/code.bin" "$EXTRACT/exheader.bin" "$ROMFS"; do
   [ -s "$f" ] || { echo "não existe ou vazio: $f" >&2; exit 66; }
 done
+if [ -n "$LAYER" ]; then
+  [ -d "$LAYER" ] || { echo "camada de RomFS não é pasta: $LAYER" >&2; exit 66; }
+  # Só arquivos e pastas da própria camada: um link levaria outro arquivo ao SD.
+  if [ -n "$(find "$LAYER" -type l -print -quit)" ]; then
+    echo "camada de RomFS com link simbólico: $LAYER" >&2; exit 65
+  fi
+  [ -n "$(find "$LAYER" -type f -print -quit)" ] || { echo "camada de RomFS vazia: $LAYER" >&2; exit 66; }
+fi
 [ "$(od -An -tx1 -j 16 -N 4 "$NRO" | tr -d " \n")" = 4e524f30 ] || { echo "não é NRO: $NRO" >&2; exit 65; }
 TITLE_ID=$(od -An -tx8 -j 512 -N 8 "$EXTRACT/exheader.bin" | tr -d ' \n')
 [ "$TITLE_ID" = 0004000000125600 ] || { echo "exheader não é do MM3D EUR: $TITLE_ID" >&2; exit 65; }
@@ -109,6 +122,11 @@ if [ -n "$PACK" ]; then
   copy "$PACK" "$DEST/shadercache/deko3d.pack"
 else
   echo "aviso: sem --pack; todo shader cai no programa uber até o pack existir"
+fi
+
+if [ -n "$LAYER" ]; then
+  rm -rf -- "$DEST/romfs-layer"
+  cp -r --reflink=auto -- "$LAYER" "$DEST/romfs-layer"
 fi
 
 # Configuração: o backend deko3d e os mesmos ajustes de apresentação que o

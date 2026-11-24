@@ -429,3 +429,35 @@ Dependencies obtained through CMake, vcpkg or platform SDKs retain their own
 licenses. Release construction must generate a resolved dependency inventory
 and include all required notices. A dependency being downloadable at build
 time does not imply that its binaries may be redistributed.
+
+## mm3d-dekui (Majora's Mask 3D, tela única)
+
+O modo de tela única do MM3D vem de
+[tgacquin/mm3d-dekui](https://github.com/tgacquin/mm3d-dekui) (release
+v1.0.0-beta.1; os arquivos `src/mm3d` são GPL-2.0-or-later, compatíveis com a
+GPL-3.0 deste repositório). O código portado dele fica em `titles/mm3d/dekui/`,
+cada arquivo com o aviso SPDX e a nota do arquivo do dekui de onde deriva,
+trazido do port do upstream (coccofresco/TriAevum, `titles/mm3d/dekui`), com
+os endereços traduzidos para o code.bin v1.1 (o mesmo do EUR Rev 1). Nenhum
+patch binário do dekui (`code.bps`, `exheader.bin`), layout de RomFS, texto ou
+arquivo de configuração dele é redistribuído: o que é material da Nintendo e
+da Grezzo segue as exclusões de `LICENSE_SCOPE.md`.
+
+As ferramentas de preparação da camada de RomFS (`titles/mm3d/dekui/setup/`:
+`prepare_romfs_layer.py` e `dekui_gar.py`, GPL-2.0-or-later, e o
+`setup-fingerprints.json` com os hashes do dekui) vêm do mesmo port. Elas leem
+os arquivos do próprio usuário e escrevem a camada fora do git;
+`impressoes-ptbr.json` (nosso) só tem hashes.
+
+## Project Restoration (Majora's Mask 3D)
+
+O dekui roda sobre o [leoetlino/project-restoration](https://github.com/leoetlino/project-restoration)
+(commit `8bb2a7b8`, GPL-2.0-or-later, de leoetlino e colaboradores). O código
+portado dele fica em `titles/mm3d/restoration/`, com o aviso SPDX, a nota do
+arquivo de onde deriva e o texto da GPL (`COPYING`), trazido do port do
+upstream. Os patches binários dele (`code.bps`, `exheader.bin`) não são
+redistribuídos nem aplicados. Os layouts do HD HUD (`Joker.Main.New.gar`,
+`Joker.Main.Play.gar`, `Joker.mfpj`, do arquivo `mm3d_big_screen_layout_779512b`
+da página oficial do HD HUD) também não: o usuário os baixa e a preparação da
+camada os lê da pasta dele (eles têm material da Nintendo junto do que o
+Restoration fez).

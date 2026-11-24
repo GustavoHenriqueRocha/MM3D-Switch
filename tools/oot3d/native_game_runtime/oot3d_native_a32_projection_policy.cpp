@@ -1,5 +1,6 @@
 // Block-entry policy of the A32 window: widescreen projection and guest observation hooks.
 #include "oot3d_native_a32_window_shared.h"
+#include "oot3d_native_a32_frustum_hook.h"
 
 namespace Oot3dA32Window {
 
@@ -779,11 +780,17 @@ void ApplyNativeWidescreenProjectionPolicy(
     runtime.EnMagEvents.push_back(std::move(event));
     return;
   }
-  if (pc != kMtx4x4BuildFrustum &&
+  ObservePerspectiveFrustumEntry(pc, state, runtime);
+}
+
+void ObservePerspectiveFrustumEntry(uint32_t pc,
+                                    oot3d::recomp::a32::GuestState &state,
+                                    NativeWidescreenProjectionState &runtime) {
+  auto &projection = runtime.Projection;
+  if (pc != projection.PerspectiveFrustumEntry &&
       pc != kMtx4x4BuildOrthographicProjectionRotated) {
     return;
   }
-  auto &projection = runtime.Projection;
   const float left = std::bit_cast<float>(state.vfp[0]);
   const float right = std::bit_cast<float>(state.vfp[1]);
   if (!std::isfinite(left) || !std::isfinite(right) || left == right) {
@@ -799,32 +806,17 @@ void ApplyNativeWidescreenProjectionPolicy(
     ++projection.OrthographicCalls;
     return;
   }
-  const float bottom = std::bit_cast<float>(state.vfp[2]);
-  const float top = std::bit_cast<float>(state.vfp[3]);
-  const float nearPlane = std::bit_cast<float>(state.vfp[4]);
-  const float farPlane = std::bit_cast<float>(state.vfp[5]);
-  callsite.LastFrustum = {left, right, bottom, top, nearPlane, farPlane};
-  const auto resolved = Fast::Oot3d::ResolvePerspectiveFov({
-      {left, right, bottom, top, nearPlane, farPlane},
-      projection.FovMultiplier,
-      projection.Presentation,
-      true,
-  });
-  const float resolvedLeft = resolved.Frustum.Left;
-  const float resolvedRight = resolved.Frustum.Right;
-  if (resolvedLeft != left || resolvedRight != right ||
-      resolved.Frustum.Bottom != bottom || resolved.Frustum.Top != top) {
-    state.vfp[0] = std::bit_cast<uint32_t>(resolvedLeft);
-    state.vfp[1] = std::bit_cast<uint32_t>(resolvedRight);
-    state.vfp[2] = std::bit_cast<uint32_t>(resolved.Frustum.Bottom);
-    state.vfp[3] = std::bit_cast<uint32_t>(resolved.Frustum.Top);
+  const auto hook = ApplyPerspectiveFrustumHook(state, projection.Presentation,
+                                                projection.FovMultiplier);
+  callsite.LastFrustum = hook.Native;
+  if (hook.Changed) {
     ++projection.FrustumCalls;
   }
-  if (runtime.SceneViewProbe != nullptr) {
+  if (runtime.SceneViewProbe != nullptr && projection.FrustumIsSceneView) {
     runtime.SceneViewProbe->ObservePerspective(
-        pc, state.r[14], resolvedLeft, resolvedRight,
-        resolved.Frustum.Bottom, resolved.Frustum.Top,
-        resolved.Frustum.NearPlane, resolved.Frustum.FarPlane);
+        pc, state.r[14], hook.Resolved.Left, hook.Resolved.Right,
+        hook.Resolved.Bottom, hook.Resolved.Top,
+        hook.Resolved.NearPlane, hook.Resolved.FarPlane);
   }
 }
 
