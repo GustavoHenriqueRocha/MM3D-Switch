@@ -24,31 +24,50 @@ bool ShaderStore::Init(Device& device) {
     if (mCode == nullptr) {
         return false;
     }
-    std::ifstream file(kPackPath, std::ios::binary | std::ios::ate);
-    if (!file) {
+    std::FILE* file = std::fopen(kPackPath, "rb");
+    if (file == nullptr) {
         Log("shaders: %s not found (every program will be missing)", kPackPath);
         return true;
     }
-    // One read: the pack predicted from the CMB materials is several MiB, and a
-    // per-byte istreambuf_iterator copy over the SD card delays the boot.
-    std::vector<uint8_t> bytes(static_cast<size_t>(file.tellg()));
-    file.seekg(0);
-    if (!file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) {
-        Log("shaders: %s could not be read", kPackPath);
-        return true;
-    }
+    // Only the header and the entry table go to memory (24 bytes per stage);
+    // the blobs are read on first use, so the pack can hold every predicted
+    // stage without taking the game's RAM.
+    std::vector<uint8_t> table(16U);
     std::string error;
-    if (!mPack.Parse(std::move(bytes), &error)) {
-        Log("shaders: %s rejected: %s", kPackPath, error.c_str());
+    uint64_t fileSize = 0;
+    if (std::fseek(file, 0, SEEK_END) == 0) {
+        const long end = std::ftell(file);
+        fileSize = end > 0 ? static_cast<uint64_t>(end) : 0U;
+    }
+    const uint64_t tableBytes = std::fseek(file, 0, SEEK_SET) == 0 &&
+                                        std::fread(table.data(), 1U, table.size(), file) == table.size()
+                                    ? ShaderPackTableBytes(table)
+                                    : 0U;
+    if (tableBytes < table.size() || tableBytes > fileSize) {
+        Log("shaders: %s rejected: header or entry table unreadable", kPackPath);
+        std::fclose(file);
         return true;
     }
+    table.resize(static_cast<size_t>(tableBytes));
+    if (std::fread(table.data() + 16, 1U, table.size() - 16U, file) != table.size() - 16U ||
+        !mPack.ParseTable(table, fileSize, &error)) {
+        Log("shaders: %s rejected: %s", kPackPath, error.empty() ? "entry table unreadable" : error.c_str());
+        std::fclose(file);
+        return true;
+    }
+    mPackFile = file;
     mStats.PackEntries = mPack.Count();
-    Log("shaders: %zu precompiled stages in the pack", mPack.Count());
+    Log("shaders: %zu precompiled stages in the pack (index %llu KiB, %llu MiB on the SD card)", mPack.Count(),
+        static_cast<unsigned long long>(tableBytes >> 10), static_cast<unsigned long long>(fileSize >> 20));
     return true;
 }
 
 void ShaderStore::Shutdown() noexcept {
     mLoaded.clear();
+    if (mPackFile != nullptr) {
+        std::fclose(mPackFile);
+        mPackFile = nullptr;
+    }
     if (mCode != nullptr) {
         dkMemBlockDestroy(mCode);
         mCode = nullptr;
@@ -64,13 +83,23 @@ const DkShader* ShaderStore::FindKey(ShaderStage stage, uint64_t key, std::strin
     if (const auto found = mLoaded.find(key); found != mLoaded.end()) {
         return found->second.get();
     }
-    ShaderStage packedStage = stage;
-    const auto dksh = mPack.Find(key, &packedStage);
-    if (dksh.empty() || packedStage != stage) {
+    const auto entry = mPack.Entry(key);
+    if (!entry.has_value() || entry->Stage != static_cast<uint32_t>(stage) || mPackFile == nullptr) {
         RecordMissing(stage, key, textForRecord);
         return nullptr;
     }
-    return Load(key, dksh);
+    mBlob.resize(entry->Size);
+    uint32_t magic = 0;
+    if (std::fseek(mPackFile, static_cast<long>(entry->Offset), SEEK_SET) != 0 ||
+        std::fread(mBlob.data(), 1U, mBlob.size(), mPackFile) != mBlob.size() ||
+        (std::memcpy(&magic, mBlob.data(), sizeof(magic)), magic != kDkshMagic)) {
+        if (mStats.LoadFailures++ < 10U) {
+            Log("shaders: %016llx could not be read from the pack", static_cast<unsigned long long>(key));
+        }
+        return nullptr;
+    }
+    ++mStats.PackReads;
+    return Load(key, mBlob);
 }
 
 const DkShader* ShaderStore::Embedded(uint64_t key, std::span<const uint8_t> dksh) {

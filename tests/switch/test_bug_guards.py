@@ -670,8 +670,15 @@ GUARDS = [
           r'void __libnx_exception_handler\(ThreadExceptionDump\* context\) \{\s+HandleException\(context\);\s+\}'),
     Guard("deko3d.pack previsto dos CMB (~7,5 MiB) lido byte a byte atrasava o boot",
           "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_shaders.cpp",
-          r'std::ios::binary \| std::ios::ate\);.*?file\.read\(reinterpret_cast<char\*>\(bytes\.data\(\)\)',
-          forbid=r'std::vector<uint8_t> bytes\(\(std::istreambuf_iterator'),
+          # Desde 24/11 o pack fica no SD (só o índice na RAM): o índice e cada DKSH em um fread só.
+          r'std::fread\(table\.data\(\) \+ 16, 1U, table\.size\(\) - 16U, file\).*?'
+          r'std::fread\(mBlob\.data\(\), 1U, mBlob\.size\(\), mPackFile\)',
+          forbid=r'std::istreambuf_iterator'),
+    # --- 24/11: pack completo do MM3D (41 902 shaders, ~210 MB) não cabia na RAM com o jogo (proc_used ~3185 MB) ---
+    Guard("deko3d.pack: só o índice na memória, cada DKSH lido do SD no primeiro uso",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_shaders.cpp",
+          r'mPack\.ParseTable\(table, fileSize, &error\).*?const auto entry = mPack\.Entry\(key\);',
+          "oot3d_deko3d_backend_tests (TestShaderPackTable)", forbid=r'mPack\.Parse\(std::move\(bytes\)'),
     Guard("uber (paramétrico) de 91-154 KiB: loop do TEV desenrolado pelo uam",
           "runtime/three_ds_recomp/src/fast/renderer3ds/pica_tev_program.cpp",
           r'int stage_count = program\.control\.z == 0u \? 6 : int\(program\.control\.z\);\s+'
