@@ -364,6 +364,18 @@ void NativeA32WindowSession::Setup() {
                  "pastas=%zu\n",
                  built->ReplacedFiles, built->AddedFiles,
                  built->AddedDirectories);
+    // Fonte HD (upstream 8971f8f6): folhas da ltn16.gzf trocadas pelos bytes
+    // exatos; opcional, sem o pacote o texto fica nativo.
+    const auto fontPath =
+        launch.TitleRomFsLayerPath.parent_path() / "font_coverage.zip";
+    std::error_code fontStatus;
+    if (std::filesystem::is_regular_file(fontPath, fontStatus)) {
+      std::string fontError;
+      hdFontsLoaded = hdFonts.Load(fontPath, &fontError) &&
+                      !hdFonts.NeedsBlitObserver();
+      std::fprintf(stderr, "TRIAEVUM_MM3D_HD_FONT %s%s\n",
+                   hdFontsLoaded ? "ok" : "recusada: ", fontError.c_str());
+    }
 #else
     throw std::runtime_error(
         "--title-romfs-layer: build with -DTRIAEVUM_MM3D_SINGLE_SCREEN=ON");
@@ -469,7 +481,8 @@ void NativeA32WindowSession::Setup() {
       launch.GameplayTiming, launch.PresentationRateHz);
 #endif
   auto &frameRatePolicy = frameRatePolicyStorage.emplace(frameRateContract);
-  widescreenProjection.HdFonts = hdFontsLoaded ? &hdFonts : nullptr;
+  widescreenProjection.HdFonts =
+      hdFontsLoaded && hdFonts.NeedsBlitObserver() ? &hdFonts : nullptr;
   widescreenProjection.FrameRatePolicy = &frameRatePolicy;
   widescreenProjection.FrameBoundary = frameBoundaryProvider.get();
   widescreenProjection.SceneViewProbe = &sceneViewProbe;
@@ -707,7 +720,8 @@ void NativeA32WindowSession::Setup() {
                            diagnosticHooks.end());
   }
   std::sort(blockEntryHooks.begin(), blockEntryHooks.end());
-  if (hdFontsLoaded) blockEntryHooks.push_back(Oot3dNativeGame::kNativeQbfA4Blit);
+  if (hdFontsLoaded && hdFonts.NeedsBlitObserver())
+    blockEntryHooks.push_back(Oot3dNativeGame::kNativeQbfA4Blit);
   std::sort(blockEntryHooks.begin(), blockEntryHooks.end());
   blockEntryHooks.erase(
       std::unique(blockEntryHooks.begin(), blockEntryHooks.end()),
