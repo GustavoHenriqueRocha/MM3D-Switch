@@ -68,6 +68,12 @@ O que do lab do OoT3D serve no MM3D, e o que falta?
   cena novas (luz + sombra, com e sem fog/wbuf: 213–238 linhas) e 6 materiais novos. `deko3d_shader_predict.py`
   com eles: 13 cenas × 1618 materiais, podado pela luz → 12676; pack com 12691 (7089 compilados agora, 0 falhas,
   62 MiB, era 28). 19 dos 20 saem do previsor; o outro não divide em cena/material e entrou direto.
+- **NRO d572b72d com a camada caiu no boot** (09:10, antes do 1º quadro do jogo): `kind=4` (MemoryFault) em
+  0x0015127C, `ldr r0,[r0,#0x150]` com r0=0 (função 0x00151270, chamada de 0x001598C8), r1 = a string `"main"`
+  (0x0059A394, vizinha de `carrot_push_anim` e `transition`): um layout/animação "main" voltou nulo. Com
+  `romfs-layer` renomeada para `romfs-layer.off` (o argv só passa a camada se a pasta existir) o jogo abriu e chegou
+  na seleção de arquivos (print 09:15:37), com o "Select File" e o fundo roxo mas sem a lista de arquivos. A
+  camada (6 GAR do dekui) nunca tinha rodado no jogo real; repro na janela de PC do Ryzen ainda não feita.
 - **Tela roxa depois do A da abertura** (print 08:39:42 da NRO 336fe9a9): imagem 4:3 (960×720), proporção da tela
   de baixo. Não investigado: a NRO nova troca a apresentação pela tela única; conferir nela primeiro.
 - Não visto no console: se a troca de cena chega em todas as 45 áreas (algumas podem abrir cutscene de
