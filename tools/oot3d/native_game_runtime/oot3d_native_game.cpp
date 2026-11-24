@@ -3,12 +3,14 @@
 #include "oot3d_game_language.h"
 #include <array>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 #include "fast/switch_sd_root.h"
 
@@ -201,8 +203,9 @@ int main(int argc, char** argv) {
         // título MM3D (ctr_title_profile.h), sem o TopScreen (só OoT3D) e no
         // ritmo do console, 30 nativo sem interpolação (a do OoT3D é presa
         // aos PCs dele; o upstream também roda o MM3D assim,
-        // titles/mm3d/adapter/mm3d_frame_pacing.h). Sem config/fps60.
-        std::array<char*, 17> homebrewArguments{
+        // titles/mm3d/adapter/mm3d_frame_pacing.h). Sem config/fps60. Com a
+        // tela única (mm3d-dekui + Restoration) e a camada de RomFS dela.
+        std::array<char*, 20> homebrewArguments{
             argc > 0 ? argv[0] : const_cast<char*>("mm3d_native_game.nro"),
             const_cast<char*>("--a32-process-manifest"),
             const_cast<char*>(
@@ -222,7 +225,16 @@ int main(int argc, char** argv) {
             const_cast<char*>("native30_no_interpolation"),
             const_cast<char*>("--presentation-rate"),
             const_cast<char*>("30"),
+            const_cast<char*>("--mm3d-single-screen"),
+            const_cast<char*>("--title-romfs-layer"),
+            const_cast<char*>(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer"),
         };
+        // A camada vem do stage-mm3d.sh --romfs-layer; sem a pasta, o jogo abre
+        // com a tela única e os menus do dekui sem os layouts dele.
+        std::size_t homebrewArgumentCount = homebrewArguments.size();
+        std::error_code layerError;
+        if (!std::filesystem::is_directory(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer", layerError))
+            homebrewArgumentCount -= 2;
 #else
         std::array<char*, 21> homebrewArguments{
             argc > 0 ? argv[0] : const_cast<char*>("oot3d_native_game.nro"),
@@ -259,9 +271,10 @@ int main(int argc, char** argv) {
             homebrewArguments[18] = const_cast<char*>("native30_interpolated");
             homebrewArguments[20] = const_cast<char*>("60");
         }
+        const std::size_t homebrewArgumentCount = homebrewArguments.size();
 #endif
         if (argc <= 1) {
-            argc = static_cast<int>(homebrewArguments.size());
+            argc = static_cast<int>(homebrewArgumentCount);
             argv = homebrewArguments.data();
         }
 #else

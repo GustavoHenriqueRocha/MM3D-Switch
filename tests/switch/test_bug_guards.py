@@ -28,6 +28,18 @@ class Guard:
 
 
 GUARDS = [
+    # --- 24/11: a NRO do MM3D abria sem a tela única ---
+    # O produto compilava a tela única (TRIAEVUM_MM3D_SINGLE_SCREEN=ON), mas o argv padrão do
+    # NRO não passava --mm3d-single-screen: sem o Restoration, sem o GlobalContext do tour do
+    # lab e com a tela de baixo no picture-in-picture. A camada de RomFS só vai se a pasta existir.
+    Guard("MM3D: o argv padrão do NRO liga a tela única e a camada de RomFS do SD (se a pasta existir)",
+          "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
+          r'#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\).*?std::array<char\*, \d+> homebrewArguments\{.*?'
+          r'const_cast<char\*>\("--mm3d-single-screen"\),\s+'
+          r'const_cast<char\*>\("--title-romfs-layer"\),\s+'
+          r'const_cast<char\*>\(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer"\),\s+\};.*?'
+          r'is_directory\(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer", [^)]*\)\)\s+homebrewArgumentCount -= 2;.*?#else',
+          "tests/switch/test_bug_guards.py"),
     # --- 24/11: tour do lab no MM3D ---
     # O DevWarpRuntime do OoT3D (warp, painel F1, banco de entrada) grava o SaveContext do
     # OoT3D (0x00587958): no produto mm3d ele escreveria em memória errada. O MM3D usa o
