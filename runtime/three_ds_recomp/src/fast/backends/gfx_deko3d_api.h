@@ -311,6 +311,8 @@ namespace Deko3d {
 // grass sources) and the end of the frame (placements).
 void GrassObserveDraw(const GfxNativePicaDrawView& draw, uint64_t frame);
 void GrassEndFrame(uint64_t frame);
+// config/deko3d_census: once per frame, before its draws (gfx_deko3d_pica_draw.cpp).
+void CensusBeginFrame(uint64_t frame);
 } // namespace Deko3d
 
 } // namespace Fast

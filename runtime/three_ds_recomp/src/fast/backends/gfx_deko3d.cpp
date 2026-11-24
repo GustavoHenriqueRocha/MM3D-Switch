@@ -104,6 +104,7 @@ void GfxRenderingAPIDeko3d::EnsureFrame() {
         // Right after the slot's fence wait: evictions are safe here.
         mResourcesFrame = mDevice.Frame();
         mResources.BeginFrame(mResourcesFrame);
+        Deko3d::CensusBeginFrame(mResourcesFrame); // config/deko3d_census
         mTargets.BeginFrame(mResourcesFrame);
         CollectUiRetired();
         // A new command list: nothing is known to be bound.
