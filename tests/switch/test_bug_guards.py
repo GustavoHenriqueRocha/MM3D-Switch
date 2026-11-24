@@ -959,7 +959,7 @@ GUARDS = [
           "mm3d_window_session_tests"),
     Guard("tela única do MM3D: o whole-AOT sai para o despachante em cada sítio, e o callback nativo vem depois de montar a imagem",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
-          r'if \(mm3dSingleScreen\) \{\s+(?://[^\n]*\n\s+)+for \(const uint32_t pc : mm3dSingleScreen->SitePcs\(\)\)\s+'
+          r'if \(mm3dSingleScreen\) \{\s+(?://[^\n]*\n\s+)+for \(const uint32_t pc : mm3dSingleScreen->ExitPcs\(\)\)\s+'
           r'if \(pc >= 0x00100000U\) \{\s+wholeAotObservableExitBlocks\.push_back\(pc\);'
           r'.*?MountNativeA32ProcessImage\(.*?mm3dSingleScreen->ImageMounted\(\s+process\.Memory\(\), &Oot3dNativeGame::Oot3dNativeA32Registry\(\)',
           "mm3d_window_session_tests"),
@@ -968,7 +968,7 @@ GUARDS = [
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
           r'void ObserveMm3dSingleScreenBlock\(.*?Mm3dWholeAotExecutionActive\(\)\s+&&\s+'
           r'std::binary_search\(dispatch\.Projection->WholeAotObservableExitPcs\.begin\(\),.*?Mm3dWholeAotExitAt\(pc, state\);'
-          r'.*?for \(const uint32_t pc : mm3dSingleScreen->SitePcs\(\)\)\s+'
+          r'.*?for \(const uint32_t pc : mm3dSingleScreen->ExitPcs\(\)\)\s+'
           r'if \(pc >= 0x00100000U\) \{\s+wholeAotObservableExitBlocks\.push_back\(pc\);\s+blockEntryHooks\.push_back\(pc\);',
           "rastro TRIAEVUM_MM3D_GUEST_PATCH_TRACE=rst.LoadPackages na janela"),
     Guard("[compatibilidade] o build do OoT3D não liga a cola da tela única do MM3D (opção desligada fora do produto mm3d)",

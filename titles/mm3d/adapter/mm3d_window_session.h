@@ -62,6 +62,9 @@ class Mm3dWindowSession {
     // PCs de todos os sítios registrados e das fronteiras que eles pedem (PC, PC + 4,
     // alvos), ordenados: o whole-AOT tem de sair para o despachante neles.
     std::vector<std::uint32_t> SitePcs() const;
+    // Só os sítios (sem PC + 4 nem alvos, sem observadores), ordenados: onde o
+    // whole-AOT sai para o despachante. PC + 4 e alvos só precisam ser bloco.
+    std::vector<std::uint32_t> ExitPcs() const;
     // Depois de montar a imagem. registry nulo = sem conferência de bloco (teste).
     MountReport ImageMounted(oot3d::recomp::a32::MemoryBus& memory,
                              const oot3d::recomp::a32::Registry* registry,

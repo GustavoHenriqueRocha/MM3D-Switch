@@ -41,6 +41,10 @@ std::vector<std::uint32_t> Mm3dWindowSession::SitePcs() const {
     return pcs;
 }
 
+std::vector<std::uint32_t> Mm3dWindowSession::ExitPcs() const {
+    return mPatches.GuestSitePcs();
+}
+
 Mm3dWindowSession::MountReport Mm3dWindowSession::ImageMounted(
     oot3d::recomp::a32::MemoryBus& memory, const oot3d::recomp::a32::Registry* registry,
     const InstallCallback& install) {

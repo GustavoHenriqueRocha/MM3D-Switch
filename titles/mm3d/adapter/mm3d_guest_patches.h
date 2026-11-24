@@ -97,6 +97,9 @@ class Mm3dGuestPatches {
     std::vector<std::uint32_t> EnabledPcs() const;
     // The enabled non-observer sites' PCs, sorted: the product filter.
     std::vector<std::uint32_t> ProductPcs() const;
+    // Every registered non-observer site in guest code, sorted (before the
+    // image is verified): where compiled code must return to the dispatcher.
+    std::vector<std::uint32_t> GuestSitePcs() const;
     // Guest PCs a handler may continue at besides a site's next
     // instruction (a branch into the middle of a function): each must start
     // a registry block too, as the runtime does not interpret code outside

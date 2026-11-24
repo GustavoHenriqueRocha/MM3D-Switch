@@ -103,6 +103,16 @@ void TestMountEnablesAndInstalls() {
               std::binary_search(pcs.begin(), pcs.end(), kSpawnPc),
           "SitePcs traz os sítios e a instrução seguinte");
     Check(pcs.size() > 500U, "SitePcs cobre dekui e Restoration");
+    // As saídas do whole-AOT são só os sítios: PC + 4 e alvos são fronteira de bloco
+    // (o despachante retoma ali), não saída. Sair neles custava ~19% das saídas no PC.
+    const auto exits = session.ExitPcs();
+    Check(std::is_sorted(exits.begin(), exits.end()) && std::binary_search(exits.begin(), exits.end(), kDamagePc) &&
+              std::binary_search(exits.begin(), exits.end(), kSpawnPc),
+          "ExitPcs traz os sítios");
+    Check(!std::binary_search(exits.begin(), exits.end(), kDamagePc + 4U) &&
+              !std::binary_search(exits.begin(), exits.end(), 0x0056E494U),
+          "ExitPcs sem a instrução seguinte e sem alvo (BomberApproach::ResetPC)");
+    Check(exits.size() < pcs.size(), "ExitPcs menor que SitePcs");
     FakeRegistry registry(pcs);
     Installed installed;
     const auto report = session.ImageMounted(memory, &registry.Registry, Recorder(installed));

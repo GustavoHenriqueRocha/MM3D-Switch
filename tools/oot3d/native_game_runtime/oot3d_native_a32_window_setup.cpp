@@ -984,10 +984,10 @@ void NativeA32WindowSession::Setup() {
   }
 #if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
   if (mm3dSingleScreen) {
-    // O código compilado sai para o despachante em cada sítio (e na instrução
-    // seguinte e nos alvos), onde o callback de função nativa é consultado:
-    // o gancho de entrada no PC é o que lança a saída (ObserveMm3dSingleScreenBlock).
-    for (const uint32_t pc : mm3dSingleScreen->SitePcs())
+    // O código compilado sai para o despachante em cada sítio, onde o callback
+    // de função nativa é consultado: o gancho de entrada no PC é o que lança a
+    // saída (ObserveMm3dSingleScreenBlock). PC + 4 e alvos só são bloco.
+    for (const uint32_t pc : mm3dSingleScreen->ExitPcs())
       if (pc >= 0x00100000U) {
         wholeAotObservableExitBlocks.push_back(pc);
         blockEntryHooks.push_back(pc);
