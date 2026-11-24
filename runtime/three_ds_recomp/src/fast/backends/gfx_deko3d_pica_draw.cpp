@@ -163,6 +163,22 @@ Oot3d::GlWidescreenDrawPlacement ResolveWidescreenPlacement(const GfxNativePicaD
     placement.SplitCorners = false;
     return placement;
 }
+
+// The presented axis input of a draw on a widened target.
+Oot3d::GlWidescreenPresentedAxisInput PresentedAxisInput(const GfxNativePicaDrawView& draw,
+                                                         const PicaTargetExtent& extent) {
+    Oot3d::GlWidescreenPresentedAxisInput axisInput;
+    axisInput.ViewportY = draw.ViewportY;
+    axisInput.ViewportHeight = draw.ViewportHeight;
+    axisInput.GuestScissor = draw.ScissorMode == 3U;
+    axisInput.ScissorY1 = draw.ScissorY1;
+    axisInput.ScissorY2 = draw.ScissorY2;
+    axisInput.FramebufferHeight = draw.FramebufferHeight;
+    axisInput.TargetHeight = extent.Height;
+    axisInput.ResolutionScale = extent.Scale;
+    axisInput.TargetScaleY = extent.ScaleY;
+    return axisInput;
+}
 // config/deko3d_census ("<intervalo> <máximo>", padrão 300 40): um quadro a cada
 // <intervalo>, até <máximo> quadros, cada draw, cópia e preenchimento numa linha
 // JSON em logs/deko3d_census.jsonl (o mesmo PicaSurfaceDebug do censo do Vulkan).
@@ -503,11 +519,38 @@ bool GfxRenderingAPIDeko3d::SubmitPicaDraw(const GfxNativePicaDrawView& draw, st
         return true;
     }
 
+    // Quadro 16:9 da UI do produto (MM3D, gfx_deko3d_ui_frame.h): só com o fator
+    // do produto > 1 e o alvo alargado; no OoT3D (fator 1) nada disto roda.
+    PicaUiFrame uiFrame;
+    if (mUiFrameExtensionY > 1.0F && target->Extent.Wide) {
+        uiFrame.Resolved = true;
+        uiFrame.Placement = ResolveWidescreenPlacement(draw, target->Extent.ScaleY / target->Extent.Scale);
+        if (draw.VertexUniformBytes.size() >= Oot3d::kPicaPackedVertexIntegerOffset) {
+            uiFrame.Extension = Deko3d::PicaUiFrameExtensionForDraw(
+                mUiFrameExtensionY, draw.CompositionDomain == Renderer3ds::PicaCompositionDomain::Ui,
+                uiFrame.Placement, draw.ViewportX, draw.ViewportY, draw.ViewportWidth, draw.ViewportHeight);
+        }
+    }
+
     const uint64_t shadersLoadedBefore = mShaders.Stats().Loaded;
-    const PicaProgram program = ResolvePicaProgram(draw);
+    PicaProgram program = ResolvePicaProgram(draw);
     if (program.Vertex == nullptr || program.Fragment == nullptr) {
         ++mCounters.PicaDrawsSkipped;
         return true;
+    }
+    if (uiFrame.Extension > 1.0F) {
+        // Sem o variante no pack o draw fica no quadro nativo de sempre.
+        if (const DkShader* framed = ResolvePicaUiFrameVertex(draw); framed != nullptr) {
+            program.Vertex = framed;
+            ++mUiFrameDraws;
+        } else {
+            uiFrame.Extension = 1.0F;
+            ++mUiFrameFallbacks;
+        }
+    }
+    if (uiFrame.Resolved) {
+        uiFrame.Axis = Deko3d::ResolvePicaUiFramePresentedAxis(
+            uiFrame.Placement, PresentedAxisInput(draw, target->Extent), uiFrame.Extension);
     }
     // Textures the GPU wrote (a blur chain sampling its own targets, MM3D's Lost
     // Woods): transparent black, as the stale guest bytes would add a frozen image.
@@ -524,9 +567,26 @@ bool GfxRenderingAPIDeko3d::SubmitPicaDraw(const GfxNativePicaDrawView& draw, st
         }
         return true;
     }
+    if (uiFrame.Axis.ClipScaleY != 1.0F) {
+        // clip_scale_delta do variante: o bloco de vértice outra vez, com o delta
+        // no padding std140 (o bloco de sempre fica para o reuso dos outros draws).
+        const uint32_t bytes = mDrawResources.VertexUniformBytes;
+        const Deko3d::StreamSpan stream = mDevice.Stream(bytes, Deko3d::kDekoUniformAlignment);
+        if (stream.Cpu == nullptr || bytes < draw.VertexUniformBytes.size()) {
+            if (mCounters.PicaDrawsRejected++ < 10U) {
+                Deko3d::Log("draw rejected: deko3d uniform stream memory (ui frame)");
+            }
+            return true;
+        }
+        std::memcpy(stream.Cpu, draw.VertexUniformBytes.data(), draw.VertexUniformBytes.size());
+        (void)Deko3d::WritePicaClipScaleDelta(
+            std::span<uint8_t>(static_cast<uint8_t*>(stream.Cpu), draw.VertexUniformBytes.size()),
+            uiFrame.Axis.ClipScaleY);
+        mDrawResources.VertexUniforms = stream.Gpu;
+    }
     ++mCounters.PicaDrawsPrepared;
     mDevice.Checkpoint("prepare", mCalls.Draws, draw.VertexCount);
-    if (RecordPicaDraw(draw, program, key, *target)) {
+    if (RecordPicaDraw(draw, program, key, *target, uiFrame)) {
         ++mCounters.PicaDrawsIssued;
     }
     mDevice.Checkpoint("draw", mCalls.Draws, draw.VertexCount);
@@ -537,7 +597,8 @@ bool GfxRenderingAPIDeko3d::SubmitPicaDraw(const GfxNativePicaDrawView& draw, st
 }
 
 bool GfxRenderingAPIDeko3d::RecordPicaDraw(const GfxNativePicaDrawView& draw, const PicaProgram& program,
-                                           const PicaTargetKey& key, PicaTarget& target) {
+                                           const PicaTargetKey& key, PicaTarget& target,
+                                           const PicaUiFrame& uiFrame) {
     // GPU lean of the GL backend: a draw that can change no buffer is not
     // issued (blend/logic op are only "plain" when they change nothing too,
     // so only the masks decide here).
@@ -684,19 +745,13 @@ bool GfxRenderingAPIDeko3d::RecordPicaDraw(const GfxNativePicaDrawView& draw, co
                                   scale, target.Extent.Width, target.Extent.Height);
     } else {
         // Widescreen top target (GL: PicaGlTarget::Wide): the scene stretches
-        // over the widened axis, placed UI keeps a centred native canvas.
-        const auto placement = ResolveWidescreenPlacement(draw, target.Extent.ScaleY / scale);
-        Oot3d::GlWidescreenPresentedAxisInput axisInput;
-        axisInput.ViewportY = draw.ViewportY;
-        axisInput.ViewportHeight = draw.ViewportHeight;
-        axisInput.GuestScissor = draw.ScissorMode == 3U;
-        axisInput.ScissorY1 = draw.ScissorY1;
-        axisInput.ScissorY2 = draw.ScissorY2;
-        axisInput.FramebufferHeight = draw.FramebufferHeight;
-        axisInput.TargetHeight = target.Extent.Height;
-        axisInput.ResolutionScale = scale;
-        axisInput.TargetScaleY = target.Extent.ScaleY;
-        const auto axis = Oot3d::ResolveGlWidescreenPresentedAxis(placement, axisInput);
+        // over the widened axis, placed UI keeps a centred native canvas (or,
+        // with the product's UI frame, the 16:9 frame around it: uiFrame).
+        const auto axis = uiFrame.Resolved
+                              ? uiFrame.Axis.Axis
+                              : Oot3d::ResolveGlWidescreenPresentedAxis(
+                                    ResolveWidescreenPlacement(draw, target.Extent.ScaleY / scale),
+                                    PresentedAxisInput(draw, target.Extent));
         const auto edgeX = [&](float native) { return static_cast<int32_t>(std::lround(native * scale)); };
         const int32_t viewportX0 = edgeX(draw.ViewportX);
         viewport = {viewportX0, axis.ViewportBegin,

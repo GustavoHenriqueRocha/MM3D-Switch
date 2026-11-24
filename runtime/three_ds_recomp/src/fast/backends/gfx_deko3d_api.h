@@ -18,6 +18,7 @@
 #include "gfx_deko3d_pica_targets.h"
 #include "gfx_deko3d_shaders.h"
 #include "fast/backends/gfx_deko3d_ui_plan.h"
+#include "fast/backends/gfx_deko3d_ui_frame.h"
 
 #include <array>
 #include <cstdint>
@@ -183,6 +184,16 @@ class GfxRenderingAPIDeko3d final : public GfxRenderingAPI, public Renderer3ds::
     PicaProgram ResolvePicaProgram(const GfxNativePicaDrawView& draw);
     const DkShader* ResolvePicaStage(Deko3d::ShaderStage stage, std::string_view canonical,
                                      Renderer3ds::PicaShaderSourceIdentity identity);
+    // Quadro 16:9 da UI do produto (gfx_deko3d_ui_frame.h). Só existe com o
+    // fator do produto > 1 (MM3D): no OoT3D nenhum draw passa por aqui.
+    struct PicaUiFrame {
+        bool Resolved = false; // colocação e eixo já resolvidos (alvo alargado)
+        Oot3d::GlWidescreenDrawPlacement Placement;
+        float Extension = 1.0F;
+        Deko3d::PicaUiFramePresentedAxis Axis;
+    };
+    // O vertex shader do draw com clip_scale_delta (variante do pack), ou nulo.
+    const DkShader* ResolvePicaUiFrameVertex(const GfxNativePicaDrawView& draw);
     void LogPicaProgramCounters(const char* when);
     // Package 5 (gfx_deko3d_pica_draw.cpp).
     void InitPica();
@@ -193,7 +204,7 @@ class GfxRenderingAPIDeko3d final : public GfxRenderingAPI, public Renderer3ds::
     // Barriers before the next draw: uploads/descriptors/shader code.
     void FlushPicaInvalidations();
     bool RecordPicaDraw(const GfxNativePicaDrawView& draw, const PicaProgram& program,
-                        const Deko3d::PicaTargetKey& key, Deko3d::PicaTarget& target);
+                        const Deko3d::PicaTargetKey& key, Deko3d::PicaTarget& target, const PicaUiFrame& uiFrame);
     void DrawPicaScanout(const GfxNativePicaDisplayTransferView& transfer, const Deko3d::PicaDisplay& display,
                          const Deko3d::PicaTransferPlan& plan, float allocScale);
     // Opens the device frame (if needed) and starts the resources' frame
@@ -262,6 +273,12 @@ class GfxRenderingAPIDeko3d final : public GfxRenderingAPI, public Renderer3ds::
     bool mPicaLean = true;       // config/gl_lean (identical display copies skipped)
     Deko3d::PicaStageCache<DkShader> mVertexStages;
     Deko3d::PicaStageCache<DkShader> mFragmentStages;
+    // Quadro da UI: o fator do produto (1 = desligado), o variante do vertex
+    // por identidade do canônico e contadores.
+    const float mUiFrameExtensionY = Deko3d::ProductPicaUiFrameExtensionY();
+    Deko3d::PicaStageCache<DkShader> mUiFrameVertexStages;
+    uint64_t mUiFrameDraws = 0;
+    uint64_t mUiFrameFallbacks = 0;
     uint64_t mTranslationFailures = 0;
     bool mDeviceReady = false;
     std::vector<Deko3dFramebuffer> mFramebuffers;
