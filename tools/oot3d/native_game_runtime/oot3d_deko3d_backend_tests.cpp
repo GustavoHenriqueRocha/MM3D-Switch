@@ -7,6 +7,7 @@
 #include "fast/backends/gfx_deko3d_programs.h"
 #include "fast/backends/gfx_deko3d_shader_pack.h"
 #include "fast/backends/gfx_deko3d_ui_plan.h"
+#include "fast/backends/gfx_deko3d_ui_frame.h"
 
 #include <array>
 #include <cstring>
@@ -499,6 +500,166 @@ void TestUiPlan() {
   Require(ClipYSwizzleNegates(true) && !ClipYSwizzleNegates(false), "swizzle NegativeY só com deko3d_flip_y");
 }
 
+// ---- Quadro fixo da interface do MM3D (upstream d37c62fb, lado do renderer no deko3d) ----
+void TestUiFrame() {
+  using namespace Fast::Deko3d;
+  using Fast::Oot3d::GlWidescreenDrawPlacement;
+  using Fast::Oot3d::GlWidescreenPresentedAxisInput;
+  using Fast::Oot3d::ResolveGlWidescreenPresentedAxis;
+  constexpr float kExt = kMm3dUiFrameExtensionY;
+  Require(kExt > 1.0666F && kExt < 1.0667F, "quadro da UI: 16:9 sobre 400:240 = 16/15");
+  // Host e OoT3D (sem TRIAEVUM_SWITCH_PRODUCT_MM3D): sem quadro.
+  Require(ProductPicaUiFrameExtensionY() == 1.0F, "fora do produto MM3D o quadro é a própria tela");
+
+  GlWidescreenDrawPlacement canvas;
+  canvas.Canvas = true;
+  // Alvo de cima do MM3D (512x400) alargado para 1280x720, em três escalas.
+  for (const float scale : {1.5F, 2.0F, 3.0F}) {
+    const auto extent = PlanPicaTargetExtent(512U, 400U, scale, Fast::Oot3d::GlWidescreenFactor(1280U, 720U),
+                                             kTopScreenPhysicalWidth, kTopScreenPhysicalHeight);
+    Require(extent.Wide, "alvo do MM3D alargado");
+    const auto targetHeight = static_cast<int32_t>(extent.Height);
+    GlWidescreenPresentedAxisInput input;
+    input.ViewportY = 0.0F;
+    input.ViewportHeight = 400.0F;
+    input.FramebufferHeight = 400U;
+    input.TargetHeight = extent.Height;
+    input.ResolutionScale = scale;
+    input.TargetScaleY = extent.ScaleY;
+    const auto native = ResolveGlWidescreenPresentedAxis(canvas, input);
+    const auto framed = ResolvePicaUiFramePresentedAxis(canvas, input, kExt);
+    // O quadro 16:9 cobre o alvo inteiro (no máximo 1 px de sobra de cada lado).
+    Require(framed.Axis.ViewportBegin <= 0 && framed.Axis.ViewportBegin >= -1 &&
+                framed.Axis.ViewportEnd >= targetHeight && framed.Axis.ViewportEnd <= targetHeight + 1,
+            "o viewport da UI no quadro cobre o alvo alargado");
+    // A tela nativa dentro dele cai nos mesmos pixels do quadro nativo de hoje:
+    // mesmo centro e largura do quadro vezes o clip Y = largura do quadro nativo.
+    Require(framed.Axis.ViewportBegin + framed.Axis.ViewportEnd == native.ViewportBegin + native.ViewportEnd,
+            "o quadro tem o centro do quadro nativo");
+    const float frameWidth = static_cast<float>(framed.Axis.ViewportEnd - framed.Axis.ViewportBegin);
+    const float nativeWidth = static_cast<float>(native.ViewportEnd - native.ViewportBegin);
+    Require(framed.ClipScaleY < 1.0F && std::abs(frameWidth * framed.ClipScaleY - nativeWidth) < 1.0e-3F,
+            "o clip Y encolhe o conteúdo de volta para a tela nativa");
+    // Sem recorte do jogo, ou com um da tela inteira: o quadro, dentro do alvo.
+    Require(framed.Axis.ScissorBegin == 0 && framed.Axis.ScissorEnd == targetHeight,
+            "recorte da UI no quadro = o alvo (antes só o quadro nativo)");
+    input.GuestScissor = true;
+    input.ScissorY1 = 0U;
+    input.ScissorY2 = 399U;
+    const auto whole = ResolvePicaUiFramePresentedAxis(canvas, input, kExt);
+    Require(whole.Axis.ScissorBegin == 0 && whole.Axis.ScissorEnd == targetHeight,
+            "recorte do jogo da tela inteira = o quadro");
+    // Recorte parcial: limita conteúdo, que fica nos pixels de hoje (PicaUiFrameContentCanvas).
+    input.ScissorY1 = 100U;
+    input.ScissorY2 = 299U;
+    const auto partial = ResolvePicaUiFramePresentedAxis(canvas, input, kExt);
+    const auto partialNative = ResolveGlWidescreenPresentedAxis(canvas, input);
+    Require(partial.Axis.ScissorBegin == partialNative.ScissorBegin &&
+                partial.Axis.ScissorEnd == partialNative.ScissorEnd &&
+                partial.Axis.ViewportBegin == framed.Axis.ViewportBegin,
+            "recorte parcial: os pixels nativos de hoje, viewport no quadro");
+  }
+  // Saída mais estreita que o quadro: o recorte nunca passa do alvo.
+  {
+    GlWidescreenPresentedAxisInput input;
+    input.ViewportHeight = 400.0F;
+    input.FramebufferHeight = 400U;
+    input.TargetHeight = 800U;
+    input.ResolutionScale = 2.0F;
+    input.TargetScaleY = 2.0F;
+    const auto framed = ResolvePicaUiFramePresentedAxis(canvas, input, kExt);
+    Require(framed.Axis.ScissorBegin == 0 && framed.Axis.ScissorEnd == 800, "recorte preso ao alvo");
+  }
+  // Fator 1 (OoT3D) em qualquer colocação, e o que não fica no quadro (cena
+  // esticada, fade de tela cheia, perspectiva compensada) com o fator do MM3D:
+  // o eixo de sempre e o clip intacto.
+  GlWidescreenDrawPlacement stretched;
+  GlWidescreenDrawPlacement fill;
+  fill.FillTarget = true;
+  fill.FillHorizontalExtent = 0.9375F;
+  GlWidescreenDrawPlacement compensate = canvas;
+  compensate.CompensateWidening = true;
+  GlWidescreenPresentedAxisInput input;
+  input.ViewportHeight = 400.0F;
+  input.FramebufferHeight = 400U;
+  input.TargetHeight = 853U;
+  input.ResolutionScale = 2.0F;
+  input.TargetScaleY = 853.0F / 400.0F;
+  const std::array<GlWidescreenDrawPlacement, 4> placements{canvas, stretched, fill, compensate};
+  for (size_t index = 0; index < placements.size(); ++index) {
+    const auto& placement = placements[index];
+    for (const float extension : {1.0F, kExt}) {
+      if (index == 0U && extension > 1.0F) {
+        continue; // a UI no quadro com o fator do MM3D: os casos de cima
+      }
+      const auto result = ResolvePicaUiFramePresentedAxis(placement, input, extension);
+      Require(result.Axis == ResolveGlWidescreenPresentedAxis(placement, input) && result.ClipScaleY == 1.0F,
+              "sem quadro: o eixo e o clip de sempre");
+    }
+  }
+  // Quais draws: UI no quadro com o viewport da tela de cima inteira (o
+  // IsMm3dTopScreenCanvas do upstream: 240x400 ou 480x400 no canto).
+  Require(PicaUiFrameExtensionForDraw(kExt, true, canvas, 0.0F, 0.0F, 480.0F, 400.0F) == kExt, "HUD 480x400");
+  Require(PicaUiFrameExtensionForDraw(kExt, true, canvas, 0.0F, 0.0F, 240.0F, 400.0F) == kExt, "HUD 240x400");
+  Require(PicaUiFrameExtensionForDraw(kExt, true, canvas, 0.0F, 40.0F, 480.0F, 320.0F) == 1.0F,
+          "viewport parcial fica no quadro nativo");
+  Require(PicaUiFrameExtensionForDraw(kExt, true, canvas, 2.0F, 0.0F, 480.0F, 400.0F) == 1.0F, "fora do canto");
+  Require(PicaUiFrameExtensionForDraw(kExt, false, canvas, 0.0F, 0.0F, 480.0F, 400.0F) == 1.0F,
+          "painel fora do domínio Ui fica como está");
+  Require(PicaUiFrameExtensionForDraw(1.0F, true, canvas, 0.0F, 0.0F, 480.0F, 400.0F) == 1.0F, "OoT3D: fator 1");
+  for (const auto& placement : {stretched, fill, compensate}) {
+    Require(PicaUiFrameExtensionForDraw(kExt, true, placement, 0.0F, 0.0F, 480.0F, 400.0F) == 1.0F,
+            "só a UI posta no quadro");
+  }
+  // O delta no bloco de vértice: offset 8, o padding std140 depois de flip_viewport.
+  Require(Fast::Oot3d::kPicaPackedVertexClipScaleDeltaOffset == 8U, "clip_scale_delta no offset 8");
+  std::vector<uint8_t> block(Fast::Oot3d::kPicaPackedVertexUniformSize, 0xABU);
+  Require(WritePicaClipScaleDelta(block, 0.9375F), "delta gravado");
+  float delta[2] = {1.0F, 1.0F};
+  std::memcpy(delta, block.data() + 8, sizeof(delta));
+  Require(delta[0] == 0.0F && delta[1] == 0.9375F - 1.0F, "delta = (0, clip Y - 1)");
+  Require(block[7] == 0xABU && block[16] == 0xABU, "só os 8 bytes do delta mudam");
+  std::vector<uint8_t> small(12U, 0U);
+  Require(!WritePicaClipScaleDelta(small, 0.9375F), "bloco curto recusado");
+  // O vertex shader do quadro: as duas linhas do gerador do upstream, só nele.
+  const std::string canonical =
+      "#version 450\n"
+      "layout(set=0,binding=0,std140) uniform PicaVertexUniforms {\n"
+      "    uint b;\n"
+      "    int flip_viewport;\n"
+      "    uvec4 i[4];\n"
+      "    vec4 f[96];\n"
+      "} uniforms;\n"
+      "void main() {\n"
+      "    vec4 pica_position = vec4(1.0);\n"
+      "    if (uniforms.flip_viewport != 0) pica_position.y = -pica_position.y;\n"
+      "    gl_Position = pica_position;\n"
+      "}\n";
+  const std::string expected =
+      "#version 450\n"
+      "layout(set=0,binding=0,std140) uniform PicaVertexUniforms {\n"
+      "    uint b;\n"
+      "    int flip_viewport;\n"
+      "    vec2 clip_scale_delta;\n"
+      "    uvec4 i[4];\n"
+      "    vec4 f[96];\n"
+      "} uniforms;\n"
+      "void main() {\n"
+      "    vec4 pica_position = vec4(1.0);\n"
+      "    pica_position.xy *= vec2(1.0) + uniforms.clip_scale_delta;\n"
+      "    if (uniforms.flip_viewport != 0) pica_position.y = -pica_position.y;\n"
+      "    gl_Position = pica_position;\n"
+      "}\n";
+  std::string framedText;
+  Require(AddPicaClipScaleDelta(canonical, framedText) && framedText == expected,
+          "vertex do quadro = o texto do gerador do upstream");
+  std::string again = "x";
+  Require(!AddPicaClipScaleDelta(framedText, again) && again.empty(), "texto que já tem o delta é recusado");
+  Require(!AddPicaClipScaleDelta("void main() {}\n", again) && again.empty(), "texto sem as âncoras é recusado");
+  Require(ShaderTextKey(ShaderStage::Vertex, framedText) != ShaderTextKey(ShaderStage::Vertex, canonical),
+          "o variante tem chave própria no pack (o vertex de sempre não muda)");
+}
+
 int main() {
   TestRendererConfigSelection();
   TestShaderPack();
@@ -517,6 +678,7 @@ int main() {
   TestTransferAndScanout();
   TestLogSchedule();
   TestUiPlan();
+  TestUiFrame();
   std::puts("oot3d_deko3d_backend_tests: ok");
   return 0;
 }
