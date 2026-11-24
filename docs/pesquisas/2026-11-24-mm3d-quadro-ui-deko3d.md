@@ -57,3 +57,15 @@ do texto GLSL; o pack do MM3D tem 41 919 estágios)?
 - A camada de RomFS ainda leva o `Joker.Main.New.gar` sem o deslocamento 16:9 (decisão C de 23/11); para ver o
   HUD nas margens é preciso montar a camada com `--hud-16-9`.
 - Draws de UI com viewport parcial (fora da tela inteira) continuam no quadro nativo, como no upstream.
+
+## Camada com o HUD em 16:9 (24/11, pedido do Gustavo)
+
+- `preparar_camada_ptbr.py --romfs ~/oot3d-work/conv/mm3d-ptbr/romfs-ptbr.bin --restoration
+  ~/oot3d-work/conv/mm3d-ptbr/restoration-v1.5.9-hdhud/layout-x --hud-16-9 --gravar-impressoes
+  --impressoes titles/mm3d/dekui/setup/impressoes-ptbr-hud169.json` (impressões próprias; as de
+  `impressoes-ptbr.json`, quadro nativo, ficam): 11 arquivos do dekui conferidos; contra a camada do SD só o
+  `layout/Joker.Main.New.gar` muda, bbc0f662… → e08af793…, igual ao `output_sha256` do dekui em
+  `setup-fingerprints.json`.
+- Camada em `~/oot3d-work/conv/mm3d-ptbr/romfs-layer-hud169`. Vai ao SD só com uma NRO que tenha o quadro da UI
+  (06aeadaf em diante): com a NRO 4ef3d0e4 a parte do HUD nas margens seria cortada pelo clip.
+- `stage-mm3d.sh` não muda: ele já monta qualquer pasta com `--romfs-layer`.

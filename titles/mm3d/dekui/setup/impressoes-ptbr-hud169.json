@@ -1,0 +1,100 @@
+{
+ "base": {
+  "description": "setup-fingerprints.json do dekui",
+  "version": 1
+ },
+ "files": [
+  {
+   "input": "romfs/layout/Joker.Main.New.gar",
+   "input_root": "restoration",
+   "input_sha256": "3b5918df9251366f3688965bed882e56d1056d5e6dee2a479a8596cb884fc639",
+   "output": "romfs/layout/Joker.Main.New.gar",
+   "output_sha256": "e08af793927b605e35021c1fc08b4bdb753b563e773dddc549caeb661db122ee",
+   "size": 169516
+  },
+  {
+   "input": "romfs/layout/Joker.Main.New.gar",
+   "input_root": "restoration",
+   "input_sha256": "3b5918df9251366f3688965bed882e56d1056d5e6dee2a479a8596cb884fc639",
+   "output": "romfs/layout/Joker.Main.New.gar.mm3d-hud-source",
+   "output_sha256": "3b5918df9251366f3688965bed882e56d1056d5e6dee2a479a8596cb884fc639",
+   "size": 169516
+  },
+  {
+   "input": "romfs/layout/Joker.Main.Play.SubMenu.gar",
+   "input_root": "original",
+   "input_sha256": "5e1c5c95465f2792518555c9a37e426164985104fce429ea084d5455a4e2049d",
+   "output": "romfs/layout/Joker.Main.Play.SubMenu.gar",
+   "output_sha256": "0f9b8727841ddd56d66fde99630b42d7bdfc469d68f951f50ecb51daba7c361b",
+   "size": 244596
+  },
+  {
+   "input": "romfs/layout/Joker.Main.Play.SubMenu.gar",
+   "input_root": "original",
+   "input_sha256": "5e1c5c95465f2792518555c9a37e426164985104fce429ea084d5455a4e2049d",
+   "output": "romfs/layout/Joker.Main.Play.SubMenu.gar.mm3d-inventory-source",
+   "output_sha256": "5e1c5c95465f2792518555c9a37e426164985104fce429ea084d5455a4e2049d",
+   "size": 244596
+  },
+  {
+   "input": "romfs/layout/Joker.Main.Play.gar",
+   "input_root": "restoration",
+   "input_sha256": "5b143a1e033a409e6ee9272d4d04f1902f4b2a11cc443f9b6c8128471617a16c",
+   "output": "romfs/layout/Joker.Main.Play.gar",
+   "output_sha256": "d997af366a32a8f04257e53b20932716c3f23a337ddef01e64dc5e6e7c9b58dc",
+   "size": 72048
+  },
+  {
+   "input": "romfs/layout/Joker.Main.gar",
+   "input_root": "original",
+   "input_sha256": "c89194586ee4d0b0616b28c9c9c0cfb87dac9850b34931c12fb75a1ddf2ab82c",
+   "output": "romfs/layout/Joker.Main.gar",
+   "output_sha256": "9114c419fc24f6993f0d71a51dac39710e1608d38822c6171b379a403e4f8f2e",
+   "size": 499736
+  },
+  {
+   "input": "romfs/layout/Joker.Main.gar",
+   "input_root": "original",
+   "input_sha256": "c89194586ee4d0b0616b28c9c9c0cfb87dac9850b34931c12fb75a1ddf2ab82c",
+   "output": "romfs/layout/Joker.Main.gar.mm3d-header-source",
+   "output_sha256": "a849ea3c9d7a1af040f0f684e5e74b53004317ec9d47a829450e4da69ff31d71",
+   "size": 499736
+  },
+  {
+   "input": "romfs/layout/Joker.Main.gar",
+   "input_root": "original",
+   "input_sha256": "c89194586ee4d0b0616b28c9c9c0cfb87dac9850b34931c12fb75a1ddf2ab82c",
+   "output": "romfs/layout/Joker.Main.gar.mm3d-telop-source",
+   "output_sha256": "c89194586ee4d0b0616b28c9c9c0cfb87dac9850b34931c12fb75a1ddf2ab82c",
+   "size": 499736
+  },
+  {
+   "input": "romfs/layout/Joker.gar",
+   "input_root": "original",
+   "input_sha256": "857c4e41556d8cf1cbe0126dfc02b2430309713137324cd07a11b8e540e63964",
+   "output": "romfs/layout/Joker.gar",
+   "output_sha256": "f7356ec27d9ff93618be57ab6752af5b85a5880fab0940ce053bb123fb37d355",
+   "size": 12468
+  },
+  {
+   "input": "romfs/layout/Joker.gar",
+   "input_root": "original",
+   "input_sha256": "857c4e41556d8cf1cbe0126dfc02b2430309713137324cd07a11b8e540e63964",
+   "output": "romfs/layout/Joker.gar.mm3d-fade-source",
+   "output_sha256": "857c4e41556d8cf1cbe0126dfc02b2430309713137324cd07a11b8e540e63964",
+   "size": 12468
+  },
+  {
+   "input": "romfs/layout/Joker.mfpj",
+   "input_root": "restoration",
+   "input_sha256": "ab79c65145c39a24dab8bf795e923ef5a56c1a85670a92ab86819af50402b237",
+   "output": "romfs/layout/Joker.mfpj",
+   "output_sha256": "ab79c65145c39a24dab8bf795e923ef5a56c1a85670a92ab86819af50402b237",
+   "size": 6624
+  }
+ ],
+ "format": "triaevum_mm3d_romfs_layer_ptbr_v1",
+ "hud_16_9": true,
+ "original_action_sha256": "b9f0f6461c9952c4b975eef99a27a76dbbe06d9faf1c0dd610e8e35247219cd0",
+ "texturas_ptbr": {}
+}
