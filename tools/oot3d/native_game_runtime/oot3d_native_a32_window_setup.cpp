@@ -167,6 +167,22 @@ struct Mm3dBlockEntryDispatch {
 };
 
 namespace {
+bool Mm3dWholeAotExecutionActive() noexcept {
+#if defined(OOT3D_NATIVE_DIRECT_AOT_PLUGIN)
+  return Oot3dNativeGame::Oot3dWholeAotPluginExecutionActive();
+#else
+  return Oot3dNativeGame::Oot3dWholeAotExecutionActive();
+#endif
+}
+
+[[noreturn]] void Mm3dWholeAotExitAt(uint32_t pc, const oot3d::recomp::a32::GuestState &state) {
+#if defined(OOT3D_NATIVE_DIRECT_AOT_PLUGIN)
+  Oot3dNativeGame::Oot3dWholeAotPluginObservableExit(pc, state);
+#else
+  Oot3dNativeGame::Oot3dWholeAotExitAt(pc, state);
+#endif
+}
+
 void ObserveMm3dSingleScreenBlock(uint32_t pc,
                                   oot3d::recomp::a32::GuestState &state,
                                   oot3d::recomp::a32::MemoryBus &memory,
@@ -177,6 +193,13 @@ void ObserveMm3dSingleScreenBlock(uint32_t pc,
   dispatch.Ui->ObserveBlockEntry(pc, state, memory);
   if (pc == dispatch.Projection->Projection.PerspectiveFrustumEntry)
     ObservePerspectiveFrustumEntry(pc, state, *dispatch.Projection);
+  // Sítio do dekui/Restoration dentro de uma função compilada: o whole-AOT
+  // só volta ao despachante (que consulta o callback de função nativa) se o
+  // gancho lançar a saída observável, como ApplyNativeWidescreenProjectionPolicy.
+  if (Mm3dWholeAotExecutionActive() &&
+      std::binary_search(dispatch.Projection->WholeAotObservableExitPcs.begin(),
+                         dispatch.Projection->WholeAotObservableExitPcs.end(), pc))
+    Mm3dWholeAotExitAt(pc, state);
 }
 } // namespace
 #endif
@@ -962,9 +985,13 @@ void NativeA32WindowSession::Setup() {
 #if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
   if (mm3dSingleScreen) {
     // O código compilado sai para o despachante em cada sítio (e na instrução
-    // seguinte e nos alvos), onde o callback de função nativa é consultado.
+    // seguinte e nos alvos), onde o callback de função nativa é consultado:
+    // o gancho de entrada no PC é o que lança a saída (ObserveMm3dSingleScreenBlock).
     for (const uint32_t pc : mm3dSingleScreen->SitePcs())
-      if (pc >= 0x00100000U) wholeAotObservableExitBlocks.push_back(pc);
+      if (pc >= 0x00100000U) {
+        wholeAotObservableExitBlocks.push_back(pc);
+        blockEntryHooks.push_back(pc);
+      }
     // Escopos de UI (domínio Ui no 16:9) e o construtor de frustum (a cena
     // alarga para a saída, upstream 77e0dfe6): ganchos de entrada de bloco,
     // vistos pelo despachante ObserveMm3dSingleScreenBlock.

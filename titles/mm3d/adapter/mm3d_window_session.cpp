@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <system_error>
 
 namespace Oot3dNativeGame {
@@ -26,6 +27,10 @@ Mm3dWindowSession::Mm3dWindowSession(Options options)
     mCalls.Install(mPatches);
     mRestoration.Register(mPatches);
     mSingleScreen.BindRestoration(mRestoration);
+    // Diagnóstico F07 (mm3d_guest_patches.h): TRIAEVUM_MM3D_GUEST_PATCH_TRACE=<prefixo do sítio>.
+    if (const char* prefix = std::getenv("TRIAEVUM_MM3D_GUEST_PATCH_TRACE"); prefix != nullptr && *prefix != '\0') {
+        mPatches.SetTrace(prefix, [](const std::string& line) { std::fprintf(stderr, "%s\n", line.c_str()); });
+    }
 }
 
 std::vector<std::uint32_t> Mm3dWindowSession::SitePcs() const {
@@ -49,6 +54,7 @@ Mm3dWindowSession::MountReport Mm3dWindowSession::ImageMounted(
     // conferir contra ele desligaria todos os sítios do código.
     if (registry != nullptr && registry->shard_count == 0U) registry = nullptr;
     report.Enabled = mPatches.Verify(memory, registry);
+    mPatches.TraceVerify();
     for (const auto& site : mPatches.Statistics()) {
         ++report.Sites;
         if (site.Enabled) continue;
