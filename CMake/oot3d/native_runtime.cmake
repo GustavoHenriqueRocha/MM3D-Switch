@@ -511,11 +511,7 @@ if (EXISTS "${_oot3d_whole_aot_generated_header}" AND
                 target_compile_options(oot3d_native_whole_aot PRIVATE
                     "-fprofile-generate=${OOT3D_WHOLE_AOT_GCC_PROFILE_RUNTIME_DIR}"
                     "-fprofile-prefix-path=${CMAKE_BINARY_DIR}"
-                    -fprofile-update=single
-                    # No value profiles (indirect-call targets kept in a TLS
-                    # slot), as nfsmw-nx and Dusk do on the Switch; the use
-                    # build passes it too so both sides expect the same counters.
-                    -fno-profile-values)
+                    -fprofile-update=single)
                 # Links libgcov into the final executable.
                 target_link_options(oot3d_native_whole_aot INTERFACE
                     -fprofile-generate)
@@ -538,10 +534,6 @@ if (EXISTS "${_oot3d_whole_aot_generated_header}" AND
                     "-fprofile-use=${OOT3D_WHOLE_AOT_PROFILE_FILE}"
                     "-fprofile-prefix-path=${CMAKE_BINARY_DIR}"
                     -fprofile-partial-training
-                    -fno-profile-values
-                    # -fprofile-update=single counters from several threads
-                    # can disagree; GCC smooths them instead of refusing.
-                    -fprofile-correction
                     -Wno-missing-profile
                     # A function whose CFG changed since the collection run
                     # (edited runtime header) just loses its profile.
