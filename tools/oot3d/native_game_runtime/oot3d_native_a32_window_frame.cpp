@@ -1283,6 +1283,12 @@ bool NativeA32WindowSession::RunFrame() {
   gSwitchRuntimeHostFrames = runFrameCount;
   gSwitchRuntimeGuestFrames = frameCount;
   Oot3dNativeGame::Oot3dWholeAotGcovFrame(runFrameCount);
+  // config/svc_profile: a tabela acumulada a cada 900 quadros do host.
+  if (runFrameCount % 900U == 0U && !hostServicesStorage->SvcTimes().Stats().empty()) {
+    const std::string svcProfile = hostServicesStorage->SvcTimes().Format(runFrameCount);
+    std::ofstream file(TRIAEVUM_SWITCH_SD_ROOT "/logs/svc_profile.txt", std::ios::trunc);
+    file << svcProfile;
+  }
   // Physical-console profile: every 150 host frames, append the rate and the
   // per-frame milliseconds of each phase over that window to logs/perf.txt.
   {
