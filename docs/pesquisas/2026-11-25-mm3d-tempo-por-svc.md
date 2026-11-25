@@ -45,3 +45,21 @@ cara 3,4%, 2026-11-25-mm3d-perfil-guest.md). `pica_submit` (6,53 ms) se sobrepõ
 | 5 | Pacing (swap interval 2) | 364 repetições e 43 quadros nunca mostrados no tour | cadência, não custo | P | não |
 
 Ordem escolhida: 1 primeiro (maior bloco, barato, não mexe no PGO). Divisão por comando GSP em a672ec36.
+
+## Divisão por comando GSP (a672ec36, NRO 916f710d, 25/11 17:18-17:30)
+Tour 183/183, sessão 30: 29,7 fps, total 33,68 ms; captura PICA dentro do guest 1,83 ms/quadro (111 draws).
+`~/oot3d-work/bench/mm3d-gspprof-tour/svc_profile.txt`, 20700 quadros:
+
+| ms/quadro | µs/comando | comandos/quadro | chave |
+|---|---|---|---|
+| 5,869 | 161,6 | 36,3 | TriggerCmdReqQueue inteiro |
+| 4,522 | 193,4 | 23,4 | gsp SubmitCommandList |
+| 0,793 | 709,1 | 1,1 | gsp MemoryFill |
+| 0,015 | 9,5 | 1,6 | gsp RequestDma |
+| 0,014 | 6,9 | 2,0 | gsp DisplayTransfer |
+| 0,007 | 0,8 | 8,3 | gsp CacheFlush |
+
+- 77% da fila é a lista PICA (SubmitCommandList); a captura (1,83 ms) é parte dela, sobram ~2,7 ms de leitura da
+  lista + percurso do frontend. O MemoryFill é 0,8 ms (um por quadro a 709 µs), bem menor que no SM3DL.
+- Nesta rodada a fila inteira deu 5,87 ms contra 7,01 na anterior (mesmo código fora do contador): a medida oscila.
+- Próximo: separar dentro do SubmitCommandList a leitura da lista e o frontend.
