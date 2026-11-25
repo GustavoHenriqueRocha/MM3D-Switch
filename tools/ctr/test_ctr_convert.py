@@ -11,30 +11,54 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ctr_convert  # noqa: E402
 
 
+def convert(scratch: str, extra: list[str], fresh: bool = False) -> list[tuple[str, list[str]]]:
+    """Roda o main com o run trocado; devolve (etapa, comando) de cada etapa."""
+    work, rom = Path(scratch) / "w", Path(scratch) / "jogo.3ds"
+    extract = work / "extract"
+    extract.mkdir(parents=True, exist_ok=True)
+    for name in ("exheader.bin", "code.bin", "romfs.bin"):
+        (extract / name).write_bytes(b"")
+    rom.write_bytes(b"")
+    calls: list[tuple[str, list[str]]] = []
+    argv = ["ctr_convert.py", "--work", str(work), *extra, str(rom)]
+    with mock.patch.object(sys, "argv", argv), \
+            mock.patch.object(ctr_convert, "fresh", return_value=fresh), \
+            mock.patch.object(ctr_convert.ncch_extract, "extract",
+                              return_value={"product": "t", "program_id": 0, "code_size": 0}), \
+            mock.patch.object(ctr_convert, "run",
+                              side_effect=lambda step, cmd, **_: calls.append((step, list(map(str, cmd))))):
+        ctr_convert.main()
+    return calls
+
+
 class CtrConvertTest(unittest.TestCase):
     def test_supplemental_entries_reach_discovery(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
-            work, rom = Path(scratch) / "w", Path(scratch) / "jogo.3ds"
-            extract = work / "extract"
-            extract.mkdir(parents=True)
-            for name in ("exheader.bin", "code.bin", "romfs.bin"):
-                (extract / name).write_bytes(b"")
-            rom.write_bytes(b"")
             supplemental = Path(scratch) / "sup.csv"
             supplemental.write_text("entry\n0x00100004\n")
-            calls: list[tuple[str, list[str]]] = []
-            argv = ["ctr_convert.py", "--work", str(work), "--supplemental-entries",
-                    str(supplemental), str(rom)]
-            with mock.patch.object(sys, "argv", argv), \
-                    mock.patch.object(ctr_convert, "fresh", return_value=False), \
-                    mock.patch.object(ctr_convert.ncch_extract, "extract",
-                                      return_value={"product": "t", "program_id": 0, "code_size": 0}), \
-                    mock.patch.object(ctr_convert, "run",
-                                      side_effect=lambda step, cmd, **_: calls.append((step, list(map(str, cmd))))):
-                ctr_convert.main()
+            calls = convert(scratch, ["--supplemental-entries", str(supplemental)])
         discover = next(cmd for step, cmd in calls if step == "discover")
         index = discover.index("--supplemental-entries")
         self.assertEqual(discover[index + 1], str(supplemental))
+
+    # O MM3D saía só com --shards/--shard-strategy (25/11): sem o VFP nativo, o
+    # zero exato e a pilha enxuta que o OoT3D usa no Switch.
+    def test_generator_options_reach_generate(self) -> None:
+        options = ["--native-vfp-aarch64", "--vfp-zero-aware", "--lean-stack"]
+        with tempfile.TemporaryDirectory() as scratch:
+            calls = convert(scratch, options)
+        generate = next(cmd for step, cmd in calls if step == "generate")
+        for option in options:
+            self.assertIn(option, generate)
+
+    # O C++ em dia pelas datas mas gerado com outras opções tem de ser regerado.
+    def test_changed_generator_options_regenerate(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            convert(scratch, [])
+            calls = convert(scratch, ["--lean-stack"], fresh=True)
+            self.assertIn("generate", [step for step, _ in calls])
+            calls = convert(scratch, ["--lean-stack"], fresh=True)
+            self.assertNotIn("generate", [step for step, _ in calls])
 
 
 if __name__ == "__main__":
