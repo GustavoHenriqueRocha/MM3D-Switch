@@ -116,3 +116,20 @@ aviso do HOME); `btn_return`, `menu_common_parts00/01`, `menu_popup_parts00` (S�
 - **"Amanhecer de um Novo Dia"** (maiúsculas) e o 000 em japonês (ficou como está) esperam o Gustavo.
 - Os mapas `genbamap` de alguns idiomas têm arquivo de 0 byte na romfs (5 do holandês: 006, 065, 067, 068, 074);
   não afeta o espanhol.
+
+## Títulos do popup cortados no console (25/11)
+
+- **Observado:** print do Switch (25/11 09:02, NRO 8dff4ada, `~/oot3d-work/bench/mm3d-pgogen-tour2/prints/`): o
+  título da escolha de arquivo sai "scolher arquivc". O corte à direita já aparecia em 23/11 ("Escolher arquivc").
+- **Fonte do título:** não é fala (o GMSG tem "Escolha um arquivo.", outro texto) nem dekui; é a linha de
+  `menu_popup_parts00` (layout/EU_Spanish/Joker.Main.gar), usada pelo pane `title_text` do `SubMenuTitle.mfl`.
+- **Causa do corte à direita:** o lote deixava os 6 títulos da lista irem até x=150 (`livre (0, 150)`), mas o pane mostra
+  só até ~143 (o maior espanhol, "Escribe tu nombre", vai de 3 a 143; o MFL não tem leitor de UV no repo, então o
+  limite vem do espanhol e do print). "Escolher arquivo" ia até 148.
+- **Correção:** `JANELA_LISTA_POPUP = (2, 143)` em `lote_menus_mm3d.py`; teste
+  `test_titulos_do_popup_cabem_no_pane` (falhou antes com "Digite seu nome: livre (0, 150)", passa depois). Regerado
+  só o menu: das 20 texturas só `menu_popup_parts00` mudou; "Escolher arquivo" agora termina em 141. `romfs-ptbr.bin`
+  cad8a10c… → 7a1580e7… (11 136 bytes num trecho de 38 KB). Cópia do antes em
+  `~/oot3d-work/conv/mm3d-ptbr/backup-20261125-popup/`.
+- **Em aberto:** o corte à esquerda (o "E") é outro defeito: no print o título começa ~16 px antes do quadro nativo,
+  além da margem do 16:9 (~13 px); em 23/11, no quadro nativo, o "E" aparecia. Não investigado.

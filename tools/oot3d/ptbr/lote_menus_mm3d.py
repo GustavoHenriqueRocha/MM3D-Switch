@@ -11,6 +11,11 @@ PT: falas do jogo (eus-ptbr.gmsg) e glossário/manual PT; nomes de lugar vêm da
 Ficam como estão: o que é igual em PT (Máscaras, Mapa, Final, Normal, Alto, Pág. 1, Eventos, Copiar, Página, Ver),
 os ordinais (1.°, 2.°: decisão na pesquisa) e o aviso do botão HOME da tela de início.
 """
+# Títulos da lista do popup (Digite seu nome, Apagar/Copiar/Escolher arquivo, Dica em vídeo/foto): o pane do título
+# mostra só x 2..143 da textura (o maior espanhol, "Escribe tu nombre", vai de 3 a 143). O PT que passava disso
+# saía cortado no jogo ("Escolher arquivc", print do Switch de 25/11).
+JANELA_LISTA_POPUP = (2, 143)
+
 # HUD do botão de ação: grade de 64 x 18 px a partir de y=93 (como o hud_all00 do OoT3D); colunas na ordem das
 # células do inglês (Attack, Check, Barrier, ...), que é a mesma do espanhol
 HUD_ACAO = [
@@ -49,9 +54,9 @@ LOTE = {
         (68, 10, 85, 24, 'Sim', {'livre': (22, 130), 'grade': 'botao'}), (173, 10, 220, 24, 'Apagar', {'livre': (142, 248), 'grade': 'botao'}),
         (67, 46, 89, 60, 'Não', {'livre': (60, 128), 'grade': 'botao'}), (166, 45, 228, 62, 'Não usar', {'livre': (142, 248), 'grade': 'botao'}),
         (179, 81, 228, 96, 'Sair', {'livre': (179, 246), 'grade': 'botao'}),
-        (3, 115, 143, 133, 'Digite seu nome', {'livre': (0, 150), 'grade': 'lista', 'alinhar': 'esq'}), (3, 139, 127, 157, 'Apagar arquivo', {'livre': (0, 150), 'grade': 'lista', 'alinhar': 'esq'}),
-        (2, 163, 128, 184, 'Copiar arquivo', {'livre': (0, 150), 'grade': 'lista', 'alinhar': 'esq'}), (3, 187, 122, 208, 'Escolher arquivo', {'livre': (0, 150), 'grade': 'lista', 'alinhar': 'esq'}),
-        (27, 210, 125, 232, 'Dica em vídeo', {'livre': (27, 150), 'grade': 'lista', 'alinhar': 'esq'}), (27, 235, 115, 256, 'Dica em foto', {'livre': (27, 150), 'grade': 'lista', 'alinhar': 'esq'}),
+        (3, 115, 143, 133, 'Digite seu nome', {'livre': JANELA_LISTA_POPUP, 'grade': 'lista', 'alinhar': 'esq'}), (3, 139, 127, 157, 'Apagar arquivo', {'livre': JANELA_LISTA_POPUP, 'grade': 'lista', 'alinhar': 'esq'}),
+        (2, 163, 128, 184, 'Copiar arquivo', {'livre': JANELA_LISTA_POPUP, 'grade': 'lista', 'alinhar': 'esq'}), (3, 187, 122, 208, 'Escolher arquivo', {'livre': JANELA_LISTA_POPUP, 'grade': 'lista', 'alinhar': 'esq'}),
+        (27, 210, 125, 232, 'Dica em vídeo', {'livre': (27, JANELA_LISTA_POPUP[1]), 'grade': 'lista', 'alinhar': 'esq'}), (27, 235, 115, 256, 'Dica em foto', {'livre': (27, JANELA_LISTA_POPUP[1]), 'grade': 'lista', 'alinhar': 'esq'}),
         (154, 154, 236, 168, 'Sobrescrever', {'livre': (152, 250), 'grade': 'botao'})],
     'parts.ctxb': [(9, 81, 89, 93, 'Dia todo', {'livre': (0, 95), 'grade': 'p'}),
                    (14, 98, 179, 112, 'Amanhecer do Segundo Dia', {'livre': (4, 190), 'grade': 'p'}),

@@ -293,5 +293,15 @@ class Mm3dMenu(unittest.TestCase):
         self.assertEqual(_traco(lambda x, y: (x, y) in cheio, 0, 10, [0]), 3)  # sequências de 2 e 4
 
 
+    def test_titulos_do_popup_cabem_no_pane(self):
+        from lote_menus_mm3d import JANELA_LISTA_POPUP, LOTE
+        j0, j1 = JANELA_LISTA_POPUP
+        lista = [r for r in LOTE['menu_popup_parts00.ctxb'] if r[5].get('grade') == 'lista']
+        self.assertEqual(len(lista), 6)
+        for x0, y0, x1, y1, pt, op in lista:
+            l0, l1 = op['livre']
+            self.assertTrue(j0 <= l0 and l1 <= j1, f'{pt}: livre {op["livre"]} fora do pane {JANELA_LISTA_POPUP}')
+
+
 if __name__ == '__main__':
     unittest.main()
