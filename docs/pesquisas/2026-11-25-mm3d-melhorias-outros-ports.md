@@ -234,3 +234,15 @@ Rejeitado:
   12 deles no backend deko3d (onde estão a Tael e o quadro 16:9 do MM3D) e 4 no PT-BR.
 - A fastmem (07c27f8d, e0427212) também vem dessa linha: fora do MM3D.
 - Decisão pendente do Gustavo: merge inteiro, ou seguir sem o John e ir para o gerador (VFP nativo).
+
+## Rodada 2: gerador + flags de PGO (25/11, decisão do Gustavo: sem o John por ora)
+- `ctr_convert.py` repassa `--native-vfp-aarch64 --vfp-zero-aware --lean-stack` ao gerador (8694ef81, 7933ad71);
+  PGO com `-fno-profile-values` nos dois lados e `-fprofile-correction` no uso (d8688db1).
+- C++ regerado no notebook (232 s) das mesmas entradas do C++ da NRO com PGO (functions.json e
+  aot_program.json com o mesmo md5 no notebook e no Ryzen), com o manifesto de shards anterior: 21943 funções,
+  1775465 instruções e 256 shards, como antes. Contagem nos shards: `Oot3dVfpMultiply` em software
+  43346 → 0; `Oot3dVfpZeroAwareMultiply` 27924, `...MultiplyAccumulate` 12342, `...Add` 8662,
+  `...Subtract` 7718, `Oot3dVfpNativeFromSigned` 10974, `...Compare` 7940. Pasta `~/oot3d-work/conv/mm3d-vfp/cpp`
+  (no Ryzen `/root/agentes/conv/mm3d-vfp/cpp`, md5 do generated.cpp 2ad16b58).
+- A fastmem fica de fora: vem da linha do John (ver acima).
+- Próximo: NRO de coleta, tour de 183 acks, NRO com PGO, tour contra a 3ed1389c (29,2 fps, guest 27,21 ms).
