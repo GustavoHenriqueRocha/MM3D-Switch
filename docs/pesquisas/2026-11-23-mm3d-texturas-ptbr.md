@@ -129,7 +129,7 @@ aviso do HOME); `btn_return`, `menu_common_parts00/01`, `menu_popup_parts00` (S�
 - **Correção:** `JANELA_LISTA_POPUP = (2, 143)` em `lote_menus_mm3d.py`; teste
   `test_titulos_do_popup_cabem_no_pane` (falhou antes com "Digite seu nome: livre (0, 150)", passa depois). Regerado
   só o menu: das 20 texturas só `menu_popup_parts00` mudou; "Escolher arquivo" agora termina em 141. `romfs-ptbr.bin`
-  cad8a10c… → 7a1580e7… (11 136 bytes num trecho de 38 KB). Cópia do antes em
+  cad8a10c… → 7a1580e7… (11 136 bytes num trecho de 38 KB). Conferido no console pelo Gustavo em 25/11 (NRO 3ed1389c): título sem corte. Cópia do antes em
   `~/oot3d-work/conv/mm3d-ptbr/backup-20261125-popup/`.
 - **Em aberto:** o corte à esquerda (o "E") é outro defeito: no print o título começa ~16 px antes do quadro nativo,
   além da margem do 16:9 (~13 px); em 23/11, no quadro nativo, o "E" aparecia. Não investigado.
