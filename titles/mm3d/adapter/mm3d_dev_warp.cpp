@@ -112,8 +112,10 @@ void Mm3dDevWarp::Observe(a32::MemoryBus& memory, std::uint32_t playState) {
     if (playState == 0U || Read<std::uint8_t>(memory, playState + G::type) != kStatePlay) return;
     mSeen.Scene = Read<std::uint16_t>(memory, playState + G::scene);
     mSeen.StateFrame = Read<std::uint32_t>(memory, playState + G::frame_counter);
-    mSeen.Gameplay = (mSeen.Entrance & 0xFE00U) != kMm3dCutsceneSceneEntrance;
-    if (const auto player = Read<std::uint32_t>(memory, playState + kPlayPlayerActor); player != 0U) {
+    const auto player = Read<std::uint32_t>(memory, playState + kPlayPlayerActor);
+    // A tela-título também roda em Play (entrada 0xD800, cena 0x6F), mas sem o Link.
+    mSeen.Gameplay = (mSeen.Entrance & 0xFE00U) != kMm3dCutsceneSceneEntrance && player != 0U;
+    if (player != 0U) {
         for (std::uint32_t i = 0; i < 3U; ++i)
             mSeen.Position[i] = Read<float>(memory, player + Mm3dRestoration::Layout::act_Actor::pos__pos + 4U * i);
     }

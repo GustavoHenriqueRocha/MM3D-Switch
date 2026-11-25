@@ -68,13 +68,17 @@ class ByteMemory final : public a32::MemoryBus {
 
 constexpr std::uint32_t kPlay = 0x08100000U;
 
-// Um quadro em Play: tipo 4, cena, frame_counter e a entrada do save.
-void Play(ByteMemory& memory, std::uint16_t entrance, std::uint32_t frame) {
+constexpr std::uint32_t kPlayer = 0x08200000U;
+
+// Um quadro em Play: tipo 4, cena, frame_counter, a entrada do save e o ator do
+// jogador (a tela-título também é Play, mas sem o Link).
+void Play(ByteMemory& memory, std::uint16_t entrance, std::uint32_t frame, bool player = true) {
     memory.Bytes[kPlay + G::type] = 4U;
     memory.Bytes[kPlay + G::scene] = 0x6FU;
     memory.Bytes[kPlay + G::scene + 1U] = 0U;
     memory.Write32(kPlay + G::frame_counter, frame);
     memory.Write32(kMm3dCommonData + kMm3dCommonEntrance, entrance);
+    memory.Write32(kPlay + G::actors__lists + 2U * 0xCU + 4U, player ? kPlayer : 0U);
 }
 
 void RequestWaitsForGameplay() {
@@ -89,6 +93,19 @@ void RequestWaitsForGameplay() {
     warp.Advance(memory, kPlay);
     Require(warp.Phase() == Mm3dDevWarpPhase::Waiting && memory.Writes == 0U, "gravou na abertura");
     Require(!warp.Observation().Gameplay, "abertura contou como jogo");
+}
+
+// Console 25/11 (acks.sem-save.jsonl): a tela-título roda em Play com a entrada
+// 0xD800, cena 0x6F e sem jogador; o lab contava como jogo e o tour seguia sem save.
+void TitleScreenIsNotGameplay() {
+    ByteMemory memory;
+    Mm3dDevWarp warp;
+    warp.Request(0x5400U);
+    Play(memory, 0xD800U, 400U, false);
+    memory.Writes = 0;
+    warp.Advance(memory, kPlay);
+    Require(!warp.Observation().Gameplay, "tela-título contou como jogo");
+    Require(warp.Phase() == Mm3dDevWarpPhase::Waiting && memory.Writes == 0U, "gravou na tela-título");
 }
 
 void RequestWritesThePracticeToolsFields() {
@@ -136,8 +153,7 @@ void ObservationReadsThePlayer() {
     ByteMemory memory;
     Mm3dDevWarp warp;
     Play(memory, 0xD800U, 1U);
-    constexpr std::uint32_t player = 0x08200000U;
-    memory.Write32(kPlay + G::actors__lists + 2U * 0xCU + 4U, player);
+    constexpr std::uint32_t player = kPlayer;
     memory.Write32(player + 0x24U, 0x42C80000U); // 100.0f
     memory.Write32(player + 0x28U, 0xC1200000U); // -10.0f
     warp.Advance(memory, kPlay);
@@ -160,11 +176,12 @@ void AreasAreUniqueGameplayEntrances() {
 
 int main() {
     RequestWaitsForGameplay();
+    TitleScreenIsNotGameplay();
     RequestWritesThePracticeToolsFields();
     ArrivesOnlyInTheNewScene();
     OtherEntranceTimesOut();
     ObservationReadsThePlayer();
     AreasAreUniqueGameplayEntrances();
-    std::cout << "mm3d_dev_warp_tests: 6/6\n";
+    std::cout << "mm3d_dev_warp_tests: 7/7\n";
     return 0;
 }

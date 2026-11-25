@@ -130,6 +130,13 @@ GUARDS = [
           r'(?://[^\n]*\s+)*mm3dDevWarp = std::make_shared<Oot3dNativeGame::Mm3dDevWarp>\(\);\s+'
           r'#elif defined\(TRIAEVUM_DEVELOPER_TOOLS\)\s+devWarp = std::make_shared<Oot3dNativeGame::DevWarpRuntime>\(',
           "oot3d_mm3d_dev_warp_tests"),
+    # --- 25/11: tour do MM3D "não rodou" (acks.sem-save.jsonl) ---
+    # A tela-título do MM3D roda em Play (entrada 0xD800, cena 0x6F) sem o ator do jogador;
+    # o lab a contava como jogo. "Em jogo" exige o jogador.
+    Guard("tour do MM3D contava a tela-título como jogo (Play sem o Link)",
+          "titles/mm3d/adapter/mm3d_dev_warp.cpp",
+          r'mSeen\.Gameplay = \(mSeen\.Entrance & 0xFE00U\) != kMm3dCutsceneSceneEntrance && player != 0U;',
+          "oot3d_mm3d_dev_warp_tests (TitleScreenIsNotGameplay)"),
     # --- 08/11: "cannot replace TopScreen UI config: File exists" ao salvar uma opção ---
     # O FS do Horizon recusa rename() por cima de arquivo existente (EEXIST); o gravador do
     # TopScreen (e o do cache) só tinham o rename POSIX. Uma troca para todos os gravadores
