@@ -224,3 +224,13 @@ Rejeitado:
 - Se alguma thread do MM3D pede o processor 1 (decide o item 9).
 - Se o MM3D faz read-back de cópia de textura (item 13) e se usa clamp-to-border fora do tour (item 15).
 - A fastmem com o Thumb do MM3D e com as regiões de memória do MM3D (o John só testou o OoT3D).
+
+## Custo de trazer os caminhos rápidos do John (25/11, depois do PGO)
+- Os 6 commits (7fcbbef6, 3c819d5e, 5ee45f23, 1ff04ef2, 5901e96b, 9eb475dd) não entram sozinhos: dependem de
+  163 commits anteriores do John (a captura por delta, `oot3d_native_pica_capture_delta.cpp`, não existe no
+  MM3D). Simulação com `git merge-tree --merge-base=<c>^ HEAD <c>`: 1, 3, 7, 10, 9 e 12 conflitos.
+- O merge já resolvido do OoT3D (60900e50, testado no console) traria 302 commits (227 do John), 617
+  arquivos, +102 743/−10 880 linhas; `git merge-tree --write-tree HEAD 60900e50`: 34 arquivos em conflito,
+  12 deles no backend deko3d (onde estão a Tael e o quadro 16:9 do MM3D) e 4 no PT-BR.
+- A fastmem (07c27f8d, e0427212) também vem dessa linha: fora do MM3D.
+- Decisão pendente do Gustavo: merge inteiro, ou seguir sem o John e ir para o gerador (VFP nativo).
