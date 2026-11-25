@@ -246,3 +246,21 @@ Rejeitado:
   (no Ryzen `/root/agentes/conv/mm3d-vfp/cpp`, md5 do generated.cpp 2ad16b58).
 - A fastmem fica de fora: vem da linha do John (ver acima).
 - Próximo: NRO de coleta, tour de 183 acks, NRO com PGO, tour contra a 3ed1389c (29,2 fps, guest 27,21 ms).
+
+### Resultado da rodada 2 no console (25/11, 15:31-15:45): REJEITADA
+- NRO 7eac29e8 (C++ com `--native-vfp-aarch64 --vfp-zero-aware --lean-stack`, PGO da coleta nova 183/183 com
+  `-fno-profile-values`/`-fprofile-correction`) contra a 3ed1389c, mesmo tour, mesmo clock (1785/614, portátil):
+  fps global 29,2 → 22,5; p10 27,5 → 19,9; mínimo 24,8 → 17,6; guest (perf_report) 26,57 → 42,35 ms;
+  guest médio das 45 áreas 27,21 → 43,90 ms (+61%), as 45 piores (Road to Southern Swamp 25,70 → 50,12,
+  East Clock Town 25,59 → 48,85). `~/oot3d-work/bench/mm3d-vfpuse-tour`.
+- Hipótese (não medida): as operações VFP não escrevem FPCR, mas cada saída do caminho rápido troca o FPCR
+  duas vezes (`Oot3dGuestFpSlowPathScope` no acesso lento à memória, `oot3d_native_a32_memory.h:458,493`;
+  `Oot3dGuestFpHostCallScope` nas chamadas ao runtime, `oot3d_native_whole_aot_runtime.h:350-748`). O MM3D
+  não tem fastmem (quase todo acesso é lento) e roda o Thumb no runtime decodificado; o OoT3D tem as duas
+  coisas a favor. Não separado: o quanto vem do VFP e o quanto do `-fno-profile-values`/`--lean-stack`.
+- Gustavo (25/11): "a gente já testou isso no oot3d e ele ficou ruim também". Sem registro achado (git log,
+  docs/pesquisas, SWITCH_PORT.md, memória): o produto do OoT3D é gerado com as três opções desde 18/10
+  (SWITCH_PORT.md:343,384). Em aberto: A/B do VFP nativo no OoT3D no console.
+- Decisão: o MM3D fica com o C++ sem essas opções (o da 3ed1389c); no Switch voltou a 3ed1389c, a 7eac29e8 saiu
+  (cópia em `~/oot3d-work/conv/mm3d-vfp-pgouse`). Não religar o VFP nativo no MM3D sem a fastmem e sem medir
+  a troca de FPCR.
