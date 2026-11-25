@@ -102,6 +102,8 @@ Relatório de agente/workflow também vai para lá, depois de verificado.
 
 Formato: sintoma → causa → o que fazer. Detalhe em `docs/pesquisas/` e nos commits citados.
 
+- **Build do Switch falha só no link, depois de compilar tudo** ("environment variable 'DEVKITPRO' not defined") → o ninja foi chamado direto (ssh/WSL) sem o ambiente que o `scripts/switch/build-mm3d.sh` exporta → exporte `DEVKITPRO=/opt/devkitpro` antes do ninja ou use o script; os objetos ficam, o link refaz em segundos (25/11, PGO do MM3D).
+
 - **Limpar `.claude/worktrees` em massa leva junto o deko3d** → os worktrees vivos (`deko3d`, `mk7`,
   `ctr-discover`) ficam na mesma pasta que os `agent-*`, e muitos worktrees velhos estavam em HEAD solta
   com commit que não existia em nenhum branch. → Limpe só `agent-*`; antes, `git branch -a --contains`
