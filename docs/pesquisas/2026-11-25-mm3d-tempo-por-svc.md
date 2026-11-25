@@ -63,3 +63,9 @@ Tour 183/183, sessão 30: 29,7 fps, total 33,68 ms; captura PICA dentro do guest
   lista + percurso do frontend. O MemoryFill é 0,8 ms (um por quadro a 709 µs), bem menor que no SM3DL.
 - Nesta rodada a fila inteira deu 5,87 ms contra 7,01 na anterior (mesmo código fora do contador): a medida oscila.
 - Próximo: separar dentro do SubmitCommandList a leitura da lista e o frontend.
+
+## Leitura × frontend da lista PICA (63098937, NRO 7a557100, sessão 31)
+Tour 183/183, 29,6 fps (p10 29,0, mín 26,0), total 33,75 ms, 49,5 perdidas; igual à 916f710d dentro da oscilação.
+SubmitCommandList 4,922 ms/quadro (22,9 listas, 215 µs cada) = leitura 0,248 ms + frontend 4,494 ms.
+Conclusão: copiar a lista do guest não pesa; o alvo é o percurso do frontend (decodificação PICA + captura de 1,8 ms),
+onde estão a tabela de despacho da lista e os snapshots rápidos do John (item 2 do levantamento).
