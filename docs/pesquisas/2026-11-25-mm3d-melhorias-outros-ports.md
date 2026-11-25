@@ -138,6 +138,23 @@ Itens pequenos, sem prioridade:
     não como ferramenta nova.
   - M. PARCIAL.
 
+### Situação no OoT3D (conferido em 25/11, pergunta do Gustavo)
+
+"Roda no OoT3D" não quer dizer "medido isolado". Conferido com `git merge-base --is-ancestor` na `gustavo/integra-john-2`
+(linha das versões 1.0.x) e em `0633181:docs/pesquisas/2026-11-13-queda-guest-span-vfp.md:19-40`:
+
+| Item | Roda no OoT3D | Medido isolado no console |
+|---|---|---|
+| 1. Caminhos rápidos do John | sim (1ff04ef2, 3c819d5e na integra-john-2) | sim: desligados, Market guest máx 19,36 contra 14,9 ms (13/11) |
+| 2. Opções do gerador | sim (manifest do OoT3D) | não: só o lean-stack no qemu (−20,8% de stores de pilha) |
+| 3. Fastmem | sim (07c27f8d; dentro da v1.0.2, 2aea548a) | não: só a estimativa da fonte (7–10%) |
+| 4. Perfilador | sim (faixa do OoT3D) | não se aplica |
+| 5. Flags de PGO do nfsmw/Dusk | não | não |
+| Dusk (malloc direto, swap interval 2, wake quieto, staging) | não | não |
+
+Decisão do Gustavo (25/11): o que for medido primeiro no MM3D volta para teste no OoT3D. Vale para os itens 5 e do
+Dusk, que nunca rodaram, e para a medida isolada dos itens 2 e 3, que rodam no OoT3D sem número próprio.
+
 ## Decisão e alternativas rejeitadas
 
 Decisão proposta (nada aplicado):
