@@ -24,7 +24,7 @@ elseif(TRIAEVUM_SWITCH_PRODUCT STREQUAL "mm3d")
     set(TRIAEVUM_SWITCH_SD_DIR "/switch/mm3dre")
     set(TRIAEVUM_SWITCH_NACP_NAME
         "The Legend of Zelda: Majora's Mask 3D Recompiled")
-    set(TRIAEVUM_SWITCH_NACP_AUTHOR "TriAevum contributors")
+    set(TRIAEVUM_SWITCH_NACP_AUTHOR "Gustavo Henrique Rocha & TriAevum contributors")
     set(TRIAEVUM_SWITCH_NACP_VERSION "0.1.0")
     set(TRIAEVUM_SWITCH_ICON
         "${CMAKE_CURRENT_SOURCE_DIR}/res/switch/mm3d/icon.jpg")

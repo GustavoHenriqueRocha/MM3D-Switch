@@ -990,6 +990,10 @@ GUARDS = [
           r'if\(TRIAEVUM_SWITCH_PRODUCT STREQUAL "oot3d"\)\s+set\(TRIAEVUM_SWITCH_SD_DIR "/switch/oot3dre"\)'
           r'(?:(?!add_compile_definitions).)*?elseif\(TRIAEVUM_SWITCH_PRODUCT STREQUAL "mm3d"\)',
           "tests/switch/test_produto_mm3d.py (test_oot3d_padrao_nao_muda_nada)"),
+    Guard("MM3D: o menu do Sphaira mostra o Gustavo como autor do port (pedido dele, 26/11)",
+          "CMake/oot3d/switch_product.cmake",
+          r'STREQUAL "mm3d"\)(?:(?!endif).)*?set\(TRIAEVUM_SWITCH_NACP_AUTHOR "Gustavo Henrique Rocha & TriAevum contributors"\)',
+          "NACP da NRO (author); o OoT3D leva o mesmo crédito desde 69d4297c"),
     Guard("MM3D: o NRO dele não importa dump do OoT3D nem usa o argv do OoT3D (TopScreen, fps60)",
           "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
           r'#if !defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)\s+if \(argc <= 1\) \{\s+if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)'
