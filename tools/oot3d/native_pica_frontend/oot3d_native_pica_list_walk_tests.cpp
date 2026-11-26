@@ -225,19 +225,12 @@ void RunEveryRegister(bool inPlace) {
             const uint32_t seed = id * 16U + mask;
             for (int shape = 0; shape < 3; ++shape) {
                 std::vector<uint32_t> list;
-                // O setup do uniform (0x290/0x2C0) fica em float24: trocar de
-                // float32 para float24 com 3 palavras na fila passa do vetor de 4
-                // nos dois percursos (o == de ApplyShaderStageRegisterSideEffects;
-                // o Azahar usa >=), e o jogo não faz isso.
-                const bool touchesSetup = (id <= 0x290U && id + 3U >= 0x290U) ||
-                                          (id <= 0x2C0U && id + 3U >= 0x2C0U);
-                const uint32_t keep = touchesSetup ? 0x7FFFFFFFU : 0xFFFFFFFFU;
                 if (shape == 0) {
-                    Command(list, id, mask, false, {(0x9E3779B9U ^ seed) & keep});
+                    Command(list, id, mask, false, {0x9E3779B9U ^ seed});
                 } else {
                     Command(list, id, mask, shape == 2,
-                            {(0x01020304U + seed) & keep, (0xA5A5A5A5U ^ seed) & keep,
-                             (0x3C3C0F0FU + seed) & keep, (0x7F800001U ^ seed) & keep});
+                            {0x01020304U + seed, 0xA5A5A5A5U ^ seed, 0x3C3C0F0FU + seed,
+                             0x7F800001U ^ seed});
                 }
                 Command(list, 0x22E, 0xF, false, {1U});
                 CompareAfterList(reference, fast, list,
@@ -255,9 +248,6 @@ void RunEveryRegister(bool inPlace) {
 void RunStreams(uint32_t seed, bool inPlace, size_t* totalWords, size_t* totalDraws) {
     JumpTargets targets;
     std::mt19937 random(seed);
-    // Um modo de uniform por sequência (ver RunEveryRegister): a troca só vai
-    // de float24 (o inicial) para o modo da sequência.
-    const uint32_t floatMode = (seed & 2U) != 0U ? 0x80000000U : 0U;
     const auto next = [&random](uint32_t bound) {
         return static_cast<uint32_t>(random() % bound);
     };
@@ -265,7 +255,7 @@ void RunStreams(uint32_t seed, bool inPlace, size_t* totalWords, size_t* totalDr
     for (uint32_t target = 0; target < 2U; ++target) {
         std::vector<uint32_t> words;
         Command(words, static_cast<uint16_t>(0x100U + target), 0xF, false, {seed + target});
-        Command(words, 0x2C0, 0xF, false, {floatMode | target});
+        Command(words, 0x2C0, 0xF, false, {0x80000000U | target});
         Command(words, 0x2C1, 0xF, false, {1U, 2U, 3U, 4U});
         Command(words, 0x22E, 0xF, false, {1U});
         targets[0x08000000U + target * 0x1000U] = words;
@@ -291,7 +281,7 @@ void RunStreams(uint32_t seed, bool inPlace, size_t* totalWords, size_t* totalDr
                 const uint16_t base = next(4U) == 0U ? 0x280U : 0x2B0U;
                 if (next(3U) == 0U) {
                     Command(list, static_cast<uint16_t>(base + 0x10U), 0xF, false,
-                            {floatMode | next(0x80U)});
+                            {(next(2U) ? 0x80000000U : 0U) | next(0x80U)});
                 }
                 const bool grouped = next(6U) == 0U;
                 const uint32_t extra = grouped ? next(8U) : next(64U);
@@ -341,9 +331,7 @@ void RunStreams(uint32_t seed, bool inPlace, size_t* totalWords, size_t* totalDr
                 const uint16_t id = static_cast<uint16_t>(next(8U) == 0U ? random() : next(0x300U));
                 const uint32_t extra = next(3U) == 0U ? next(20U) : 0U;
                 const bool grouped = next(2U) == 0U;
-                const uint32_t last = grouped ? id + extra : id;
-                if (id == 0x23CU || id == 0x23DU || (id <= 0x290U && last >= 0x290U) ||
-                    (id <= 0x2C0U && last >= 0x2C0U)) {
+                if (id == 0x23CU || id == 0x23DU) {
                     continue;
                 }
                 std::vector<uint32_t> values(extra + 1U);
@@ -369,9 +357,40 @@ void RunStreams(uint32_t seed, bool inPlace, size_t* totalWords, size_t* totalDr
     }
 }
 
+// O modo do uniform troca de float32 para float24 com 3 palavras na fila: a
+// próxima palavra completa o vetor (Azahar pica.cpp: float_regs_counter >= 3),
+// a fila zera e o setup avança. Com == a fila passava de 4 e escrevia fora do
+// vetor (2026-11-26-mm3d-percurso-lista.md).
+void RunUniformModeSwitch() {
+    const JumpTargets targets;
+    for (const bool fastWalk : {false, true}) {
+        Walker walker(fastWalk, true, targets);
+        std::vector<uint32_t> list;
+        Command(list, 0x2C0, 0xF, false, {0x80000005U});
+        Command(list, 0x2C1, 0xF, false, {0x11111111U, 0x22222222U, 0x33333333U});
+        Command(list, 0x2C0, 0xF, false, {0x00000007U});
+        Command(list, 0x2C1, 0xF, false, {0x44444444U});
+        Oot3dGspCommandPacket packet;
+        packet.Control = 1U;
+        packet.Parameters[0] = kListAddress;
+        packet.Parameters[1] = static_cast<uint32_t>(list.size() * 4U);
+        std::string error;
+        Require(walker.Frontend->SubmitGspCommand(packet, list, &error),
+                "troca de modo do uniform: lista recusada: " + error);
+        const auto state = walker.Frontend->CaptureState();
+        Require(state["vertex_uniform_queue"]["count"] == 0U,
+                std::string("troca de modo do uniform: a fila não zerou (") +
+                    (fastWalk ? "rápido" : "palavra a palavra") + "), count " +
+                    state["vertex_uniform_queue"]["count"].dump());
+        Require((walker.Frontend->ReadPicaRegister(0x2C0).value_or(0U) & 0x7FU) == 8U,
+                "troca de modo do uniform: o setup não avançou para o 8");
+    }
+}
+
 }  // namespace
 
 int main() {
+    RunUniformModeSwitch();
     RunEveryRegister(true);  // o caminho do console (config/offload_capture)
     size_t words = 0;
     size_t draws = 0;
