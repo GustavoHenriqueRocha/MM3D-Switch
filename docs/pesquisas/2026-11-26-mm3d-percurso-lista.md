@@ -41,6 +41,9 @@ Para onde vai o resto (~2,7 ms) e como cortar sem mudar o resultado?
 ## Em aberto
 - O ganho no console. Medir pelo tour com `config/svc_profile` (chave "gsp SubmitCommandList frontend",
   4,494 ms na 7a557100) e pelo `guest` do perf.
-- Falha antiga fora deste escopo: em `ApplyShaderStageRegisterSideEffects` a fila de uniform completa
-  com `==`. Se o modo trocar de float32 para float24 com 3 palavras na fila, a escrita passa do vetor de
-  4 (o Azahar usa `>=`). Os dois percursos fazem igual, e o jogo não faz essa troca. O teste evita o caso.
+- Falha antiga, corrigida em commit separado (pedido do Gustavo, 26/11): em
+  `ApplyShaderStageRegisterSideEffects` a fila de uniform completava com `==`. Se o modo trocasse de
+  float32 para float24 com 3 palavras na fila, a escrita passava do vetor de 4. Agora usa `>=`, como o
+  Azahar (`float_regs_counter >= 3`): a próxima palavra fecha o vetor e a fila zera. O teste
+  `RunUniformModeSwitch` falhou antes (fila em 4) e passa depois; o gerador do teste de exatidão voltou a
+  trocar o modo à vontade. O jogo não faz essa troca, então o resultado no MM3D e no OoT3D não muda.
