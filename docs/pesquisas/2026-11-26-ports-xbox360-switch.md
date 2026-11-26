@@ -55,6 +55,30 @@ Os repositórios se dividem em três famílias.
 | 7 | **Armadilhas do console**. Um depth target menor que o color target corta o draw no Maxwell, e o Ryujinx não mostra. Antes de comparar renderers, prove que cada um desenha (print + contagem de draws no quadro apresentado): o "NVK mais rápido" deles não desenhava nada. | Thorhax 01 §5 e §8 | — | Já aprendemos o segundo no DS2 (tela preta sem `.dkp`, 19/11). |
 | 8 | **SD**. Indexar as pastas graváveis pela listagem (`fsDirRead`), sem `stat` por arquivo, e truncar o arquivo existente em vez de apagar e criar. | Thorhax 03 §4 | montagem 216–570 → 5–6 ms; escrita 18–31 → 9–23 ms | Só se houver pico na hora de salvar (hitches.txt). |
 
+## Conferência com o MM3D (pedido "aplicar as mudanças", 26/11)
+Antes de mexer no código, conferi os números do MM3D no `~/oot3d-work/bench/mm3d-listprof-tour/perf.txt`
+(NRO 7a557100, 2042 linhas `threads:`):
+- `game_cpu` chega a 99,8%. Na sessão do tour fica em ~93%, e é a thread do jogo, sozinha no núcleo 0.
+- No núcleo 2, `render_cpu` fica entre 16 e 17%.
+- No núcleo 1, `plan_cpu` fica em ~19%, mais `audio_cpu` e `sdl_audio_cpu`, que somadas chegam a 2,8% no máximo.
+- `service_cpu` chega a 0,3% no máximo.
+- `capture_hash_kb` vai até 15 KB por quadro, e `hitch_shader` fica em 0 em todo o arquivo.
+
+Conclusão: nenhuma das técnicas resolve o limite de hoje, que é a thread do jogo ocupando o núcleo 0.
+- **Item 1:** os núcleos 1 e 2 já passam ~80% do tempo ociosos. Pôr áudio e serviços no núcleo 3 tira menos de
+  3% de um núcleo que já sobra. A lição dos 0,4 núcleo do Banjo não vale aqui: o áudio do MM3D é HLE e barato.
+  Também não é preciso escrever NPDM: o Sphaira faz forwarder de 3 ou 4 núcleos desde 204fddee (13/08,
+  `npdm_kernel_flags` em `source/owo.cpp`, HEAD 85249671), e o "core launch" (`prepare_core_launch`) abre a NRO
+  com 4 núcleos sem forwarder.
+- **Item 2:** as threads do guest rodam no nosso escalonador, dentro da thread do jogo, e não como threads do
+  Horizon. A falta de fatia de tempo entre prioridades iguais não as atinge. Um laço de espera do guest
+  apareceria como custo no perfil do guest, não como fome entre threads.
+- **Itens 3 e 6:** o hash da captura é pequeno e não há pico de shader.
+
+Decisão: **nada aplicado no código**. O núcleo 3 só passa a valer se um trabalho sair da thread do jogo e os
+núcleos 1 e 2 lotarem. Hoje, o que tira trabalho dessa thread é o percurso rápido da lista (NRO d46d79f1,
+esperando o tour).
+
 ## DS2
 Há mais dois ports do DS2: o MajulaRecomp e o DS2_switch, ambos no NVK. Ninguém pôs o DS2 no reNut. No USF4, o
 reNut ganhou mais na render thread (18,6 → 2,8 ms) do que na GPU (9,3 → 8,4 ms a 720p). O nosso DS2 é limitado
@@ -67,8 +91,5 @@ pela GPU (36,4 ms, 19/11), então trocar o renderer pelo reNut não fecha os 30 
   MM3D não tem esse problema.
 
 ## Em aberto
-- O item 1 precisa de três coisas:
-  - medir quanto o áudio e a compilação de shader ocupam hoje nos núcleos 0–2 do MM3D;
-  - a máscara real com o forwarder (`svcGetInfo(InfoType_CoreMask)`);
-  - o sim do Gustavo para o jogador abrir o jogo pelo forwarder.
-- O item 2 precisa de um perfil por thread do MM3D no console.
+- O item 1 volta se o MM3D passar a dividir o trabalho do jogo em mais threads e lotar os núcleos 1 e 2.
+- Ver se o Sphaira do console tem a opção de 4 núcleos (1.0.1 ou mais nova). Não conferido: o FTP está fora.
