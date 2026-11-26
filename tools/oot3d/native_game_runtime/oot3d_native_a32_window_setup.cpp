@@ -1009,6 +1009,7 @@ void NativeA32WindowSession::Setup() {
   submissionQueue.SetLeanCapture(offload.Capture);
   submissionQueue.SetSubRectDisplayTransfers(titleProfile.SubRectDisplayTransfers);
   picaFrontend.SetInPlaceDrawPackets(offload.Capture);
+  picaFrontend.SetListWalkFast(Oot3dNativeGame::ReadNativeListWalkFast());
   picaPresentationScheduler.SetMoveFreeFinish(offload.Plan);
   // config/async_status_writes: heartbeat do boot-status.txt por uma thread
   // de serviço (oot3d_native_status_file.h).

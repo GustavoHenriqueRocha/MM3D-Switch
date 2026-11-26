@@ -397,6 +397,11 @@ class Oot3dNativePicaFrontend {
     void SetInPlaceDrawPackets(bool enabled) noexcept {
         mInPlaceDrawPackets = enabled;
     }
+    // config/list_walk_fast (2026-11-26-mm3d-percurso-lista.md): sem histórico
+    // de diagnóstico, a lista é percorrida com uma tabela de despacho por
+    // registrador e os comandos consecutivos em lote. Registradores, shaders,
+    // tabelas, filas, pacotes e composição ficam os mesmos.
+    void SetListWalkFast(bool enabled) noexcept { mListWalkFast = enabled; }
     void SetCommandBufferReader(Oot3dPicaCommandBufferReader reader) {
         mCommandBufferReader = std::move(reader);
     }
@@ -444,6 +449,12 @@ class Oot3dNativePicaFrontend {
         uint16_t registerId, uint32_t writeValue, uint16_t stageBase,
         Oot3dPicaShaderState& shader, PackedAttributeQueue& uniformQueue,
         bool mirrorToGeometryShader);
+    // config/list_walk_fast: as palavras extras de um comando consecutivo num
+    // registrador de dado de uniform float, como ApplyShaderStageRegisterSideEffects
+    // as tomaria uma a uma. False (nada escrito) quando a fila já tem um vetor
+    // inteiro no modo atual: aí vale o caminho palavra a palavra.
+    bool WriteFloatUniformBurst(uint16_t registerId, bool vertexStage,
+                                uint32_t mask, std::span<const uint32_t> words);
 
     Oot3dPicaPacketSink* mPacketSink = nullptr;
     Oot3dPicaCommandBufferReader mCommandBufferReader;
@@ -467,6 +478,7 @@ class Oot3dNativePicaFrontend {
     size_t mHardwareWriteCount = 0;
     bool mDiagnosticHistoryEnabled = true;
     bool mInPlaceDrawPackets = false;
+    bool mListWalkFast = false;
     Oot3dPicaCompositionDomain mCommandListCompositionDomain =
         Oot3dPicaCompositionDomain::Unknown;
     uint32_t mCompositionSpanCommandListAddress = 0;
