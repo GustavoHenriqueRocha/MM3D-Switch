@@ -88,6 +88,23 @@ inline NativeOffloadOptions ReadNativeOffloadOptions() {
     return options;
 }
 
+// config/list_walk_fast (2026-11-26-mm3d-percurso-lista.md): a lista PICA é
+// percorrida com tabela de despacho e comandos consecutivos em lote. Switch:
+// sem o arquivo = ligado, "0" = palavra a palavra. Desktop:
+// TRIAEVUM_LIST_WALK_FAST=1 (desligado sem ela).
+inline bool ReadNativeListWalkFast() {
+#if defined(__SWITCH__)
+    std::ifstream input(TRIAEVUM_SWITCH_SD_ROOT "/config/list_walk_fast");
+    if (!input) return true;
+    std::string text;
+    std::getline(input, text);
+    return ParseOffloadSwitch(text);
+#else
+    const char* value = std::getenv("TRIAEVUM_LIST_WALK_FAST");
+    return value != nullptr && std::string_view(value) != "" && ParseOffloadSwitch(value);
+#endif
+}
+
 // Appends lines to one file from a service thread, in submission order.
 // Push never waits for the file: it takes a mutex the writer holds only to
 // pop (never during the write) and drops the line when the queue is full.
