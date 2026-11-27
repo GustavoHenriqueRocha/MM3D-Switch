@@ -210,14 +210,26 @@ GUARDS = [
     # O produto compilava a tela única (TRIAEVUM_MM3D_SINGLE_SCREEN=ON), mas o argv padrão do
     # NRO não passava --mm3d-single-screen: sem o Restoration, sem o GlobalContext do tour do
     # lab e com a tela de baixo no picture-in-picture. A camada de RomFS só vai se a pasta existir.
-    Guard("MM3D: o argv padrão do NRO liga a tela única e a camada de RomFS do SD (se a pasta existir)",
+    # 27/11: os mods de RomFS (o PT-BR em mods/ptbr) entraram antes da camada; os dois pares são
+    # opcionais e a camada continua só com a pasta.
+    Guard("MM3D: o argv padrão do NRO liga a tela única, os mods de RomFS e a camada de RomFS do SD (se a pasta existir)",
           "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
           r'#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\).*?std::array<char\*, \d+> homebrewArguments\{.*?'
           r'const_cast<char\*>\("--mm3d-single-screen"\),\s+'
+          r'const_cast<char\*>\("--romfs-mods"\),\s+'
+          r'const_cast<char\*>\(TRIAEVUM_SWITCH_SD_ROOT "/mods"\),\s+'
           r'const_cast<char\*>\("--title-romfs-layer"\),\s+'
           r'const_cast<char\*>\(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer"\),\s+\};.*?'
-          r'is_directory\(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer", [^)]*\)\)\s+homebrewArgumentCount -= 2;.*?#else',
+          r'homebrewArgumentCount = homebrewArguments\.size\(\) - 4;.*?'
+          r'keepPair\(homebrewArguments\.size\(\) - 4,\s+Oot3dNativeGame::ReadRomFsModsEnabled\(TRIAEVUM_SWITCH_SD_ROOT "/config"\) &&\s+'
+          r'std::filesystem::is_directory\(TRIAEVUM_SWITCH_SD_ROOT "/mods", layerError\)\);\s+'
+          r'keepPair\(homebrewArguments\.size\(\) - 2,\s+'
+          r'std::filesystem::is_directory\(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer", layerError\)\);.*?#else',
           "tests/switch/test_bug_guards.py"),
+    Guard("MM3D: mods de RomFS por baixo da camada da tela única (a camada vence), na ordem do nome da pasta",
+          "tools/oot3d/native_game_runtime/oot3d_romfs_mod_layers.h",
+          r'std::sort\(layers\.begin\(\), layers\.end\(\)\);.*?if \(!titleLayer\.empty\(\)\)\s+mods\.push_back\(titleLayer\);',
+          "oot3d_native_a32_romfs_layers_tests (TestModLayers)"),
     # --- 24/11: tour do lab no MM3D ---
     # O DevWarpRuntime do OoT3D (warp, painel F1, banco de entrada) grava o SaveContext do
     # OoT3D (0x00587958): no produto mm3d ele escreveria em memória errada. O MM3D usa o
@@ -1176,11 +1188,14 @@ GUARDS = [
           r'ApplyLoadedSavestateSettings\(runtime, applySettings\);\s+#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\).*?'
           r'if \(mm3dSingleScreen\) mm3dSingleScreen->StateRestored\(\);',
           "mm3d_window_session_tests (TestSettingsAndRestore)"),
-    Guard("[compatibilidade] camada de RomFS: só o MM3D monta, e a janela do OoT3D nem compila a camada",
+    # 27/11: os mods de RomFS (--romfs-mods) entram pela mesma porta e com a mesma restrição.
+    Guard("[compatibilidade] camada de RomFS e mods: só o MM3D monta, e a janela do OoT3D nem compila a camada",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
-          r'if \(!launch\.TitleRomFsLayerPath\.empty\(\)\) \{\s+#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\).*?'
+          r'if \(!launch\.TitleRomFsLayerPath\.empty\(\) \|\| !launch\.RomFsModsDirectory\.empty\(\)\) \{\s+'
+          r'#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\).*?'
           r'if \(titleProfile\.Kind != Oot3dNativeGame::CtrTitleKind::Mm3d\)\s+'
-          r'throw std::runtime_error\("--title-romfs-layer is MM3D-only"\);.*?'
+          r'throw std::runtime_error\("--title-romfs-layer/--romfs-mods are MM3D-only"\);.*?'
+          r'Oot3dNativeGame::RomFsLayerStack\(mods, launch\.TitleRomFsLayerPath\).*?'
           r'hostConfig\.RomFsLayers = built->File;',
           "oot3d_native_a32_romfs_layers_tests"),
     Guard("camada de RomFS: o arquivo RomFS do título é a camada inteira (offset 0, tamanho dela), também depois do savestate",

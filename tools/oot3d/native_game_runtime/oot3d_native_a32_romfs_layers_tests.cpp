@@ -1,5 +1,6 @@
 #include "oot3d_native_a32_romfs_layers.h"
 #include "oot3d_native_a32_romfs_overlay.h"
+#include "oot3d_romfs_mod_layers.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -190,6 +191,44 @@ void TestLayers(const std::filesystem::path& scratch) {
             "malformed base accepted");
 }
 
+// Mods de RomFS do jogador (sdmc:/switch/mm3dre/mods/<nome>/romfs/, o PT-BR do
+// MM3D em mods/ptbr/): camadas na ordem do nome da pasta, por baixo da camada da
+// tela única, que fica por último e vence. config/no_romfs_mods desliga.
+void TestModLayers(const std::filesystem::path& scratch) {
+    const auto mods = scratch / "mods";
+    WriteFile(mods / "ptbr" / "romfs" / "message" / "eu" / "eus.gmsg", "pt-br");
+    WriteFile(mods / "ptbr" / "romfs" / "layout" / "Joker.gar", "ptbr joker");
+    WriteFile(mods / "b_outro" / "romfs" / "message" / "eu" / "eus.gmsg", "b_outro");
+    WriteFile(mods / "a_primeiro" / "romfs" / "only_a.bin", "a");
+    WriteFile(mods / "sem_romfs" / "exefs" / "code.ips", "ignorado");
+    WriteFile(mods / "solto.txt", "ignorado");
+    WriteFile(mods / "c_arquivo" / "romfs", "romfs é arquivo, não pasta");
+    const auto found = FindRomFsModLayers(mods);
+    Require(found.size() == 3U, "three mod folders with romfs/");
+    Require(found.size() == 3U && found[0] == mods / "a_primeiro" / "romfs" && found[1] == mods / "b_outro" / "romfs" &&
+                found[2] == mods / "ptbr" / "romfs",
+            "mods sorted by folder name");
+    Require(FindRomFsModLayers(scratch / "nao_existe").empty(), "missing mods folder");
+
+    const auto title = scratch / "title-layer";
+    WriteFile(title / "layout" / "Joker.gar", "dekui joker");
+    const auto stack = RomFsLayerStack(found, title);
+    Require(stack.size() == 4U && stack.back() == title, "title layer last");
+    Require(RomFsLayerStack(found, {}).size() == 3U, "no title layer");
+    std::string error;
+    auto overlay = BuildNativeA32RomFsLayers(std::make_shared<MemoryFile>(EmptyRomFs()), stack, &error);
+    Require(overlay.has_value(), "mod overlay failed: " + error);
+    Require(Lookup(*overlay->File, u"/message/eu/eus.gmsg") == Bytes("pt-br"), "later mod folder wins");
+    Require(Lookup(*overlay->File, u"/layout/Joker.gar") == Bytes("dekui joker"), "title layer wins over mods");
+    Require(Lookup(*overlay->File, u"/only_a.bin") == Bytes("a"), "first mod applied");
+
+    const auto config = scratch / "config";
+    std::filesystem::create_directories(config);
+    Require(ReadRomFsModsEnabled(config), "mods on by default");
+    WriteFile(config / kRomFsModsOffConfigName, "");
+    Require(!ReadRomFsModsEnabled(config), "config/no_romfs_mods turns them off");
+}
+
 // With a real image (OOT3D_ROMFS_OVERLAY_IMAGE=path, level 3 at 0x1000): the
 // rebuilt metadata serves every file the base serves, byte for byte.
 void TestImage(const char* image, const std::filesystem::path& scratch) {
@@ -251,6 +290,7 @@ int main() {
         const auto scratch = std::filesystem::temp_directory_path() / "oot3d_romfs_layers_tests";
         std::filesystem::remove_all(scratch);
         TestLayers(scratch);
+        TestModLayers(scratch);
         if (const char* image = std::getenv("OOT3D_ROMFS_OVERLAY_IMAGE")) {
             TestImage(image, scratch);
         }
