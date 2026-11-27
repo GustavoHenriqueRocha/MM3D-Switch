@@ -28,6 +28,30 @@ class Guard:
 
 
 GUARDS = [
+    # --- 27/11: minimapa do MM3D pequeno no console ---
+    # O minimapa da tela única (dekui: minimap_scale 0,36 x escala do HUD 1,21) é do mesmo tamanho do
+    # Moonfall Curse do upstream (mesmo código); nos prints ele "sumia" porque o save não tinha o mapa.
+    # Fator próprio por cima do dekui em config/minimap_scale no SD, 1 por padrão; o mapa e a seta crescem
+    # a partir do canto de baixo à direita e param na borda da tela. Só a sessão do MM3D (depois da trava
+    # "MM3D-only") lê o arquivo.
+    # Ver docs/pesquisas/2026-11-27-mm3d-minimapa-maior.md.
+    Guard("MM3D: config/minimap_scale lido só na sessão da tela única",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\) && !defined\(OOT3D_WHOLE_AOT_PRODUCT_MODE\)\s+// Despachante.*?'
+          r'float ReadMm3dMinimapSize\(\) \{\s+#if defined\(__SWITCH__\)\s+'
+          r'std::ifstream input\(TRIAEVUM_SWITCH_SD_ROOT "/config/minimap_scale"\);.*?'
+          r'"--mm3d-single-screen is MM3D-only"\);\s+mm3dSingleScreen = std::make_shared<Oot3dNativeGame::Mm3dWindowSession>\(.*?'
+          r'ReadMm3dMinimapSize\(\)\}\);',
+          "oot3d_mm3d_window_session_tests"),
+    Guard("MM3D: sem config/minimap_scale o minimapa fica do tamanho do dekui/upstream (fator 1)",
+          "titles/mm3d/adapter/mm3d_minimap_size.h",
+          r'inline constexpr float kMm3dDefaultMinimapSize = 1\.f;',
+          "oot3d_mm3d_window_session_tests"),
+    Guard("MM3D: o fator do minimapa pivota no canto do mapa e para na borda da tela",
+          "titles/mm3d/dekui/native_minimap.h",
+          r'inline std::atomic<float> size_multiplier\{1\.f\};.*?'
+          r'const float player_scale=hud_scale\*FitSize\(SizeMultiplier\(\),corner_right,corner_bottom,',
+          "oot3d_mm3d_dekui_hud_tests"),
     # --- 27/11: caminhos rápidos da captura do John, portados à mão no MM3D ---
     # Cada um atrás da sua chave em config/ (presente = ligado, ausente = caminho antigo), para A/B no
     # console. Exatidão em oot3d_native_snapshot_fast_tests (filas desligada, ligada e alternada dão os

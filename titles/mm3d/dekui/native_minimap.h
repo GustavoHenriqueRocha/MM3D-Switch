@@ -20,6 +20,27 @@ constexpr U32 Before = 0x0059b4b4, After = 0x0059b4bc; // ref 0x59b344, 0x59b34c
 constexpr U32 BeforeSVC = 0xfffffc, AfterSVC = 0xfffffd;
 constexpr U32 Manager = 0x71b000, Capacity = 0x180;
 inline std::atomic<float> right_margin{8.f}, bottom_margin{8.f};
+// TriAevum: extra minimap size on top of dekui's own sizes (the player's arrow and
+// the other radar icons are quads of the same draw and grow with it). 1 = dekui.
+// The MM3D session sets it (config/minimap_scale on the Switch SD, 1 by default).
+inline std::atomic<float> size_multiplier{1.f};
+inline constexpr float MinSize=.5f,MaxSize=3.f;
+inline float SizeMultiplier(){
+    const float v=size_multiplier.load();
+    return std::isfinite(v)&&v>0?std::clamp(v,MinSize,MaxSize):1.f;
+}
+// The largest multiplier (never below 1, never above the one asked for) that keeps a map
+// whose bottom-right corner sits at (right,bottom) on screen: base is the size the map
+// already has (minimap_scale times dekui's HUD scale), width/height its native extents
+// and left the visible left edge (negative in widescreen).
+inline float FitSize(float multiplier,float right,float bottom,float width,float height,
+                     float base,float left){
+    if(multiplier<=1.f)return multiplier;
+    float fit=multiplier;
+    if(width>0&&base>0)fit=std::min(fit,(right-left)/(width*base));
+    if(height>0&&base>0)fit=std::min(fit,bottom/(height*base));
+    return std::isfinite(fit)?std::clamp(fit,1.f,multiplier):1.f;
+}
 inline std::atomic<unsigned> moved_quads{0};
 inline std::atomic<unsigned> status{0}; // 0 awaiting hook, 1 inactive, 2 moved, 3 rejected
 inline U32 Instruction(U32 pc, U32 word) {
@@ -251,7 +272,7 @@ struct Hook {
         const bool has_map=std::any_of(selected.begin(),selected.end(),[&](const Entry& e){
             return e.object==*map0||e.object==*map1;
         });
-        float map_right=-1e9f,map_bottom=-1e9f;
+        float map_right=-1e9f,map_bottom=-1e9f,map_left=1e9f,map_top=1e9f;
         const auto number=[&](U32 at)->std::optional<float>{
             auto bits=m.Read(at);if(!bits)return {};
             const float v=std::bit_cast<float>(*bits);
@@ -278,10 +299,17 @@ struct Hook {
                     }
                     if(!std::isfinite(edge))return;
                     auto& maximum=axis?map_bottom:map_right;maximum=std::max(maximum,edge);
+                    auto& minimum=axis?map_top:map_left;minimum=std::min(minimum,edge);
                 }
             }
         }
-        const float player_scale=HudAdjustments::Scale(HudAdjustments::Minimap);
+        // TriAevum: size_multiplier joins dekui's HUD scale, so it pivots on the same
+        // map corner; FitSize keeps the grown map on screen (the corner never moves).
+        const float hud_scale=HudAdjustments::Scale(HudAdjustments::Minimap);
+        const float corner_right=right_edge-right-(320.f-map_right)*scale+HudAdjustments::X(HudAdjustments::Minimap)+HudAdjustments::HorizontalPadding(HudAdjustments::Minimap);
+        const float corner_bottom=240.f-bottom_inset-(240.f-map_bottom)*scale+HudAdjustments::Y(HudAdjustments::Minimap);
+        const float player_scale=hud_scale*FitSize(SizeMultiplier(),corner_right,corner_bottom,
+            map_right-map_left,map_bottom-map_top,scale*hud_scale,400.f-right_edge);
         const float offset_x=right_edge-right-320.f*scale+map_right*scale*(1-player_scale)+HudAdjustments::X(HudAdjustments::Minimap)+HudAdjustments::HorizontalPadding(HudAdjustments::Minimap);
         const float offset_y=240.f-bottom_inset-240.f*scale+map_bottom*scale*(1-player_scale)+HudAdjustments::Y(HudAdjustments::Minimap);
         scale*=player_scale;

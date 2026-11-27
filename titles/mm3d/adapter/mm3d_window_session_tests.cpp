@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -223,6 +224,24 @@ void TestSettingsAndRestore(const std::filesystem::path& scratch) {
     Check(defaults.ImageMounted(memory, nullptr, Recorder(other)).SettingsLoaded, "sem arquivo: padrões, sem aviso");
 }
 
+// Minimapa (config/minimap_scale): sem arquivo e ilegível = 1 (tamanho do dekui/upstream);
+// vírgula vale; fora de 0,5–3 é preso. A sessão entrega o fator ao dekui.
+void TestMinimapSize() {
+    namespace Minimap = Mm3dDekui::NativeMinimap;
+    const auto size = [](std::optional<std::string_view> text) { return Mm3dMinimapSizeFromConfig(text); };
+    Check(size(std::nullopt) == 1.f, "sem config/minimap_scale: tamanho do dekui");
+    Check(size("2") == 2.f && size("2\n") == 2.f && size(" 1.5 \r\n") == 1.5f, "fator lido do arquivo");
+    Check(size("1,5") == 1.5f, "vírgula decimal");
+    Check(size("10") == 3.f && size("0.1") == .5f, "fator preso em 0,5-3");
+    for (const char* bad : {"", "abc", "2x", "0", "-1", "nan", "inf"})
+        Check(size(bad) == 1.f, "texto ilegível: padrão 1");
+    Minimap::size_multiplier.store(3.f);
+    { Mm3dWindowSession session({{}, {}}); }
+    Check(Minimap::size_multiplier.load() == 1.f, "sessão sem opção: tamanho do dekui");
+    { Mm3dWindowSession session({{}, {}, 1.25f}); }
+    Check(Minimap::size_multiplier.load() == 1.25f, "sessão entrega o fator ao dekui");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -235,6 +254,7 @@ int main(int argc, char** argv) {
     TestEmptyRegistryIsWholeAot();
     TestWrongImage();
     TestSettingsAndRestore(argv[1]);
+    TestMinimapSize();
     if (failures != 0) {
         std::cerr << failures << " falha(s)\n";
         return 1;

@@ -167,6 +167,23 @@ struct Mm3dBlockEntryDispatch {
 };
 
 namespace {
+// Fator do minimapa da tela única (titles/mm3d/adapter/mm3d_minimap_size.h):
+// Switch, config/minimap_scale no SD; janela, TRIAEVUM_MM3D_MINIMAP_SCALE.
+float ReadMm3dMinimapSize() {
+#if defined(__SWITCH__)
+  std::ifstream input(TRIAEVUM_SWITCH_SD_ROOT "/config/minimap_scale");
+  if (!input)
+    return Oot3dNativeGame::Mm3dMinimapSizeFromConfig(std::nullopt);
+  std::string text;
+  std::getline(input, text);
+  return Oot3dNativeGame::Mm3dMinimapSizeFromConfig(text);
+#else
+  const char *value = std::getenv("TRIAEVUM_MM3D_MINIMAP_SCALE");
+  return Oot3dNativeGame::Mm3dMinimapSizeFromConfig(
+      value != nullptr ? std::optional<std::string_view>(value) : std::nullopt);
+#endif
+}
+
 bool Mm3dWholeAotExecutionActive() noexcept {
 #if defined(OOT3D_NATIVE_DIRECT_AOT_PLUGIN)
   return Oot3dNativeGame::Oot3dWholeAotPluginExecutionActive();
@@ -291,7 +308,8 @@ void NativeA32WindowSession::Setup() {
                          ? static_cast<std::int64_t>(
                                hostServicesStorage->SystemTimeMicroseconds())
                          : 0;
-            }});
+            },
+            ReadMm3dMinimapSize()});
     titleProfile.BottomScreenPictureInPicture = false;
 #elif defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
     // O modo produto não consulta o callback de função nativa.
