@@ -135,3 +135,10 @@ NRO c29fa667 (fill no lugar f106f9ed + os quatro commits acima) contra a d46d79f
 - A primeira tentativa do tour da 3b86e317 parou no primeiro warp: o lab aceitou o passo `gameplay` com o demo da
   tela-título (cena 111, sem o Link) e, com a cena 65535 depois da pausa, o warp nunca andou
   (`~/oot3d-work/bench/mm3d-bis-3b86e317-titulo/acks.jsonl`, 2 acks). Corrigir: exigir o ator do jogador.
+
+### Bisseção, 2ª NRO (27/11 16:45, b5983d1d = fill + LRU + vértices + texturas)
+- Tour 183/183, `~/oot3d-work/bench/mm3d-bis-b5983d1d`, CPU 1785 / GPU 614 / mem 1600, portátil.
+- `lab_tour_report.py` contado do mesmo jeito nas duas (45 linhas de área): guest médio **24,19 ms** (máx 30,84,
+  nenhuma > 33,3) contra 25,05 ms da 3b86e317 (máx 33,71, uma > 33,3). Uma rodada de cada.
+- As texturas não pioram (melhoram ~0,9 ms). A piora vista na c29fa667 (27,70 desligada / 28,31 ligada) fica
+  no último commit, **c29fa667 (plano)**. Próximo: olhar o que a c29fa667 muda mesmo com as chaves desligadas.
