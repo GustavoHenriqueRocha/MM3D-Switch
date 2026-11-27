@@ -61,8 +61,14 @@ Contra a 7a557100 (sessão 31), mesmo tour, CPU 1785/mem 1600, portátil. `~/oot
 - Uma rodada só. A leitura da lista, que o percurso não toca, também caiu 20%, e o guest médio caiu 1,7 ms contra
   0,85 ms do frontend: parte da diferença é oscilação entre rodadas.
 
-## Em aberto
-- Segunda rodada, com o GPU no mesmo clock da 7a557100 (922), para confirmar o guest e ver o fps.
+### Segunda rodada (27/11, GPU 922, sessão 33, `~/oot3d-work/bench/mm3d-listwalk-tour2`)
+- Frontend 3,704 ms/quadro (rodada 1: 3,643); MemoryFill 0,615 (0,633).
+- Guest médio das 44 áreas 24,89 ms (rodada 1: 24,87; 7a557100: 26,58). Nenhuma área acima de 33,3 ms; Zora Cape
+  32,08, Pirates' Fortress Moat 29,65, Great Bay Coast 29,22.
+- fps médio das áreas 29,82 (7a557100: 29,71); fps mínimo médio das áreas 29,62 (29,40).
+- A sessão ficou ~95 min aberta com o jogo parado depois do tour (fps global 3,3 e guest médio 295 ms no
+  perf_report): o resumo da sessão não serve, só o por área.
+- Conclusão: o ganho se repete nas duas rodadas (−1,7 ms no guest médio das áreas).
 - Falha antiga, corrigida em commit separado (pedido do Gustavo, 26/11): em
   `ApplyShaderStageRegisterSideEffects` a fila de uniform completava com `==`. Se o modo trocasse de
   float32 para float24 com 3 palavras na fila, a escrita passava do vetor de 4. Agora usa `>=`, como o
