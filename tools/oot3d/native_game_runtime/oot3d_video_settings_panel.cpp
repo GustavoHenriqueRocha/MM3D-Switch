@@ -1,4 +1,5 @@
 #include "oot3d_video_settings_panel.h"
+#include "oot3d_menu_rows.h"
 #include "oot3d_video_settings.h"
 #include <imgui.h>
 #include <array>
@@ -7,24 +8,7 @@
 #include <string>
 namespace Oot3dNativeGame {
 namespace {
-// The scene image is the 400x240 top screen times the scale.
-struct ScaleOption {
-  float Scale;
-  const char *Label;
-};
-constexpr std::array<ScaleOption, 6> kDocked{{{2.0F, "2x (800x480)"},
-                                              {2.5F, "2,5x (1000x600)"},
-                                              {3.0F, "3x (720p)"},
-                                              {3.5F, "3,5x (1400x840)"},
-                                              {4.0F, "4x (1600x960)"},
-                                              {4.5F, "4,5x (1080p)"}}};
-constexpr std::array<ScaleOption, 5> kHandheld{{{1.0F, "1x (400x240)"},
-                                                {1.5F, "1,5x (600x360)"},
-                                                {2.0F, "2x (800x480)"},
-                                                {2.5F, "2,5x (1000x600)"},
-                                                {3.0F, "3x (720p)"}}};
-
-bool ScaleCombo(const char *label, float &value, std::span<const ScaleOption> options) {
+bool ScaleCombo(const char *label, float &value, std::span<const VideoScaleOption> options) {
   std::string current;
   for (const auto &option : options)
     if (option.Scale == value) current = option.Label;
@@ -48,47 +32,50 @@ bool ScaleCombo(const char *label, float &value, std::span<const ScaleOption> op
   return changed;
 }
 
-class VideoSettingsPanel final : public Fast::Oot3d::GraphicsSettingsPanelTab {
+class VideoSettingsPanel final : public Fast::Oot3d::GraphicsSettingsPanelTab, public Menu::MenuRowSource {
 public:
-  explicit VideoSettingsPanel(std::filesystem::path config)
-      : mConfig(std::move(config)), mBoot(VideoSettings::Load(mConfig)), mSettings(mBoot) {}
+  // O estado é dividido com as linhas do menu novo (oot3d_menu_rows.h).
+  explicit VideoSettingsPanel(std::filesystem::path config) : mState(std::make_shared<VideoMenuState>()) {
+    mState->Config = std::move(config);
+    mState->Boot = mState->Settings = VideoSettings::Load(mState->Config);
+  }
+  void AppendMenuSections(std::vector<Menu::Section> &sections) override {
+    AppendVideoMenuSections(mState, sections);
+  }
   const char *Label() const noexcept override { return "Video"; }
   void Draw() override {
-    bool changed = ScaleCombo("Resolucao no dock", mSettings.DockedScale, kDocked);
-    changed |= ScaleCombo("Resolucao no portatil", mSettings.HandheldScale, kHandheld);
+    bool changed = ScaleCombo("Resolucao no dock", mState->Settings.DockedScale, kVideoDockedScales);
+    changed |= ScaleCombo("Resolucao no portatil", mState->Settings.HandheldScale, kVideoHandheldScales);
     const char *const rates[] = {"30 FPS", "60 FPS (interpolado)"};
-    int rate = mSettings.Fps60 ? 1 : 0;
+    int rate = mState->Settings.Fps60 ? 1 : 0;
     if (ImGui::Combo("FPS", &rate, rates, 2)) {
-      mSettings.Fps60 = rate == 1;
+      mState->Settings.Fps60 = rate == 1;
       changed = true;
     }
     const char *const upscalers[] = {"FSR + nitidez (padrao)", "FSR sem nitidez",
                                      "Linear (mais leve)"};
-    int upscaler = static_cast<int>(mSettings.Upscaler);
+    int upscaler = static_cast<int>(mState->Settings.Upscaler);
     if (ImGui::Combo("Ampliacao", &upscaler, upscalers, 3)) {
-      mSettings.Upscaler = static_cast<VideoSettings::Upscale>(upscaler);
+      mState->Settings.Upscaler = static_cast<VideoSettings::Upscale>(upscaler);
       changed = true;
     }
     const char *const filters[] = {"Desligado", "4x (padrao)"};
-    int anisotropy = mSettings.Anisotropy ? 1 : 0;
+    int anisotropy = mState->Settings.Anisotropy ? 1 : 0;
     if (ImGui::Combo("Filtro anisotropico", &anisotropy, filters, 2)) {
-      mSettings.Anisotropy = anisotropy == 1;
+      mState->Settings.Anisotropy = anisotropy == 1;
       changed = true;
     }
-    if (changed) mError = mSettings.Save(mConfig);
-    if (!mError.empty())
-      ImGui::TextWrapped("Nao foi possivel gravar config/%s.", mError.c_str());
-    else if (mSettings != mBoot)
+    if (changed) mState->Error = mState->Settings.Save(mState->Config);
+    if (!mState->Error.empty())
+      ImGui::TextWrapped("Nao foi possivel gravar config/%s.", mState->Error.c_str());
+    else if (mState->Settings != mState->Boot)
       ImGui::TextUnformatted("Salvo. Feche e abra o jogo para aplicar.");
     else
       ImGui::TextDisabled("Valores em uso.");
   }
 
 private:
-  std::filesystem::path mConfig;
-  VideoSettings mBoot;
-  VideoSettings mSettings;
-  std::string mError;
+  std::shared_ptr<VideoMenuState> mState;
 };
 } // namespace
 std::shared_ptr<Fast::Oot3d::GraphicsSettingsPanelTab>

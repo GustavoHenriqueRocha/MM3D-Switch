@@ -308,6 +308,15 @@ class Oot3dDebugMenuWindow final : public Ship::GuiWindow {
     void Draw() override {
         const bool open = Oot3d::DebugMenuOpen();
         auto& io = ImGui::GetIO();
+        // O menu novo desenha a si mesmo; o painel antigo só quando ele pede
+        // (Opções avançadas) ou quando não há menu novo.
+        if (const auto& presenter = Oot3d::DebugMenuPresenter(); presenter && presenter(open)) {
+            if (IsVisible()) {
+                SetVisibility(false);
+                io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+            }
+            return;
+        }
         if (open != IsVisible()) {
             SetVisibility(open);
             if (open) {
@@ -362,6 +371,9 @@ void Fast3dGui::Init(GuiWindowInitData windowImpl) {
     AddGuiWindow(std::make_shared<Oot3dDebugMenuWindow>());
 #endif
     Gui::Init();
+#if defined(__SWITCH__)
+    if (const auto& loadFonts = Oot3d::DebugMenuFontLoader()) loadFonts();
+#endif
 }
 
 bool Fast3dGui::SupportsViewports() {

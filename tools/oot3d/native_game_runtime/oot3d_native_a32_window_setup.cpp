@@ -1486,6 +1486,19 @@ void NativeA32WindowSession::Setup() {
                     std::string_view(time) == "night");
   }
 #endif
+#if defined(__SWITCH__)
+  {
+    // O menu L3+R3 novo (oot3d_in_game_menu.h): a interface do menu do
+    // upstream com as opções destes painéis; o painel antigo segue atrás de
+    // "Opções avançadas". As fontes entram no atlas no Init do ImGui, logo
+    // abaixo (InitContextForDemo).
+    Oot3dNativeGame::InGameMenuOwners menuOwners;
+    for (const auto &tab : applicationSettingsTabs)
+      if (auto source = std::dynamic_pointer_cast<Oot3dNativeGame::Menu::MenuRowSource>(tab))
+        menuOwners.Sources.push_back(std::move(source));
+    Oot3dNativeGame::InstallInGameMenu(std::make_shared<Oot3dNativeGame::InGameMenu>(std::move(menuOwners)));
+  }
+#endif
   Fast::Oot3d::InstallGraphicsSettingsPanelTabs(
       std::move(applicationSettingsTabs));
   InitContextForDemo(hostArgs);
