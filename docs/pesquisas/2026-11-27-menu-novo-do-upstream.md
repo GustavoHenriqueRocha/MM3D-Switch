@@ -94,3 +94,27 @@ ou opção que o port não tem. Aba sem opção nossa não aparece.
   textura do ImGui no deko3d, e o tempo de desenho com o menu aberto.
 - A navegação do painel antigo depois de "Opções avançadas" (o foco do gamepad
   do ImGui é religado pelo próprio `Draw` antigo).
+
+## Onde parou (27/11, pausa pedida pelo Gustavo)
+
+- Feito no `mm3d-menu`: biblioteca do menu (d31eb1c3) e a integração no MM3D
+  (65ef5562), com os três testes passando no notebook (g++ direto, sem o
+  build do CMake) e 313/313 guardas. O `Fast3dGui.cpp` e o setup **não foram
+  compilados** ainda: só checagem de sintaxe dos painéis e do `oot3d_menu_imgui`.
+- Nenhum build no Ryzen foi começado (sem linha no QUADRO).
+- `oot3d-menu` (OoT3D) ainda não começou: branch no 9b0daafb, sem mudança.
+
+## Próximo passo
+
+1. Build da NRO do MM3D no Ryzen: pasta própria `/root/agentes/conv/mm3d-menu/`
+   (fonte por rsync; cópia de `build-switch-mm3d` com `.ninja_log`/`.ninja_deps`,
+   reconfigurada para a fonte nova; os shards em `/root/agentes/conv/mm3d/cpp`
+   e o extract só lidos), trava + QUADRO, -j 4. C: tinha 38 GB livres às 17h.
+   Rodar também `oot3d_in_game_menu_tests`, `oot3d_menu_rows_tests` e
+   `oot3d_menu_tests` pelo CMake.
+2. Trazer a NRO para `~/oot3d-work/conv/mm3d-menu/` com md5; teste no console
+   (tamanho do texto, atlas das Fira no deko3d, B solto, Opções avançadas).
+3. OoT3D: copiar a biblioteca, o InGameMenu e os ganchos para o `oot3d-menu` e
+   ligar as abas a mais (HUD/TopScreen, câmera e D-pad, desempenho/clocks,
+   distância de desenho, texturas HD, sombra, grama, iluminação, jogabilidade,
+   atualizações com a versão, toque, Sair do jogo por `RequestExitGame`).
