@@ -95,6 +95,9 @@ result test_mm3d_console_assets "$code"
 python3 -I "$repo/tools/oot3d/ptbr/test_romfs_mod.py" > /tmp/switch-romfs-mod.$$ 2>&1; code=$?
 grep -E '^(FAIL|ERROR)' /tmp/switch-romfs-mod.$$ | sed 's/^/  /'; rm -f /tmp/switch-romfs-mod.$$
 result test_romfs_mod "$code"
+python3 -I "$repo/tools/oot3d/test_mm3d_switch_release.py" > /tmp/switch-mm3d-release.$$ 2>&1; code=$?
+grep -E '^(FAIL|ERROR)' /tmp/switch-mm3d-release.$$ | sed 's/^/  /'; rm -f /tmp/switch-mm3d-release.$$
+result test_mm3d_switch_release "$code"
 [[ "${1:-}" == "--quick" ]] && { echo "passaram $pass, falharam $fail"; exit $((fail > 0)); }
 
 echo "== testes de unidade (host: $HOST_BUILD)"

@@ -1131,6 +1131,13 @@ GUARDS = [
           r'Sha256Hex\(\*play\) != fingerprints\.OriginalActionSha256.*?'
           r'if \(data\.size\(\) != file\.Size \|\| Sha256Hex\(data\) != file\.OutputSha256\)\s+Fail',
           "mm3d_console_assets_tests (TestPrepareLayer); tests/switch/test_mm3d_console_assets.py"),
+    Guard("MM3D: o zip de release recusa dados do jogo e o que o console monta (game/, dump, RomFS, camada, fontes, saves, tokens)",
+          "tools/oot3d/mm3d_switch_release.py",
+          r'FORBIDDEN_DIRS = \{"game", "import", "romfs-layer", "restoration", "singlescreen", "savedata",.*?'
+          r'FORBIDDEN_NAMES = \{"code\.bin", "exheader\.bin", "romfs\.bin", "romfs-ptbr\.bin", "font_coverage\.zip",.*?'
+          r'FORBIDDEN_SUFFIXES = \("\.3ds", "\.cci", "\.cia", "\.cxi", "\.7z", "\.partial"\).*?'
+          r'for rel in entries:\s+check_path\(rel\)',
+          "tools/oot3d/test_mm3d_switch_release.py"),
     Guard("MM3D no console: a ltn16.qbf HD só vale com o SHA-256 conferido do Single Screen Experience",
           "tools/oot3d/native_game_runtime/mm3d_console_assets.cpp",
           r'std::optional<Bytes> ReadHdQbfFromZip\(.*?if \(Sha256Hex\(data\) != kHdQbfSha256\) \{.*?break;\s+\}\s+result = std::move\(data\);',
