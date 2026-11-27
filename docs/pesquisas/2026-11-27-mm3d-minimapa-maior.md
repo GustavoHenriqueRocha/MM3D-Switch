@@ -71,10 +71,11 @@ para cima e para a esquerda, a seta no mesmo ponto do mapa.
 - `FitSize`: se o mapa crescido passaria da borda de cima (y < 0) ou da esquerda visível
   (`400 − right_edge`, −13,33 em 16:9), o fator para no maior valor que cabe, nunca abaixo de 1 e nunca
   acima do pedido. Com fator 1 nada muda em relação ao dekui (o teste confere a posição exata).
-- **Padrão 1**, o tamanho do dekui e do Moonfall Curse (o alvo do segundo pedido). O 2x do primeiro
-  pedido cobriria o relógio na Cidade do Relógio (conta acima).
+- **Padrão 1,5** (decisão do Gustavo, 27/11, depois de saber que o HUD do Moonfall Curse tem o nosso tamanho:
+  "deixa 1.5 de padrão"). Na Cidade do Relógio fica abaixo do ≈ 1,6 que encosta no relógio. `1` volta ao
+  tamanho do dekui e do Moonfall Curse. O 2x do primeiro pedido cobriria o relógio (conta acima).
 - Switch: `config/minimap_scale` no SD (`sdmc:/switch/mm3dre/config/minimap_scale`) com o fator, por
-  exemplo `1.5` (vírgula também vale). Sem o arquivo, ou com texto ilegível, vale 1; fora de 0,5–3 é
+  exemplo `1` ou `1.25` (vírgula também vale). Sem o arquivo, ou com texto ilegível, vale 1,5; fora de 0,5–3 é
   preso na faixa. Na janela: `TRIAEVUM_MM3D_MINIMAP_SCALE`. Lido uma vez, ao abrir o jogo.
 - O OoT3D não passa por nada disso: o dekui só compila com `TRIAEVUM_MM3D_SINGLE_SCREEN`, e a leitura
   do arquivo fica no bloco da sessão do MM3D, depois da trava "MM3D-only" (guardas em

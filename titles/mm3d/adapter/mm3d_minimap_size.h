@@ -7,8 +7,9 @@
 // borda da tela (NativeMinimap::FitSize, titles/mm3d/dekui/native_minimap.h).
 //
 // Switch: arquivo config/minimap_scale no SD (pasta do MM3D) com o fator, ex. "2".
-// Sem o arquivo, ou com texto ilegível, vale 1: o tamanho do dekui, o mesmo do
-// Moonfall Curse do upstream (docs/pesquisas/2026-11-27-mm3d-minimapa-maior.md).
+// Sem o arquivo, ou com texto ilegível, vale 1,5 (pedido do Gustavo, 27/11); "1" volta ao
+// tamanho do dekui, o mesmo do Moonfall Curse do upstream
+// (docs/pesquisas/2026-11-27-mm3d-minimapa-maior.md). Na Cidade do Relógio, ~1,6 encosta no relógio.
 // Fora de 0,5–3 é preso na faixa. Janela: TRIAEVUM_MM3D_MINIMAP_SCALE, mesmas regras.
 
 #include "native_minimap.h"
@@ -22,7 +23,7 @@
 
 namespace Oot3dNativeGame {
 
-inline constexpr float kMm3dDefaultMinimapSize = 1.f;
+inline constexpr float kMm3dDefaultMinimapSize = 1.5f;
 
 inline float Mm3dMinimapSizeFromConfig(std::optional<std::string_view> text) {
     if (!text) return kMm3dDefaultMinimapSize;

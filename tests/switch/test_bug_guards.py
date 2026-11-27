@@ -43,9 +43,9 @@ GUARDS = [
           r'"--mm3d-single-screen is MM3D-only"\);\s+mm3dSingleScreen = std::make_shared<Oot3dNativeGame::Mm3dWindowSession>\(.*?'
           r'ReadMm3dMinimapSize\(\)\}\);',
           "oot3d_mm3d_window_session_tests"),
-    Guard("MM3D: sem config/minimap_scale o minimapa fica do tamanho do dekui/upstream (fator 1)",
+    Guard("MM3D: sem config/minimap_scale o minimapa fica 1,5x o do dekui/upstream (pedido do Gustavo, 27/11)",
           "titles/mm3d/adapter/mm3d_minimap_size.h",
-          r'inline constexpr float kMm3dDefaultMinimapSize = 1\.f;',
+          r'inline constexpr float kMm3dDefaultMinimapSize = 1\.5f;',
           "oot3d_mm3d_window_session_tests"),
     Guard("MM3D: o fator do minimapa pivota no canto do mapa e para na borda da tela",
           "titles/mm3d/dekui/native_minimap.h",
