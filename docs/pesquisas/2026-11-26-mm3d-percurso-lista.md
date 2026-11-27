@@ -38,9 +38,31 @@ Para onde vai o resto (~2,7 ms) e como cortar sem mudar o resultado?
 - Comparar o estado salvo com `operator==` do JSON: dá falso positivo, porque os uniforms viram NaN com
   as palavras do teste e NaN != NaN. O teste compara os bytes do msgpack.
 
+## Resultado no console (27/11, NRO d46d79f1, tour 183/183)
+Contra a 7a557100 (sessão 31), mesmo tour, CPU 1785/mem 1600, portátil. `~/oot3d-work/bench/mm3d-listwalk-tour`
+(sessão 32) contra `mm3d-listprof-tour`; `perf_report.py --session -1` e
+`lab_tour_report.py <pasta> titles/mm3d/adapter/mm3d_dev_warp.cpp`.
+
+| | 7a557100 | d46d79f1 |
+|---|---|---|
+| "gsp SubmitCommandList frontend" (ms/quadro) | 4,494 | 3,643 (−19%) |
+| por lista (µs, 22,9 listas/quadro) | 196,4 | 158,8 |
+| "gsp SubmitCommandList leitura" (ms/quadro) | 0,248 | 0,198 |
+| guest (perf_report, ms) | 25,16 | 24,19 |
+| guest médio das 44 áreas (ms) | 26,58 | 24,87 |
+| áreas com guest ≥ 0,5 ms melhor / pior | — | 35 / 3 |
+| áreas com guest > 33,3 ms | Zora Cape (35,95) | nenhuma |
+| fps global / p10 / mín | 29,6 / 29,0 / 26,0 | 29,6 / 28,8 / 24,7 |
+
+- As mais pesadas: Zora Cape 35,95 → 31,23 ms, Pirates' Fortress Moat 33,19 → 30,24, Ancient Castle of Ikana
+  32,12 → 30,04, Great Bay Coast 31,33 → 27,00.
+- O GPU estava em 922 MHz na 7a557100 e em 614 MHz nesta (sys-clk). O guest é CPU e serve para comparar; o fps e o
+  `present` (6,78 → 7,84 ms) não, e o fps mínimo de algumas áreas caiu por isso (Great Bay 29,3 → 27,8).
+- Uma rodada só. A leitura da lista, que o percurso não toca, também caiu 20%, e o guest médio caiu 1,7 ms contra
+  0,85 ms do frontend: parte da diferença é oscilação entre rodadas.
+
 ## Em aberto
-- O ganho no console. Medir pelo tour com `config/svc_profile` (chave "gsp SubmitCommandList frontend",
-  4,494 ms na 7a557100) e pelo `guest` do perf.
+- Segunda rodada, com o GPU no mesmo clock da 7a557100 (922), para confirmar o guest e ver o fps.
 - Falha antiga, corrigida em commit separado (pedido do Gustavo, 26/11): em
   `ApplyShaderStageRegisterSideEffects` a fila de uniform completava com `==`. Se o modo trocasse de
   float32 para float24 com 3 palavras na fila, a escrita passava do vetor de 4. Agora usa `>=`, como o
