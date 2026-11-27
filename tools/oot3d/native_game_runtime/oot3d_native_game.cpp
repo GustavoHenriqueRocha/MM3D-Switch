@@ -178,16 +178,14 @@ int main(int argc, char** argv) {
         Oot3dNativeGame::Oot3dWholeAotGcovInitialize();
         // Primeiro início: monta o game/ a partir do dump decriptado do
         // jogador antes que qualquer coisa leia o manifesto ou a RomFS. Só
-        // no lançamento padrão (sem argumentos), que é o do OoT3D em
-        // sdmc:/switch/oot3dre; um lançamento com argumentos próprios (outro
-        // título, testes) não passa por aqui. O importador só conhece dumps
-        // do OoT3D: o produto do MM3D leva o game/ pronto (stage-mm3d.sh).
-#if !defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+        // no lançamento padrão (sem argumentos), na pasta do produto; um
+        // lançamento com argumentos próprios (outro título, testes) não passa
+        // por aqui. Cada produto aceita só as receitas do seu título (o do
+        // OoT3D, as do OoT3D; o do MM3D, a do EUR Rev 1).
         if (argc <= 1) {
             if (!Oot3dNativeGame::RunSwitchRomImport())
                 return 0;
         }
-#endif
         // A Mesa built with its Horizon disk cache (see docs) stores compiled
         // GLSL and nvc0 code here; the stock devkitPro Mesa ignores these.
         setenv("MESA_SHADER_CACHE_DIR", TRIAEVUM_SWITCH_SD_ROOT "/mesacache", 0);

@@ -1,9 +1,10 @@
 #pragma once
 
-// Importação, no primeiro início, do dump decriptado do jogador para
-// sdmc:/switch/oot3dre/game/ (oot3d_rom_import.h), com uma tela de progresso
-// no console do libnx. Chamada no começo do main(), no lançamento padrão do
-// NRO (o do OoT3D), antes de os argumentos serem montados e de qualquer coisa
+// Importação, no primeiro início, do dump decriptado do jogador para o game/
+// da pasta do produto (sdmc:/switch/oot3dre/game/ no OoT3D,
+// sdmc:/switch/mm3dre/game/ no MM3D; oot3d_rom_import.h), com uma tela de
+// progresso no console do libnx. Chamada no começo do main(), no lançamento
+// padrão do NRO, antes de os argumentos serem montados e de qualquer coisa
 // ler o game/. config/no_rom_import desliga.
 
 namespace Oot3dNativeGame {

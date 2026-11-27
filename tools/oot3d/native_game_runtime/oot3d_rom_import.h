@@ -28,7 +28,14 @@
 // ambos na revisão beb5681ee7f85586501b16b083a961b707092cd7 do Azahar
 // (https://github.com/azahar-emu/azahar). Ver THIRD_PARTY_NOTICES.md.
 //
+// O título vem do produto (CtrTitleKind, ctr_title_profile.h): o NRO do OoT3D
+// importa só as receitas do OoT3D (padrão, comportamento de sempre); o do
+// Majora's Mask 3D só a do EUR Rev 1, com o ExeFS (ícone e banner) que o
+// pipeline do PC também copia para o game/.
+//
 // Só C++ padrão (std::filesystem e stdio): compila no host.
+
+#include "ctr_title_profile.h"
 
 #include <array>
 #include <cstdint>
@@ -38,6 +45,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace Oot3dNativeGame::RomImport {
@@ -79,17 +87,28 @@ enum class Adaptation {
     UsaToEur, // receita COPY no code, oot3d_usa_resources_to_eur_v2 na RomFS
 };
 
+// Uma seção do ExeFS copiada para game/exefs/<Name> (só no MM3D).
+struct NamedIdentity {
+    const char* Name;
+    FileIdentity Identity;
+};
+
 struct Revision {
     const char* Id;   // id da receita do TriAevum
     const char* Name; // mostrado ao jogador
     FileIdentity SourceCode, SourceExheader, SourceRomFs;
     FileIdentity Code, Exheader, RomFs; // entradas de execução gravadas no game/
     Adaptation Adapt;
+    CtrTitleKind Title = CtrTitleKind::Oot3d;
+    // Seções do ExeFS gravadas em game/exefs/ e o manifesto com
+    // exefs_directory; vazio no OoT3D (o game/ dele nunca teve exefs/).
+    std::span<const NamedIdentity> ExeFs{};
 };
 
-[[nodiscard]] std::span<const Revision> SupportedRevisions();
+// As receitas do título do produto (OoT3D por padrão; MM3D no produto mm3d).
+[[nodiscard]] std::span<const Revision> SupportedRevisions(CtrTitleKind title = CtrTitleKind::Oot3d);
 // Uma linha por revisão suportada, para as telas de erro.
-[[nodiscard]] std::string SupportedRevisionsText();
+[[nodiscard]] std::string SupportedRevisionsText(CtrTitleKind title = CtrTitleKind::Oot3d);
 
 // Texto para o console do libnx: o con_write desenha byte a byte com a fonte
 // padrão de 256 glifos, então um caractere UTF-8 acentuado viraria dois glifos
@@ -120,11 +139,16 @@ struct Plan {
     std::filesystem::path RomFsPath;    // arquivo que contém a imagem RomFS (IVFC)
     std::uint64_t RomFsOffset = 0;
     std::uint64_t RomFsSize = 0;
+    // Seções do ExeFS que a receita pede (nome, bytes), na ordem dela.
+    std::vector<std::pair<std::string, std::vector<std::uint8_t>>> ExeFs;
 };
 
-// Lê o contêiner, o ExHeader e o .code e acha a revisão suportada. O hash da
-// RomFS só é conferido durante a importação (uma passada só).
-[[nodiscard]] Plan Identify(const Source& source);
+// Lê o contêiner, o ExHeader e o .code e acha a revisão suportada do título
+// (`revisions` vazio = SupportedRevisions(title); os testes passam receitas
+// sintéticas). O program id passa pelo título antes de qualquer hash. O hash
+// da RomFS só é conferido durante a importação (uma passada só).
+[[nodiscard]] Plan Identify(const Source& source, CtrTitleKind title = CtrTitleKind::Oot3d,
+                            std::span<const Revision> revisions = {});
 
 struct Progress {
     const char* Stage;
@@ -159,7 +183,9 @@ inline constexpr const char* kReceiptName = "rom_import.json";
 // Verdadeiro quando o game/ tem uma importação completa exatamente desta
 // origem (mesmos nomes, tamanhos e datas de modificação): o boot pula a importação.
 [[nodiscard]] bool ImportIsCurrent(const Source& source,
-                                   const std::filesystem::path& gameDirectory);
+                                   const std::filesystem::path& gameDirectory,
+                                   CtrTitleKind title = CtrTitleKind::Oot3d,
+                                   std::span<const Revision> revisions = {});
 
 // Apaga o dump do jogador depois de uma importação bem-sucedida (só se ele pedir).
 void RemoveSource(const Source& source);
@@ -198,10 +224,13 @@ using RomFsReader = std::function<void(std::uint64_t offset, std::size_t count, 
 // oot3d_usa_resources_to_eur_v2 como patches sobre a imagem de origem.
 [[nodiscard]] RomFsAdaptation PlanUsaToEurRomFs(const RomFsReader& read, std::uint64_t imageSize);
 
-// O JSON do manifesto do game/ (caminhos relativos ao manifesto).
+// O JSON do manifesto do game/ (caminhos relativos ao manifesto);
+// `exefsDirectory` acrescenta source.exefs_directory = "exefs", como o
+// build_process_manifest.py com --exefs-dir.
 [[nodiscard]] std::string BuildProcessManifest(std::span<const std::uint8_t> exheader,
                                                std::span<const std::uint8_t> code,
                                                std::uint64_t romfsFileSize,
-                                               std::uint64_t romfsServiceOffset);
+                                               std::uint64_t romfsServiceOffset,
+                                               bool exefsDirectory = false);
 
 } // namespace Oot3dNativeGame::RomImport

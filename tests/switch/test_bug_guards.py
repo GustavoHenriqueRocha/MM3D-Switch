@@ -1092,11 +1092,27 @@ GUARDS = [
           "CMake/oot3d/switch_product.cmake",
           r'STREQUAL "mm3d"\)(?:(?!endif).)*?set\(TRIAEVUM_SWITCH_NACP_AUTHOR "Gustavo Henrique Rocha & TriAevum contributors"\)',
           "NACP da NRO (author); o OoT3D leva o mesmo crédito desde 69d4297c"),
-    Guard("MM3D: o NRO dele não importa dump do OoT3D nem usa o argv do OoT3D (TopScreen, fps60)",
+    # 27/11: o NRO do MM3D passou a importar o dump (antes ia com o game/ pronto do PC). Continua sem
+    # importar o OoT3D: a importação usa as receitas do título do produto (oot3d_switch_rom_import.cpp).
+    Guard("MM3D: o NRO dele importa só o MM3D (receitas do título do produto) e não usa o argv do OoT3D (TopScreen, fps60)",
           "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
-          r'#if !defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)\s+if \(argc <= 1\) \{\s+if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)'
+          r'if \(argc <= 1\) \{\s+if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)'
           r'.*?#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\).*?const_cast<char\*>\("oot3d"\),'
           r'.*?#else\s+std::array<char\*, 21> homebrewArguments\{'),
+    Guard("importação no console: o título vem do produto (OoT3D no oot3dre, MM3D EUR no mm3dre) e passa a todas as chamadas",
+          "tools/oot3d/native_game_runtime/oot3d_switch_rom_import.cpp",
+          r'#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)\s+constexpr CtrTitleKind kTitle = CtrTitleKind::Mm3d;'
+          r'.*?#else\s+constexpr CtrTitleKind kTitle = CtrTitleKind::Oot3d;'
+          r'.*?ri::SupportedRevisionsText\(kTitle\).*?ri::ImportIsCurrent\(source, game, kTitle\)'
+          r'.*?ri::Identify\(source, kTitle\)',
+          "oot3d_rom_import_tests (TestMm3dTitle)",
+          forbid=r'ri::(?:Identify\(source\)|ImportIsCurrent\(source, game\)|SupportedRevisionsText\(\))'),
+    Guard("importação do MM3D: só o EUR Rev 1 (o code.bin do port) com icon/banner; o USA v1.1 é recusado com mensagem própria",
+          "tools/oot3d/native_game_runtime/oot3d_rom_import.cpp",
+          r'constexpr FileIdentity kMm3dEurCode\{\s+5967872, "6eec27b1827eab2c87744ac38066d569ffe6fe75790b1eb3300bd91f5099038d"\};'
+          r'.*?Adaptation::None, CtrTitleKind::Mm3d,\s+kMm3dEurExeFs\},'
+          r'.*?if \(programId == kMm3dUsaTitleId\)\s+throw ImportError',
+          "oot3d_rom_import_tests (TestMm3dTitle); importação da ROM real no host igual ao game/ do PC (27/11)"),
     Guard("perfil de título: manifesto sem program id ou com o do OoT3D continua no perfil do OoT3D (antes do MM3D)",
           "tools/oot3d/native_game_runtime/ctr_title_profile.h",
           r'SelectCtrTitleProfile\(std::optional<uint64_t> titleId\) \{\s+'
@@ -1449,8 +1465,10 @@ GUARDS = [
     Guard("importação do dump: outro jogo de 3DS é recusado pelo program id (perfil de título) antes de qualquer hash",
           "tools/oot3d/native_game_runtime/oot3d_rom_import.cpp",
           r'if \(Oot3dNativeGame::IsOot3dTitleId\(programId\)\)\s+return;'
-          r'.*?plan\.ProgramId = layout\.ProgramId;\s+RequireOot3dTitle\(plan\.ProgramId\);'
-          r'.*?plan\.ProgramId = U64\(plan\.Exheader\.data\(\) \+ 0x200\);\s+RequireOot3dTitle\(plan\.ProgramId\);',
+          r'.*?void RequireTitle\(std::uint64_t programId, CtrTitleKind title\) \{\s+if \(title == CtrTitleKind::Mm3d\)\s+'
+          r'RequireMm3dTitle\(programId\);\s+else\s+RequireOot3dTitle\(programId\);'
+          r'.*?plan\.ProgramId = layout\.ProgramId;\s+RequireTitle\(plan\.ProgramId, title\);'
+          r'.*?plan\.ProgramId = U64\(plan\.Exheader\.data\(\) \+ 0x200\);\s+RequireTitle\(plan\.ProgramId, title\);',
           "oot3d_rom_import_tests (TestContainer)"),
     Guard("importação do dump: manifesto com process.title_id, igual ao build_process_manifest.py",
           "tools/oot3d/native_game_runtime/oot3d_rom_import.cpp",
