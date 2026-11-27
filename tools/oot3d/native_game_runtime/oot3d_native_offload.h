@@ -136,6 +136,13 @@ inline bool ReadNativeVertexSnapshotFast() {
     return ReadNativeOptInSwitch("vertex_snapshot_fast", "TRIAEVUM_VERTEX_SNAPSHOT_FAST");
 }
 
+// config/texture_snapshot_fast: texturas vistas e certificadas direto na
+// memória, achadas pela tabela da frente, comparadas página a página; o
+// próximo pacote buscado para escrita.
+inline bool ReadNativeTextureSnapshotFast() {
+    return ReadNativeOptInSwitch("texture_snapshot_fast", "TRIAEVUM_TEXTURE_SNAPSHOT_FAST");
+}
+
 // Appends lines to one file from a service thread, in submission order.
 // Push never waits for the file: it takes a mutex the writer holds only to
 // pop (never during the write) and drops the line when the queue is full.

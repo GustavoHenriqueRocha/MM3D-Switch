@@ -260,6 +260,7 @@ void Oot3dNativePicaSubmissionQueue::SetTexturePayloadTransform(
     std::lock_guard guard(mQueueMutex);
     mTexturePayloadTransform = std::move(transform);
     mTextureSnapshotCache.clear();
+    ClearTextureFront();
 }
 
 Oot3dPicaSubmissionRuntimeProfile
@@ -352,6 +353,49 @@ bool Oot3dNativePicaSubmissionQueue::ComparePageRuns(
         guest.size(), ((firstPage + page + 1U) << 12U) - guestAddress));
   }
   return true;
+}
+
+size_t Oot3dNativePicaSubmissionQueue::TextureFrontIndex(
+    const TextureSnapshotKey& key) noexcept {
+  const uint32_t shape =
+      (static_cast<uint32_t>(key.Width) << 16U | key.Height) ^
+      (static_cast<uint32_t>(key.Format) << 24U | static_cast<uint32_t>(key.MaxMipLevel) << 20U);
+  const uint32_t mixed = (key.PhysicalAddress ^ shape * 0x85EBCA6BU) * 0x9E3779B1U;
+  static_assert((kTextureFrontSlots & (kTextureFrontSlots - 1U)) == 0U);
+  return mixed >> (32U - std::countr_zero(kTextureFrontSlots));
+}
+
+void Oot3dNativePicaSubmissionQueue::ClearTextureFront() noexcept {
+  for (auto& slot : mTextureFront) slot.Node = nullptr;
+}
+
+void Oot3dNativePicaSubmissionQueue::SetTextureSnapshotFast(bool enabled) {
+  std::lock_guard guard(mQueueMutex);
+  if (enabled && !mTextureSnapshotFast) ClearTextureFront();
+  mTextureSnapshotFast = enabled;
+}
+
+void Oot3dNativePicaSubmissionQueue::PrefetchNextDraw() noexcept {
+  const auto& last = mPendingDraws.back();
+  const auto* base = reinterpret_cast<const char*>(&last);
+  // A posição depois de `last`, dentro da capacidade do vetor: as partes que
+  // o construtor do pacote e o decodificador escrevem (as escolhidas pelo
+  // John; o arquivo de registradores, os uniforms float e os atributos
+  // padrão ficam de fora como no OoT3D).
+  const auto* next = base + sizeof(Oot3dPicaDrawSubmission);
+  const auto prefetch = [base, next](const void* begin, const void* end) {
+    const size_t first = static_cast<size_t>(static_cast<const char*>(begin) - base) & ~size_t{63U};
+    const size_t limit = static_cast<size_t>(static_cast<const char*>(end) - base);
+    for (size_t offset = first; offset < limit; offset += 64U) __builtin_prefetch(next + offset, 1, 3);
+  };
+  const auto& packet = last.Packet;
+  prefetch(&last, &packet.Registers);
+  for (const auto* shader : {&packet.VertexShader, &packet.GeometryShader}) {
+    prefetch(shader, &shader->FloatUniforms);
+    prefetch(&shader->IntegerUniforms, shader + 1);
+  }
+  prefetch(&packet.FogLut, &packet.DefaultAttributes);
+  prefetch(&packet.DefaultAttributes + 1, &last + 1);
 }
 
 void Oot3dNativePicaSubmissionQueue::SetVertexSnapshotFast(bool enabled) {
@@ -820,7 +864,10 @@ void Oot3dNativePicaSubmissionQueue::ResetSnapshotObservation() {
         entry.SourceWriteGeneration = 0;
         entry.PageStamps.clear();
     }
-    for (auto& [key, entry] : mTextureSnapshotCache) entry.SourceWriteGeneration = 0;
+    for (auto& [key, entry] : mTextureSnapshotCache) {
+        entry.SourceWriteGeneration = 0;
+        entry.PageStamps.clear();
+    }
 }
 
 std::optional<uint64_t> Oot3dNativePicaSubmissionQueue::SnapshotWriteGeneration(
@@ -994,6 +1041,7 @@ bool Oot3dNativePicaSubmissionQueue::CaptureTextureResources(
         CollectCopyReferences(submission.Id, resource.PhysicalAddress,
                               *byteCount, resource.CopyReferences);
         if (!resource.CopyReferences.empty()) {
+            ++mCounters.TextureCopyReferenced;
             // Never read/hash a promised GPU write to build its own sampler.
             // Keep only CPU-owned gaps in an immutable base; referenced slots
             // are deliberately absent content, replaced by the GPU derivation.
@@ -1031,12 +1079,50 @@ bool Oot3dNativePicaSubmissionQueue::CaptureTextureResources(
             submission.Resources.push_back(std::move(resource));
             continue;
         }
-        const auto source =
-            mMemory.View(resource.PhysicalAddress, *byteCount);
+        ++mCounters.TextureResources;
+        // config/texture_snapshot_fast: a visão e o certificado em duas
+        // chamadas diretas à memória; faixa com alias fica no caminho antigo.
+        std::optional<std::span<const uint8_t>> source;
+        std::optional<uint64_t> sourceWriteGeneration;
+        uint32_t guestAddress = 0U;
+        bool direct = false;
+        bool unmapped = false;
+        if (mTextureSnapshotFast) {
+            std::span<const uint8_t> bytes;
+            switch (mMemory.ViewCertified(resource.PhysicalAddress, *byteCount, bytes,
+                                          guestAddress, sourceWriteGeneration)) {
+            case Oot3dPicaPhysicalMemoryView::DirectView::Viewed:
+                source = bytes;
+                direct = true;
+                break;
+            case Oot3dPicaPhysicalMemoryView::DirectView::Unmapped:
+                unmapped = true;
+                break;
+            case Oot3dPicaPhysicalMemoryView::DirectView::Fallback:
+                ++mCounters.TextureFallbacks;
+                break;
+            }
+        }
+        if (!direct && !unmapped) {
+            source = mMemory.View(resource.PhysicalAddress, *byteCount);
+        }
         if (!source.has_value()) {
             SetError(error, "PICA texture is outside mapped guest memory");
             return false;
         }
+        if (!direct) {
+            sourceWriteGeneration =
+                SnapshotWriteGeneration(resource.PhysicalAddress, *byteCount);
+        }
+        if (!sourceWriteGeneration.has_value()) ++mCounters.TextureUncertified;
+        // Textura certificada de várias páginas: a entrada guarda o
+        // certificado de cada página, tirado quando o da textura mudou.
+        const size_t pageCount =
+            direct ? static_cast<size_t>(((uint64_t{guestAddress} + *byteCount - 1U) >> 12U) -
+                                         (guestAddress >> 12U) + 1U)
+                   : 0U;
+        const bool paged = sourceWriteGeneration.has_value() && pageCount > 1U;
+        if (paged) mCounters.TexturePages += pageCount;
         const TextureSnapshotKey key{
             texture.PhysicalAddress,
             texture.Width,
@@ -1052,24 +1138,57 @@ bool Oot3dNativePicaSubmissionQueue::CaptureTextureResources(
             texture.MinMipLevel,
             texture.MaxMipLevel,
         };
-        const auto sourceWriteGeneration =
-            SnapshotWriteGeneration(resource.PhysicalAddress, *byteCount);
-        auto cached = mTextureSnapshotCache.find(key);
-        const bool cacheMetadataAvailable =
-            cached != mTextureSnapshotCache.end();
+        TextureSnapshotNode* cached = nullptr;
+        TextureFrontSlot* front = nullptr;
+        if (mTextureSnapshotFast) {
+            front = &mTextureFront[TextureFrontIndex(key)];
+            if (front->Node != nullptr && front->Key == key) cached = front->Node;
+        }
+        if (cached == nullptr) {
+            const auto found = mTextureSnapshotCache.find(key);
+            if (found != mTextureSnapshotCache.end()) {
+                cached = &*found;
+                if (front != nullptr) *front = {key, cached};
+            }
+        }
+        const bool cacheMetadataAvailable = cached != nullptr;
         const bool versionHit = cacheMetadataAvailable && sourceWriteGeneration.has_value() &&
             cached->second.SourceBytes != nullptr &&
             cached->second.SourceBytes->size() == source->size() &&
             cached->second.SourceWriteGeneration == *sourceWriteGeneration;
+        // Os certificados das páginas: depois do da textura, antes de
+        // qualquer byte ser comparado ou copiado.
+        bool pages = false;
+        if (paged && !versionHit) {
+            pages = mMemory.GuestPageGenerations(guestAddress, *byteCount, mPageStamps);
+        }
         const bool compared = cacheMetadataAvailable && !versionHit;
-        const bool cacheHit = versionHit ||
-            (compared &&
-             ((cached->second.SourceBytes != nullptr &&
-               cached->second.SourceBytes->size() == source->size() &&
-               std::memcmp(cached->second.SourceBytes->data(),
-                           source->data(), source->size()) == 0) ||
-              (cached->second.SourceBytes == nullptr &&
-               cached->second.SourceHash == HashSnapshotBytes(*source))));
+        bool cacheHit = versionHit;
+        if (compared) {
+            const auto& entry = cached->second;
+            mCounters.TextureUnprovenBytes += source->size();
+            if (entry.SourceBytes != nullptr) {
+                if (entry.SourceBytes->size() == source->size()) {
+                    if (pages && entry.PageStamps.size() == mPageStamps.size()) {
+                        cacheHit = ComparePageRuns(entry.SourceBytes->data(), *source,
+                                                   guestAddress, entry.PageStamps, mPageStamps,
+                                                   mCounters.TextureComparedBytes,
+                                                   mCounters.TextureDirtyPages);
+                    } else {
+                        mCounters.TextureComparedBytes += source->size();
+                        cacheHit = std::memcmp(entry.SourceBytes->data(), source->data(),
+                                               source->size()) == 0;
+                    }
+                }
+            } else {
+                cacheHit = entry.SourceHash == HashSnapshotBytes(*source);
+            }
+        }
+        if (versionHit) {
+            ++mCounters.TextureVersionHits;
+        } else {
+            ++mCounters.TextureVersionMisses;
+        }
         if (mRuntimeProfilingEnabled) {
             if (compared) mRuntimeProfile.TextureSnapshotComparedBytes += source->size();
             if (cacheHit) {
@@ -1139,8 +1258,19 @@ bool Oot3dNativePicaSubmissionQueue::CaptureTextureResources(
             if (*baseLevelBytes != entry.ResolvedBytes->size())
                 mCounters.HashedBytes += *baseLevelBytes;
             }
-            cached = mTextureSnapshotCache.insert_or_assign(
+            if (pages) entry.PageStamps.assign(mPageStamps.begin(), mPageStamps.end());
+            ++mCounters.TextureMisses;
+            cached = &*mTextureSnapshotCache.insert_or_assign(
                 key, std::move(entry)).first;
+            if (front != nullptr) *front = {key, cached};
+        } else if (pages) {
+            // Provados iguais à memória contra estes certificados.
+            cached->second.PageStamps.assign(mPageStamps.begin(), mPageStamps.end());
+        } else if (!versionHit) {
+            // Num acerto de versão nenhuma página mudou e os certificados
+            // guardados continuam valendo; senão os bytes foram provados
+            // contra nenhum.
+            cached->second.PageStamps.clear();
         }
         cached->second.SourceWriteGeneration = sourceWriteGeneration.value_or(0U);
         resource.SharedBytes = cached->second.ResolvedBytes;
@@ -1183,6 +1313,14 @@ bool Oot3dNativePicaSubmissionQueue::SubmitDrawPacket(
             RuntimeProfileElapsedNanoseconds(totalStart);
     }
     ++mCounters.Draws;
+    // config/texture_snapshot_fast: as linhas em que o pacote e o estado
+    // decodificado do próximo draw vão ser escritos, buscadas para escrita
+    // enquanto a lista anda (a posição foi escrita há quadros, muitas vezes
+    // em outro núcleo).
+    if (mTextureSnapshotFast && !mPendingDraws.empty() &&
+        mPendingDraws.size() < mPendingDraws.capacity()) {
+        PrefetchNextDraw();
+    }
     mCounters.Nanoseconds += RuntimeProfileElapsedNanoseconds(countersStart);
     return submitted;
 }
@@ -1215,6 +1353,14 @@ bool Oot3dNativePicaSubmissionQueue::SubmitDrawPacketSource(
             RuntimeProfileElapsedNanoseconds(totalStart);
     }
     ++mCounters.Draws;
+    // config/texture_snapshot_fast: as linhas em que o pacote e o estado
+    // decodificado do próximo draw vão ser escritos, buscadas para escrita
+    // enquanto a lista anda (a posição foi escrita há quadros, muitas vezes
+    // em outro núcleo).
+    if (mTextureSnapshotFast && !mPendingDraws.empty() &&
+        mPendingDraws.size() < mPendingDraws.capacity()) {
+        PrefetchNextDraw();
+    }
     mCounters.Nanoseconds += RuntimeProfileElapsedNanoseconds(countersStart);
     return submitted;
 }
@@ -2024,6 +2170,7 @@ bool Oot3dNativePicaSubmissionQueue::RestoreState(
         mRestoredDisplayTransfersAwaitingTarget =
             std::move(restoredTransfers);
         mTextureSnapshotCache = std::move(textureSnapshotCache);
+        ClearTextureFront();
         mGeometrySnapshotCache = std::move(geometrySnapshotCache);
         ClearGeometryFront();
         if (mGeometryLruFast) {

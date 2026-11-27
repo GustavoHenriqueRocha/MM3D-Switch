@@ -65,6 +65,21 @@ GUARDS = [
     Guard("captura: a janela lê config/vertex_snapshot_fast",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
           r'submissionQueue\.SetVertexSnapshotFast\(Oot3dNativeGame::ReadNativeVertexSnapshotFast\(\)\);'),
+    Guard("captura: config/texture_snapshot_fast confere a chave inteira na tabela da frente e a limpa com o cache",
+          "tools/oot3d/native_game_runtime/oot3d_native_pica_submission.cpp",
+          r'mTextureSnapshotCache\.clear\(\);\s*ClearTextureFront\(\);.*?'
+          r'front = &mTextureFront\[TextureFrontIndex\(key\)\];\s*'
+          r'if \(front->Node != nullptr && front->Key == key\) cached = front->Node;.*?'
+          r'mTextureSnapshotCache = std::move\(textureSnapshotCache\);\s*ClearTextureFront\(\);',
+          test="oot3d_native_snapshot_fast_tests"),
+    Guard("captura: a textura compara as páginas cujo certificado mudou contra os de agora",
+          "tools/oot3d/native_game_runtime/oot3d_native_pica_submission.cpp",
+          r'cacheHit = ComparePageRuns\(entry\.SourceBytes->data\(\), \*source,\s*'
+          r'guestAddress, entry\.PageStamps, mPageStamps,',
+          test="oot3d_native_snapshot_fast_tests"),
+    Guard("captura: a janela lê config/texture_snapshot_fast",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'submissionQueue\.SetTextureSnapshotFast\(Oot3dNativeGame::ReadNativeTextureSnapshotFast\(\)\);'),
     # --- 24/11: Tael escura na abertura do MM3D (deko3d) ---
     # A abertura reduz a cena com DisplayTransfer tiled->tiled 2x2 (02000020) para memória de textura
     # e faz um bloom em ping-pong entre alvos pequenos (upstream 1757f77c). Desde 93627fa4 essas

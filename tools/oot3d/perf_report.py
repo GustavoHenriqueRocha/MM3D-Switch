@@ -371,6 +371,15 @@ def summarize_offload(windows: list[Window]) -> None:
               f" sem prova {fmt(mean('vs_unproven_kb'), 0)} KiB, comparados {fmt(mean('vs_compared_kb'), 0)} KiB/quadro;"
               f" páginas {fmt(mean('vs_pages'), 0)}, mudadas {fmt(mean('vs_dirty_pages'), 1)},"
               f" caminho antigo {fmt(mean('vs_fallbacks'), 1)}")
+    if any("tx_resources" in m for m in marked):
+        # Bloco "tsnap:" (config/texture_snapshot_fast).
+        print(f"    snapshots de textura (texture_snapshot_fast={int(num(marked[-1], 'texture_snapshot_fast'))}):"
+              f" {fmt(mean('tx_resources'), 0)} texturas/quadro (+{fmt(mean('tx_copy_referenced'), 1)} com cópia"
+              f" da GPU), {fmt(mean('tx_version_hits'), 0)} provadas iguais, {fmt(mean('tx_version_misses'), 0)} não"
+              f" ({fmt(mean('tx_uncertified'), 0)} sem certificado, {fmt(mean('tx_misses'), 1)} novas);"
+              f" sem prova {fmt(mean('tx_unproven_kb'), 0)} KiB, comparados {fmt(mean('tx_compared_kb'), 0)} KiB/quadro;"
+              f" páginas {fmt(mean('tx_pages'), 0)}, mudadas {fmt(mean('tx_dirty_pages'), 1)},"
+              f" caminho antigo {fmt(mean('tx_fallbacks'), 1)}")
     print(f"    pica_submit sem o guest {fmt(mean('pica_submit_host_ms'))} ms/quadro;"
           f" linha do perf.txt na thread do jogo {fmt(mean('perf_line_ms'), 3)} ms/janela"
           + (f"; escritor {fmt(mean('perf_writer_ms'), 2)} ms/janela,"

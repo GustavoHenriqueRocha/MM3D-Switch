@@ -283,6 +283,18 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
     // certificado por faixa e a comparação de todos os bytes.
     void SetVertexSnapshotFast(bool enabled);
     [[nodiscard]] bool VertexSnapshotFast() const noexcept { return mVertexSnapshotFast; }
+    // config/texture_snapshot_fast (ideia do John 9eb475dd): uma textura de
+    // um mapeamento só do guest é vista e certificada pelas chamadas diretas
+    // do caminho de vértices (ViewCertified), achada por uma tabela da frente
+    // do cache de texturas e, quando o certificado de uma textura de várias
+    // páginas mudou, comparada só nas páginas cujo certificado mudou; no fim
+    // de cada draw a posição do próximo pacote é buscada para escrita. Os
+    // mesmos snapshots, hashes, contadores e estado salvo; false = visão por
+    // callbacks, busca no mapa e comparação de todos os bytes. A parte das
+    // tabelas do pacote deixadas ao log da captura por delta não entra (o
+    // MM3D não tem capture_delta).
+    void SetTextureSnapshotFast(bool enabled);
+    [[nodiscard]] bool TextureSnapshotFast() const noexcept { return mTextureSnapshotFast; }
     // Always counted, cumulative (logs/perf.txt): time inside the draw
     // submissions (the guest's GX command, on the guest thread) and the bytes
     // copied into snapshots and hashed there.
@@ -312,6 +324,24 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
         uint64_t GeometryPages = 0;
         uint64_t GeometryDirtyPages = 0;
         uint64_t GeometryFallbacks = 0;
+        // Texturas (perf.txt "tsnap:"), como os campos de geometria acima:
+        // procuradas (sem referência de cópia da GPU), provadas iguais pelo
+        // certificado ou não, sem certificado, KiB sem prova e de fato
+        // comparados, páginas das texturas certificadas de várias páginas e
+        // as que mudaram, deixadas ao caminho antigo (aliases), feitas de novo
+        // (copiadas, transformadas e com hash) e texturas com referência de
+        // cópia da GPU (os buracos de CPU lidos a cada draw).
+        uint64_t TextureResources = 0;
+        uint64_t TextureVersionHits = 0;
+        uint64_t TextureVersionMisses = 0;
+        uint64_t TextureUncertified = 0;
+        uint64_t TextureUnprovenBytes = 0;
+        uint64_t TextureComparedBytes = 0;
+        uint64_t TexturePages = 0;
+        uint64_t TextureDirtyPages = 0;
+        uint64_t TextureFallbacks = 0;
+        uint64_t TextureMisses = 0;
+        uint64_t TextureCopyReferenced = 0;
     };
     [[nodiscard]] CaptureCounters Counters() const noexcept {
         std::lock_guard guard(mQueueMutex);
@@ -477,7 +507,27 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
         uint64_t ContentHash = 0;
         uint64_t BaseLevelContentHash = 0;
         uint64_t SourceWriteGeneration = 0;
+        // config/texture_snapshot_fast: como em GeometrySnapshotCacheEntry,
+        // o certificado de cada página do guest de uma textura de várias
+        // páginas, tirado depois do da textura e antes de SourceBytes ser
+        // comparado com a memória ou copiado dela; vazio senão.
+        std::vector<uint64_t> PageStamps;
     };
+    using TextureSnapshotNode =
+        std::pair<const TextureSnapshotKey, TextureSnapshotCacheEntry>;
+    // config/texture_snapshot_fast: a gêmea da tabela da frente de geometria
+    // para o cache de texturas (cujos nós só somem com o mapa inteiro:
+    // SetTexturePayloadTransform e o restore limpam a tabela).
+    struct TextureFrontSlot {
+      TextureSnapshotKey Key;
+      TextureSnapshotNode *Node = nullptr;
+    };
+    static constexpr size_t kTextureFrontSlots = 512U;
+    static size_t TextureFrontIndex(const TextureSnapshotKey &key) noexcept;
+    void ClearTextureFront() noexcept;
+    // Busca para escrita a posição do próximo draw pendente (mPendingDraws tem
+    // espaço para ele).
+    void PrefetchNextDraw() noexcept;
 
     // Ordered raw-copy producer: the physical destination subranges it still
     // owns, in registration order. A newer copy truncates an older producer's
@@ -583,6 +633,8 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
     // Os certificados das páginas do recurso em captura (reusa a capacidade).
     std::vector<uint64_t> mPageStamps;
     std::array<GeometryFrontSlot, kGeometryFrontSlots> mGeometryFront{};
+    bool mTextureSnapshotFast = false;
+    std::array<TextureFrontSlot, kTextureFrontSlots> mTextureFront{};
     uint64_t mNextSubmissionId = 1;
     uint64_t mNextCompletionId = 1;
 };

@@ -204,6 +204,7 @@ struct Mirror {
 struct FastOptions {
     bool GeometryLru = false;
     bool VertexSnapshot = false;
+    bool TextureSnapshot = false;
 };
 
 struct Run {
@@ -211,6 +212,7 @@ struct Run {
     std::optional<Oot3dPicaPhysicalMemoryView> View;
     std::unique_ptr<Oot3dNativePicaSubmissionQueue> Queue;
     bool Lean = false;
+    bool Transform = false;
     FastOptions Options;
     struct EscapedRange {
         uint8_t* Pointer = nullptr;
@@ -218,7 +220,8 @@ struct Run {
     };
     std::vector<EscapedRange> Escaped;
 
-    Run(FastOptions options, bool lean) : Lean(lean), Options(options) {
+    Run(FastOptions options, bool lean, bool transform)
+        : Lean(lean), Transform(transform), Options(options) {
         std::string error;
         Require(Memory.MapRegion({"linear", kLinearGuest, kLinearBytes, true, false, {}}, &error), error);
         Require(Memory.MapRegion({"vram", kVramGuest, kVramBytes, true, false, {}}, &error), error);
@@ -241,6 +244,13 @@ struct Run {
     void MakeQueue() {
         Queue = std::make_unique<Oot3dNativePicaSubmissionQueue>(*View, true);
         Queue->SetLeanCapture(Lean);
+        if (Transform) {
+            // Uma troca de conteúdo de textura (como a do pacote de texturas).
+            Queue->SetTexturePayloadTransform(
+                [](const Oot3dPicaTextureState&, std::span<uint8_t> payload) {
+                    for (auto& byte : payload) byte = static_cast<uint8_t>(byte ^ 0x5AU);
+                });
+        }
         Apply(Options);
         Queue->BindGuestWriteObservation(
             [this](uint32_t address, size_t size) { return Memory.ObserveWrites(address, size); });
@@ -249,6 +259,7 @@ struct Run {
         Options = options;
         Queue->SetGeometryLruFast(options.GeometryLru);
         Queue->SetVertexSnapshotFast(options.VertexSnapshot);
+        Queue->SetTextureSnapshotFast(options.TextureSnapshot);
     }
 };
 
@@ -276,7 +287,7 @@ void RequireSameResources(const Oot3dPicaDrawSubmission& a, const Oot3dPicaDrawS
 
 // Os snapshots guardam a memória do guest como estava no draw.
 void RequireMemoryContent(const Oot3dPicaDrawSubmission& draw, const DrawTemplate& source,
-                          const Mirror& mirror) {
+                          const Mirror& mirror, bool transform) {
     for (const auto& resource : draw.Resources) {
         const size_t size = resource.ResolvedBytes().size();
         const uint32_t address = resource.PhysicalAddress;
@@ -292,6 +303,7 @@ void RequireMemoryContent(const Oot3dPicaDrawSubmission& draw, const DrawTemplat
         } else {
             Require(address == source.Base + source.Tex.Offset && size == TextureBytes(source.Tex),
                     "snapshot de textura de outra faixa");
+            if (transform) continue;  // os bytes resolvidos são os transformados
         }
         Require(std::ranges::equal(resource.ResolvedBytes(), mirror.Physical(address, size)),
                 "um snapshot difere da memória do guest no seu draw");
@@ -306,7 +318,12 @@ void RequireSameCounters(const Oot3dNativePicaSubmissionQueue::CaptureCounters& 
                 a.GeometryVersionHits == b.GeometryVersionHits &&
                 a.GeometryVersionMisses == b.GeometryVersionMisses &&
                 a.GeometryUncertified == b.GeometryUncertified &&
-                a.GeometryUnprovenBytes == b.GeometryUnprovenBytes,
+                a.GeometryUnprovenBytes == b.GeometryUnprovenBytes &&
+                a.TextureResources == b.TextureResources && a.TextureVersionHits == b.TextureVersionHits &&
+                a.TextureVersionMisses == b.TextureVersionMisses &&
+                a.TextureUncertified == b.TextureUncertified &&
+                a.TextureUnprovenBytes == b.TextureUnprovenBytes && a.TextureMisses == b.TextureMisses &&
+                a.TextureCopyReferenced == b.TextureCopyReferenced,
             std::string(what) + ": os contadores da captura diferem");
 }
 
@@ -331,20 +348,27 @@ struct Totals {
     uint64_t FastComparedBytes = 0;
     uint64_t DirtyPages = 0;
     uint64_t Fallbacks = 0;
+    // O mesmo para as texturas.
+    uint64_t ReferenceTextureComparedBytes = 0;
+    uint64_t FastTextureComparedBytes = 0;
+    uint64_t TextureDirtyPages = 0;
+    uint64_t TextureFallbacks = 0;
 };
 
 FastOptions RandomOptions(std::mt19937_64& random) {
     FastOptions options;
     options.GeometryLru = random() % 2U != 0U;
     options.VertexSnapshot = random() % 2U != 0U;
+    options.TextureSnapshot = random() % 2U != 0U;
     return options;
 }
 
-void TestReplay(uint64_t seed, size_t frames, bool lean, FastOptions fastOptions, Totals& totals) {
+void TestReplay(uint64_t seed, size_t frames, bool lean, bool transform, FastOptions fastOptions,
+                Totals& totals) {
     std::mt19937_64 random(seed);
-    Run reference(FastOptions{}, lean);
-    Run fast(fastOptions, lean);
-    Run toggled(RandomOptions(random), lean);
+    Run reference(FastOptions{}, lean, transform);
+    Run fast(fastOptions, lean, transform);
+    Run toggled(RandomOptions(random), lean, transform);
     const std::array<Run*, 3> runs{&reference, &fast, &toggled};
     Mirror mirror;
 
@@ -499,7 +523,7 @@ void TestReplay(uint64_t seed, size_t frames, bool lean, FastOptions fastOptions
             Require(a.size() == 1U && b.size() == 1U && c.size() == 1U, "um draw por vez");
             RequireSameResources(a[0], b[0], "rápida");
             RequireSameResources(a[0], c[0], "alternada");
-            RequireMemoryContent(a[0], source, mirror);
+            RequireMemoryContent(a[0], source, mirror, transform);
             RequireSameCounters(reference.Queue->Counters(), fast.Queue->Counters(), "rápida");
             RequireSameCounters(reference.Queue->Counters(), toggled.Queue->Counters(), "alternada");
         }
@@ -518,17 +542,25 @@ void TestReplay(uint64_t seed, size_t frames, bool lean, FastOptions fastOptions
     totals.FastComparedBytes += fastCounters.GeometryComparedBytes;
     totals.DirtyPages += fastCounters.GeometryDirtyPages;
     totals.Fallbacks += fastCounters.GeometryFallbacks;
+    Require(fastCounters.TextureComparedBytes <= referenceCounters.TextureComparedBytes,
+            "a fila rápida comparou mais bytes de textura que a referência");
+    totals.ReferenceTextureComparedBytes += referenceCounters.TextureComparedBytes;
+    totals.FastTextureComparedBytes += fastCounters.TextureComparedBytes;
+    totals.TextureDirtyPages += fastCounters.TextureDirtyPages;
+    totals.TextureFallbacks += fastCounters.TextureFallbacks;
 }
 
 } // namespace
 
 int main() {
     Totals totals;
-    for (uint64_t seed = 1U; seed <= 4U; ++seed) {
+    for (uint64_t seed = 1U; seed <= 5U; ++seed) {
         FastOptions all;
         all.GeometryLru = true;
         all.VertexSnapshot = true;
-        TestReplay(seed, 260U, seed % 2U == 0U, all, totals);
+        all.TextureSnapshot = true;
+        // A semente 5 com a troca de conteúdo das texturas.
+        TestReplay(seed, 260U, seed % 2U == 0U, seed == 5U, all, totals);
     }
     Require(totals.Evictions != 0U, "o cache de geometria nunca encheu: nenhum despejo conferido");
     Require(totals.Restores != 0U, "nenhum restore conferido");
@@ -537,6 +569,10 @@ int main() {
     Require(totals.FastComparedBytes < totals.ReferenceComparedBytes && totals.DirtyPages != 0U,
             "a comparação por página nunca rodou");
     Require(totals.Fallbacks != 0U, "nenhuma faixa com alias foi ao caminho antigo");
+    Require(totals.FastTextureComparedBytes < totals.ReferenceTextureComparedBytes &&
+                totals.TextureDirtyPages != 0U,
+            "a comparação de textura por página nunca rodou");
+    Require(totals.TextureFallbacks != 0U, "nenhuma textura com alias foi ao caminho antigo");
     std::printf("snapshot_fast ok: draws=%llu falhas=%llu despejos=%llu restores=%llu\n",
                 static_cast<unsigned long long>(totals.Draws),
                 static_cast<unsigned long long>(totals.Failures),
@@ -547,5 +583,10 @@ int main() {
                 static_cast<unsigned long long>(totals.FastComparedBytes),
                 static_cast<unsigned long long>(totals.DirtyPages),
                 static_cast<unsigned long long>(totals.Fallbacks));
+    std::printf("texturas: comparados %llu -> %llu bytes, paginas mudadas %llu, caminho antigo %llu\n",
+                static_cast<unsigned long long>(totals.ReferenceTextureComparedBytes),
+                static_cast<unsigned long long>(totals.FastTextureComparedBytes),
+                static_cast<unsigned long long>(totals.TextureDirtyPages),
+                static_cast<unsigned long long>(totals.TextureFallbacks));
     return 0;
 }

@@ -1312,6 +1312,7 @@ void NativeA32WindowSession::Setup() {
   // cada um com a sua chave em config/ (presente = ligado).
   submissionQueue.SetGeometryLruFast(Oot3dNativeGame::ReadNativeGeometryLruFast());
   submissionQueue.SetVertexSnapshotFast(Oot3dNativeGame::ReadNativeVertexSnapshotFast());
+  submissionQueue.SetTextureSnapshotFast(Oot3dNativeGame::ReadNativeTextureSnapshotFast());
   picaPresentationScheduler.SetMoveFreeFinish(offload.Plan);
   // config/async_status_writes: heartbeat do boot-status.txt por uma thread
   // de serviço (oot3d_native_status_file.h).

@@ -1890,6 +1890,25 @@ bool NativeA32WindowSession::RunFrame() {
              << " vs_dirty_pages="
              << capturePerFrame(capture.GeometryDirtyPages, previousCapture.GeometryDirtyPages)
              << " vs_fallbacks=" << capturePerFrame(capture.GeometryFallbacks, previousCapture.GeometryFallbacks)
+             << " tsnap: texture_snapshot_fast=" << (submissionQueueStorage->TextureSnapshotFast() ? 1 : 0)
+             << " tx_resources=" << capturePerFrame(capture.TextureResources, previousCapture.TextureResources)
+             << " tx_copy_referenced="
+             << capturePerFrame(capture.TextureCopyReferenced, previousCapture.TextureCopyReferenced)
+             << " tx_version_hits="
+             << capturePerFrame(capture.TextureVersionHits, previousCapture.TextureVersionHits)
+             << " tx_version_misses="
+             << capturePerFrame(capture.TextureVersionMisses, previousCapture.TextureVersionMisses)
+             << " tx_uncertified="
+             << capturePerFrame(capture.TextureUncertified, previousCapture.TextureUncertified)
+             << " tx_unproven_kb="
+             << capturePerFrame(capture.TextureUnprovenBytes, previousCapture.TextureUnprovenBytes) / 1024.0
+             << " tx_compared_kb="
+             << capturePerFrame(capture.TextureComparedBytes, previousCapture.TextureComparedBytes) / 1024.0
+             << " tx_pages=" << capturePerFrame(capture.TexturePages, previousCapture.TexturePages)
+             << " tx_dirty_pages="
+             << capturePerFrame(capture.TextureDirtyPages, previousCapture.TextureDirtyPages)
+             << " tx_fallbacks=" << capturePerFrame(capture.TextureFallbacks, previousCapture.TextureFallbacks)
+             << " tx_misses=" << capturePerFrame(capture.TextureMisses, previousCapture.TextureMisses)
              << " pica_submit_host_ms="
              << ((picaSubmitSeconds - previousPicaSubmit) -
                  (phaseTiming.GuestInsidePicaSubmitSeconds - previousGuestInPica)) *
