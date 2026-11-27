@@ -4,6 +4,7 @@
 
 #include "fast/renderer3ds/pica_native_state.h"
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -79,12 +80,33 @@ class Oot3dPicaPhysicalMemoryView {
         const auto view = mReadView(address, size);
         return view.size() == size ? view : std::span<const uint8_t>{};
     }
+    // config/vertex_snapshot_fast (ideia do John 5901e96b): View seguido do
+    // certificado de SnapshotWriteGeneration para uma faixa que uma região só
+    // cobre, em duas chamadas diretas à NativeA32Memory atrás desta visão
+    // (SynchronousReadView, RangeWriteGeneration), sem os callbacks, as suas
+    // checagens de mapeamento e as voltas pelos aliases: as mesmas chamadas à
+    // memória, na mesma ordem. Fallback: sem essa memória (visão de callbacks)
+    // ou com várias regiões cobrindo (alias precisa da observação de escrita
+    // de SnapshotWriteGeneration); quem chama faz View e o certificado como
+    // antes. Unmapped: View falharia.
+    enum class DirectView : uint8_t { Viewed, Unmapped, Fallback };
+    DirectView ViewCertified(uint32_t physicalAddress, size_t size,
+                             std::span<const uint8_t>& bytes,
+                             uint32_t& guestAddress,
+                             std::optional<uint64_t>& generation) const;
+    // O certificado de cada página do guest de [guestAddress, guestAddress +
+    // size) (RangeWriteGeneration da parte da faixa em cada página), em ordem;
+    // false (e `generations` vazio) quando uma não tem. Só depois de
+    // ViewCertified ter dado Viewed para essa faixa.
+    bool GuestPageGenerations(uint32_t guestAddress, size_t size,
+                              std::vector<uint64_t>& generations) const;
 
   private:
     std::vector<Oot3dPicaPhysicalMemoryRegion> mRegions;
     ReadView mReadView;
     WriteGeneration mWriteGeneration;
     MappingCheck mMappingCheck;
+    const NativeA32Memory* mDirectMemory = nullptr;
 };
 
 // Leitor de CMDBUF_JUMP0/1 do frontend sobre esta visão: endereço físico ->
@@ -250,6 +272,17 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
     // (menor LastUsedSequence); false = a varredura.
     void SetGeometryLruFast(bool enabled);
     [[nodiscard]] bool GeometryLruFast() const noexcept { return mGeometryLruFast; }
+    // config/vertex_snapshot_fast (ideia do John 5901e96b): índices e
+    // carregadores de vértice de um mapeamento só do guest são vistos e
+    // certificados por chamadas diretas à memória (ViewCertified), achados por
+    // uma tabela de acesso direto na frente do cache, e, quando o certificado
+    // de uma faixa de várias páginas mudou, o de cada página é tirado e
+    // guardado com a entrada: da próxima vez só as páginas cujo certificado
+    // mudou são comparadas com os bytes do cache. Os mesmos acertos, faltas,
+    // snapshots, versões e estado salvo; false = visão por callbacks, um
+    // certificado por faixa e a comparação de todos os bytes.
+    void SetVertexSnapshotFast(bool enabled);
+    [[nodiscard]] bool VertexSnapshotFast() const noexcept { return mVertexSnapshotFast; }
     // Always counted, cumulative (logs/perf.txt): time inside the draw
     // submissions (the guest's GX command, on the guest thread) and the bytes
     // copied into snapshots and hashed there.
@@ -263,6 +296,22 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
         // make room for them (the cache is full: 4096 entries).
         uint64_t GeometryMisses = 0;
         uint64_t GeometryEvictions = 0;
+        // Snapshots de geometria (índices e carregadores, perf.txt "vsnap:"):
+        // recursos procurados; provados iguais pelo certificado (acertos de
+        // versão) ou não; sem certificado (ponteiro escapado, alias não
+        // observável); bytes dos recursos comparados e bytes de fato
+        // comparados; páginas dos recursos certificados (só o caminho rápido),
+        // as que mudaram num recurso comparado e recursos que o caminho rápido
+        // deixou para o antigo (aliases).
+        uint64_t GeometryResources = 0;
+        uint64_t GeometryVersionHits = 0;
+        uint64_t GeometryVersionMisses = 0;
+        uint64_t GeometryUncertified = 0;
+        uint64_t GeometryUnprovenBytes = 0;
+        uint64_t GeometryComparedBytes = 0;
+        uint64_t GeometryPages = 0;
+        uint64_t GeometryDirtyPages = 0;
+        uint64_t GeometryFallbacks = 0;
     };
     [[nodiscard]] CaptureCounters Counters() const noexcept {
         std::lock_guard guard(mQueueMutex);
@@ -369,7 +418,35 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
       GeometrySnapshotCacheEntry* LruOlder = nullptr;
       GeometrySnapshotCacheEntry* LruNewer = nullptr;
       const GeometrySnapshotKey* LruKey = nullptr;
+      // config/vertex_snapshot_fast: o certificado de cada página do guest de
+      // uma faixa de várias páginas, tirado depois do da faixa e antes de os
+      // bytes serem comparados com a memória ou copiados dela; vazio senão.
+      std::vector<uint64_t> PageStamps;
     };
+    using GeometrySnapshotNode =
+        std::pair<const GeometrySnapshotKey, GeometrySnapshotCacheEntry>;
+    // config/vertex_snapshot_fast: tabela de acesso direto na frente do
+    // cache. Os nós de um unordered_map não mudam de endereço no rehash; um
+    // nó despejado sai da tabela (ForgetGeometryFront) e o restore a limpa.
+    struct GeometryFrontSlot {
+      GeometrySnapshotKey Key;
+      GeometrySnapshotNode *Node = nullptr;
+    };
+    static constexpr size_t kGeometryFrontSlots = 1024U;
+    static size_t GeometryFrontIndex(const GeometrySnapshotKey &key) noexcept;
+    void ClearGeometryFront() noexcept;
+    void ForgetGeometryFront(const GeometrySnapshotKey &key,
+                             const GeometrySnapshotCacheEntry *entry) noexcept;
+    // Os bytes das páginas de [guestAddress, + guest.size()) cujo certificado
+    // em `current` difere de `kept` (vizinhas num memcmp só) são iguais a
+    // `cached`; as outras estão provadas iguais pelos certificados. Conta os
+    // bytes comparados e as páginas que mudaram.
+    static bool ComparePageRuns(const uint8_t *cached,
+                                std::span<const uint8_t> guest,
+                                uint32_t guestAddress,
+                                std::span<const uint64_t> kept,
+                                std::span<const uint64_t> current,
+                                uint64_t &comparedBytes, uint64_t &dirtyPages);
 
     struct TextureSnapshotKey {
       uint32_t PhysicalAddress = 0;
@@ -502,6 +579,10 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
     bool mGeometryLruFast = false;
     GeometrySnapshotCacheEntry* mGeometryLruOldest = nullptr;
     GeometrySnapshotCacheEntry* mGeometryLruNewest = nullptr;
+    bool mVertexSnapshotFast = false;
+    // Os certificados das páginas do recurso em captura (reusa a capacidade).
+    std::vector<uint64_t> mPageStamps;
+    std::array<GeometryFrontSlot, kGeometryFrontSlots> mGeometryFront{};
     uint64_t mNextSubmissionId = 1;
     uint64_t mNextCompletionId = 1;
 };

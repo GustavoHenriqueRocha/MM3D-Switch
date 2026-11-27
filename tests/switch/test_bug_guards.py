@@ -40,11 +40,31 @@ GUARDS = [
           "tools/oot3d/native_game_runtime/oot3d_native_pica_submission.cpp",
           r'if \(mGeometryLruFast\) \{.*?GeometrySnapshotCacheEntry &oldest = \*mGeometryLruOldest;.*?'
           r'\} else \{\s*const auto oldest = std::min_element\(.*?'
-          r'mGeometrySnapshotCache = std::move\(geometrySnapshotCache\);\s*if \(mGeometryLruFast\) \{\s*RebuildGeometryLru\(\);',
+          r'mGeometrySnapshotCache = std::move\(geometrySnapshotCache\);\s*(?:ClearGeometryFront\(\);\s*)?'
+          r'if \(mGeometryLruFast\) \{\s*RebuildGeometryLru\(\);',
           test="oot3d_native_snapshot_fast_tests"),
     Guard("captura: a janela lê config/geometry_lru_fast",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
           r'submissionQueue\.SetGeometryLruFast\(Oot3dNativeGame::ReadNativeGeometryLruFast\(\)\);'),
+    Guard("captura: config/vertex_snapshot_fast só vê direto uma faixa com um alias (alias vai ao caminho antigo)",
+          "tools/oot3d/native_game_runtime/oot3d_native_pica_a32_memory_view.cpp",
+          r'if \(\+\+covering > 1U\) return DirectView::Fallback;.*?'
+          r'generation = mDirectMemory->RangeWriteGeneration\(guestAddress, size\);',
+          test="oot3d_native_snapshot_fast_tests"),
+    Guard("captura: o nó despejado sai da tabela da frente do cache de geometria (nos dois despejos)",
+          "tools/oot3d/native_game_runtime/oot3d_native_pica_submission.cpp",
+          r'UnlinkGeometry\(oldest\);\s*ForgetGeometryFront\(oldestKey, &oldest\);.*?'
+          r'ForgetGeometryFront\(oldest->first, &oldest->second\);\s*mGeometrySnapshotCache\.erase\(oldest\);.*?'
+          r'mGeometrySnapshotCache = std::move\(geometrySnapshotCache\);\s*ClearGeometryFront\(\);',
+          test="oot3d_native_snapshot_fast_tests"),
+    Guard("captura: a tabela da frente confere a chave inteira antes de usar o nó",
+          "tools/oot3d/native_game_runtime/oot3d_native_pica_submission.cpp",
+          r'front = &mGeometryFront\[GeometryFrontIndex\(key\)\];\s*'
+          r'if \(front->Node != nullptr && front->Key == key\) cached = front->Node;',
+          test="oot3d_native_snapshot_fast_tests"),
+    Guard("captura: a janela lê config/vertex_snapshot_fast",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'submissionQueue\.SetVertexSnapshotFast\(Oot3dNativeGame::ReadNativeVertexSnapshotFast\(\)\);'),
     # --- 24/11: Tael escura na abertura do MM3D (deko3d) ---
     # A abertura reduz a cena com DisplayTransfer tiled->tiled 2x2 (02000020) para memória de textura
     # e faz um bloom em ping-pong entre alvos pequenos (upstream 1757f77c). Desde 93627fa4 essas

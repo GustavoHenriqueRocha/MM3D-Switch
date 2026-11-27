@@ -1843,6 +1843,9 @@ bool NativeA32WindowSession::RunFrame() {
         static double previousPicaSubmit = 0.0;
         static uint64_t previousWriterNanoseconds = 0U;
         const auto capture = submissionQueueStorage->Counters();
+        const auto capturePerFrame = [hostFrames](uint64_t now, uint64_t before) {
+          return static_cast<double>(now - before) / hostFrames;
+        };
         const double picaSubmitSeconds = phaseTiming.PicaSubmitSeconds;
         perf << " offload: offload_capture=" << (offload.Capture ? 1 : 0)
              << " offload_plan=" << (offload.Plan ? 1 : 0)
@@ -1871,6 +1874,22 @@ bool NativeA32WindowSession::RunFrame() {
              << static_cast<double>(capture.GeometryEvictions -
                                     previousCapture.GeometryEvictions) /
                     hostFrames
+             << " vsnap: vertex_snapshot_fast=" << (submissionQueueStorage->VertexSnapshotFast() ? 1 : 0)
+             << " vs_resources=" << capturePerFrame(capture.GeometryResources, previousCapture.GeometryResources)
+             << " vs_version_hits="
+             << capturePerFrame(capture.GeometryVersionHits, previousCapture.GeometryVersionHits)
+             << " vs_version_misses="
+             << capturePerFrame(capture.GeometryVersionMisses, previousCapture.GeometryVersionMisses)
+             << " vs_uncertified="
+             << capturePerFrame(capture.GeometryUncertified, previousCapture.GeometryUncertified)
+             << " vs_unproven_kb="
+             << capturePerFrame(capture.GeometryUnprovenBytes, previousCapture.GeometryUnprovenBytes) / 1024.0
+             << " vs_compared_kb="
+             << capturePerFrame(capture.GeometryComparedBytes, previousCapture.GeometryComparedBytes) / 1024.0
+             << " vs_pages=" << capturePerFrame(capture.GeometryPages, previousCapture.GeometryPages)
+             << " vs_dirty_pages="
+             << capturePerFrame(capture.GeometryDirtyPages, previousCapture.GeometryDirtyPages)
+             << " vs_fallbacks=" << capturePerFrame(capture.GeometryFallbacks, previousCapture.GeometryFallbacks)
              << " pica_submit_host_ms="
              << ((picaSubmitSeconds - previousPicaSubmit) -
                  (phaseTiming.GuestInsidePicaSubmitSeconds - previousGuestInPica)) *

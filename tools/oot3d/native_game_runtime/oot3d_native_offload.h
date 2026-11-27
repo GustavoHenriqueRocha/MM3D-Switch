@@ -130,6 +130,12 @@ inline bool ReadNativeGeometryLruFast() {
     return ReadNativeOptInSwitch("geometry_lru_fast", "TRIAEVUM_GEOMETRY_LRU_FAST");
 }
 
+// config/vertex_snapshot_fast: índices e vértices vistos e certificados
+// direto na memória, comparados página a página.
+inline bool ReadNativeVertexSnapshotFast() {
+    return ReadNativeOptInSwitch("vertex_snapshot_fast", "TRIAEVUM_VERTEX_SNAPSHOT_FAST");
+}
+
 // Appends lines to one file from a service thread, in submission order.
 // Push never waits for the file: it takes a mutex the writer holds only to
 // pop (never during the write) and drops the line when the queue is full.

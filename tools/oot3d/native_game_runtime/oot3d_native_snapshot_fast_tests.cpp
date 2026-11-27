@@ -203,6 +203,7 @@ struct Mirror {
 
 struct FastOptions {
     bool GeometryLru = false;
+    bool VertexSnapshot = false;
 };
 
 struct Run {
@@ -247,6 +248,7 @@ struct Run {
     void Apply(FastOptions options) {
         Options = options;
         Queue->SetGeometryLruFast(options.GeometryLru);
+        Queue->SetVertexSnapshotFast(options.VertexSnapshot);
     }
 };
 
@@ -300,7 +302,11 @@ void RequireSameCounters(const Oot3dNativePicaSubmissionQueue::CaptureCounters& 
                          const Oot3dNativePicaSubmissionQueue::CaptureCounters& b, std::string_view what) {
     Require(a.Draws == b.Draws && a.CopiedBytes == b.CopiedBytes && a.HashedBytes == b.HashedBytes &&
                 a.IndexRangeReuses == b.IndexRangeReuses && a.GeometryMisses == b.GeometryMisses &&
-                a.GeometryEvictions == b.GeometryEvictions,
+                a.GeometryEvictions == b.GeometryEvictions && a.GeometryResources == b.GeometryResources &&
+                a.GeometryVersionHits == b.GeometryVersionHits &&
+                a.GeometryVersionMisses == b.GeometryVersionMisses &&
+                a.GeometryUncertified == b.GeometryUncertified &&
+                a.GeometryUnprovenBytes == b.GeometryUnprovenBytes,
             std::string(what) + ": os contadores da captura diferem");
 }
 
@@ -319,11 +325,18 @@ struct Totals {
     uint64_t Failures = 0;
     uint64_t Evictions = 0;
     uint64_t Restores = 0;
+    // Geometria: bytes que a referência e a fila rápida compararam, páginas
+    // que mudaram e recursos deixados ao caminho antigo (aliases).
+    uint64_t ReferenceComparedBytes = 0;
+    uint64_t FastComparedBytes = 0;
+    uint64_t DirtyPages = 0;
+    uint64_t Fallbacks = 0;
 };
 
 FastOptions RandomOptions(std::mt19937_64& random) {
     FastOptions options;
     options.GeometryLru = random() % 2U != 0U;
+    options.VertexSnapshot = random() % 2U != 0U;
     return options;
 }
 
@@ -452,8 +465,22 @@ void TestReplay(uint64_t seed, size_t frames, bool lean, FastOptions fastOptions
         // Os draws do quadro: a cena (com faltas novas de vez em quando).
         const size_t draws = 8U + random() % 40U;
         for (size_t index = 0; index < draws; ++index) {
-            const DrawTemplate source =
-                random() % 3U == 0U ? RandomTemplate(random) : scene[random() % scene.size()];
+            // Um terço de draws novos; metade deles reusa os endereços de um
+            // draw da cena com outra contagem (chaves de cache com o mesmo
+            // endereço e outro tamanho, que se encontram na tabela da frente).
+            DrawTemplate source = scene[random() % scene.size()];
+            if (random() % 3U == 0U) {
+                if (random() % 2U == 0U) {
+                    source = RandomTemplate(random);
+                } else {
+                    const uint32_t indexSize = source.Sixteen ? 2U : 1U;
+                    const Area& area = source.Base == kVramPhysical ? kVramArea
+                                       : source.IndexOffset < kAliasArea.IndexEnd ? kAliasArea
+                                                                                  : kLinearArea;
+                    const uint32_t room = (area.IndexEnd - source.IndexOffset) / indexSize;
+                    source.Count = 3U + static_cast<uint32_t>(random() % std::min<uint32_t>(600U, room - 2U));
+                }
+            }
             const auto packet = MakePacket(source);
             std::array<bool, 3> ok{};
             std::array<std::string, 3> errors;
@@ -483,6 +510,14 @@ void TestReplay(uint64_t seed, size_t frames, bool lean, FastOptions fastOptions
         }
     }
     totals.Evictions += reference.Queue->Counters().GeometryEvictions;
+    const auto referenceCounters = reference.Queue->Counters();
+    const auto fastCounters = fast.Queue->Counters();
+    Require(fastCounters.GeometryComparedBytes <= referenceCounters.GeometryComparedBytes,
+            "a fila rápida comparou mais bytes de geometria que a referência");
+    totals.ReferenceComparedBytes += referenceCounters.GeometryComparedBytes;
+    totals.FastComparedBytes += fastCounters.GeometryComparedBytes;
+    totals.DirtyPages += fastCounters.GeometryDirtyPages;
+    totals.Fallbacks += fastCounters.GeometryFallbacks;
 }
 
 } // namespace
@@ -492,14 +527,25 @@ int main() {
     for (uint64_t seed = 1U; seed <= 4U; ++seed) {
         FastOptions all;
         all.GeometryLru = true;
+        all.VertexSnapshot = true;
         TestReplay(seed, 260U, seed % 2U == 0U, all, totals);
     }
     Require(totals.Evictions != 0U, "o cache de geometria nunca encheu: nenhum despejo conferido");
     Require(totals.Restores != 0U, "nenhum restore conferido");
+    // O caminho por página rodou de fato: comparou menos e passou faixas com
+    // alias ao caminho antigo.
+    Require(totals.FastComparedBytes < totals.ReferenceComparedBytes && totals.DirtyPages != 0U,
+            "a comparação por página nunca rodou");
+    Require(totals.Fallbacks != 0U, "nenhuma faixa com alias foi ao caminho antigo");
     std::printf("snapshot_fast ok: draws=%llu falhas=%llu despejos=%llu restores=%llu\n",
                 static_cast<unsigned long long>(totals.Draws),
                 static_cast<unsigned long long>(totals.Failures),
                 static_cast<unsigned long long>(totals.Evictions),
                 static_cast<unsigned long long>(totals.Restores));
+    std::printf("geometria: comparados %llu -> %llu bytes, paginas mudadas %llu, caminho antigo %llu\n",
+                static_cast<unsigned long long>(totals.ReferenceComparedBytes),
+                static_cast<unsigned long long>(totals.FastComparedBytes),
+                static_cast<unsigned long long>(totals.DirtyPages),
+                static_cast<unsigned long long>(totals.Fallbacks));
     return 0;
 }
