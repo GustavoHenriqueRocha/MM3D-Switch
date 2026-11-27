@@ -99,3 +99,27 @@ aqui foram invertidas para seguir a regra das outras (presença = ligado). Deskt
 - Medir no console (tour do MM3D) cada chave ligada, com duas rodadas, olhando `vsnap:`, `tsnap:`,
   `geometry_evictions` e `plan_us_draw`; só então decidir se alguma nasce ligada.
 - O John rodou o `plan_build_tests` sob TSan; aqui não rodei TSan.
+
+## Resultado no console (27/11, GPU 922, CPU 1785, mem 1600, portátil, tour 183/183)
+NRO c29fa667 (fill no lugar f106f9ed + os quatro commits acima) contra a d46d79f1, no mesmo dia, com
+`config/svc_profile`. Guest médio das 44 áreas (`lab_tour_report.py`), ms:
+
+| rodada | NRO | chaves | guest médio | áreas > 33,3 ms | frontend | leitura | MemoryFill |
+|---|---|---|---|---|---|---|---|
+| `mm3d-listwalk-tour2` (manhã) | d46d79f1 | — | 24,89 | 0 | 3,704 | 0,165 | 0,615 |
+| `mm3d-chaves-desl` | c29fa667 | desligadas | 27,70 | 2 | 4,411 | 0,437 | 0,235 |
+| `mm3d-chaves-lig` | c29fa667 | as 6 ligadas | 28,31 | 12 | 3,970 | 0,511 | 0,243 |
+| `mm3d-base-d46-r3` (depois) | d46d79f1 | — | 22,74 | 0 | 3,488 | 0,144 | 0,628 |
+
+- O fill no lugar faz o que devia: MemoryFill 0,62 → 0,24 ms/quadro.
+- Mas a NRO c29fa667 é ~3–5 ms mais lenta no guest, já com as chaves desligadas, e a d46d79f1 rodada
+  depois dela no mesmo console voltou a 22,74: não é o console, é a NRO.
+- A leitura da lista, que nenhum dos commits toca, quase triplicou: o custo extra parece espalhado,
+  não num caminho novo. As chaves são lidas uma vez na abertura e os caminhos novos só rodam com elas
+  ligadas (conferido no código).
+- Hipótese não confirmada: as duas NROs usam o PGO de 25/11 (`-fprofile-use`, `-fprofile-partial-training`);
+  funções que mudaram de linha podem ter perdido o perfil. O log do build não tem aviso de perfil.
+
+### Em aberto
+- Separar o fill dos caminhos rápidos: NRO em f106f9ed (só o fill) contra a d46d79f1.
+- Se o f106f9ed também cair, refazer a d46d79f1 com o build atual para ver se é o PGO ou o código.
