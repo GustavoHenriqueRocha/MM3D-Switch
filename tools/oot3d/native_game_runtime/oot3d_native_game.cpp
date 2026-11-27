@@ -36,6 +36,9 @@
 #include "oot3d_native_status_file.h"
 #include "oot3d_switch_rom_import.h"
 #include "oot3d_romfs_mod_layers.h"
+#if defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+#include "mm3d_switch_console_assets.h"
+#endif
 void PlaceSwitchMainThread(); // oot3d_switch_threads.cpp
 #endif
 
@@ -186,6 +189,10 @@ int main(int argc, char** argv) {
         if (argc <= 1) {
             if (!Oot3dNativeGame::RunSwitchRomImport())
                 return 0;
+#if defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+            // A camada do dekui e a fonte HD saem dos arquivos do jogador.
+            Oot3dNativeGame::PrepareMm3dConsoleAssets();
+#endif
         }
         // A Mesa built with its Horizon disk cache (see docs) stores compiled
         // GLSL and nvc0 code here; the stock devkitPro Mesa ignores these.

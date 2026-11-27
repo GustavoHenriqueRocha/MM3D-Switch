@@ -449,6 +449,14 @@ As ferramentas de preparação da camada de RomFS (`titles/mm3d/dekui/setup/`:
 os arquivos do próprio usuário e escrevem a camada fora do git;
 `impressoes-ptbr.json` (nosso) só tem hashes.
 
+No Switch, a mesma preparação roda em C++ (`mm3d_console_assets.cpp`, porte de
+`prepare_romfs_layer.py`/`dekui_gar.py`, GPL-2.0-or-later, e do
+`fonte_hd_mm3d.py`, do `forge-assets/src/mm3d_font.rs` do upstream): o NRO lê o
+`game/` importado do cartucho do jogador, o HD HUD do Restoration e o zip do
+"OoT3D: Single Screen Experience" que o jogador copiou para o SD, e grava
+`romfs-layer/` e `font_coverage.zip` lá. O zip de release do MM3D não leva
+nenhum desses arquivos nem a fonte HD do Single Screen (CC BY-NC-ND 4.0).
+
 ## Project Restoration (Majora's Mask 3D)
 
 O dekui roda sobre o [leoetlino/project-restoration](https://github.com/leoetlino/project-restoration)

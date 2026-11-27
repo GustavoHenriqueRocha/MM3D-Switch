@@ -1111,6 +1111,30 @@ GUARDS = [
           r'if \(argc <= 1\) \{\s+if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)'
           r'.*?#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\).*?const_cast<char\*>\("oot3d"\),'
           r'.*?#else\s+std::array<char\*, 21> homebrewArguments\{'),
+    # 27/11: a camada do dekui (romfs-layer/) e a fonte HD (font_coverage.zip) passaram a ser
+    # montadas no console com os arquivos do jogador (o zip do port não leva layouts nem fontes).
+    Guard("MM3D: camada do dekui e fonte HD montadas no console logo depois da importação, só no produto MM3D",
+          "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
+          r'if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)\s+return 0;\s+'
+          r'#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)\s+(?://[^\n]*\s+)*'
+          r'Oot3dNativeGame::PrepareMm3dConsoleAssets\(\);\s+#endif',
+          "mm3d_console_assets_tests"),
+    Guard("[compatibilidade] montagem da camada/fonte do MM3D só entra no NRO do produto mm3d",
+          "CMake/oot3d/game.cmake",
+          r'if\(TRIAEVUM_SWITCH_PRODUCT STREQUAL "mm3d"\)(?:(?!endif).)*?'
+          r'mm3d_console_assets\.cpp\s+tools/oot3d/native_game_runtime/mm3d_switch_console_assets\.cpp\)\s+endif\(\)',
+          "tests/switch/test_produto_mm3d.py"),
+    Guard("MM3D no console: a camada só é gravada com entradas (jogo e HD HUD) e saídas conferidas pelas impressões",
+          "tools/oot3d/native_game_runtime/mm3d_console_assets.cpp",
+          r'std::map<std::string, Bytes> PrepareDekuiLayer\(.*?'
+          r'if \(Sha256Hex\(\*data\) != file\.InputSha256\).*?'
+          r'Sha256Hex\(\*play\) != fingerprints\.OriginalActionSha256.*?'
+          r'if \(data\.size\(\) != file\.Size \|\| Sha256Hex\(data\) != file\.OutputSha256\)\s+Fail',
+          "mm3d_console_assets_tests (TestPrepareLayer); tests/switch/test_mm3d_console_assets.py"),
+    Guard("MM3D no console: a ltn16.qbf HD só vale com o SHA-256 conferido do Single Screen Experience",
+          "tools/oot3d/native_game_runtime/mm3d_console_assets.cpp",
+          r'std::optional<Bytes> ReadHdQbfFromZip\(.*?if \(Sha256Hex\(data\) != kHdQbfSha256\) \{.*?break;\s+\}\s+result = std::move\(data\);',
+          "mm3d_console_assets_tests (TestFont)"),
     Guard("importação no console: o título vem do produto (OoT3D no oot3dre, MM3D EUR no mm3dre) e passa a todas as chamadas",
           "tools/oot3d/native_game_runtime/oot3d_switch_rom_import.cpp",
           r'#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)\s+constexpr CtrTitleKind kTitle = CtrTitleKind::Mm3d;'
@@ -1463,7 +1487,9 @@ GUARDS = [
     # do OoT3D é montado no console a partir do .3ds/.cci decriptado do jogador.
     Guard("importação do dump roda antes de os argumentos lerem o game/ (manifesto), só no lançamento padrão do NRO (OoT3D)",
           "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
-          r'if \(argc <= 1\) \{\s+if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)\s+return 0;\s+\}'
+          # 27/11: no MM3D, a montagem da camada/fonte (que também lê o game/) vem logo depois, no mesmo bloco.
+          r'if \(argc <= 1\) \{\s+if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)\s+return 0;\s+'
+          r'(?:#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)(?:(?!#endif).)*#endif\s+)?\}'
           r'.*?oot3d_native_process_manifest\.json'),
     Guard("[decisão] config/no_rom_import desliga a importação do dump (o boot lê o game/ como antes)",
           "tools/oot3d/native_game_runtime/oot3d_switch_rom_import.cpp",
