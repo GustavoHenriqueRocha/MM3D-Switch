@@ -123,3 +123,15 @@ NRO c29fa667 (fill no lugar f106f9ed + os quatro commits acima) contra a d46d79f
 ### Em aberto
 - Separar o fill dos caminhos rápidos: NRO em f106f9ed (só o fill) contra a d46d79f1.
 - Se o f106f9ed também cair, refazer a d46d79f1 com o build atual para ver se é o PGO ou o código.
+
+### Bisseção (27/11 tarde)
+| rodada | NRO | guest médio | áreas > 33,3 ms | frontend | leitura | MemoryFill |
+|---|---|---|---|---|---|---|
+| `mm3d-fill` | f106f9ed (só o fill) | 25,82 | 1 | 3,938 | 0,301 | 0,234 |
+| `mm3d-bis-3b86e317` | 3b86e317 (fill + LRU + vértices) | 25,10 | 1 | 3,788 | 0,234 | 0,239 |
+
+- LRU e snapshot de vértices não pioram: a diferença para a c29fa667 (27,70 com as chaves desligadas) está no
+  snapshot de texturas (b5983d1d) ou no plano (c29fa667). Próxima rodada: NRO em b5983d1d.
+- A primeira tentativa do tour da 3b86e317 parou no primeiro warp: o lab aceitou o passo `gameplay` com o demo da
+  tela-título (cena 111, sem o Link) e, com a cena 65535 depois da pausa, o warp nunca andou
+  (`~/oot3d-work/bench/mm3d-bis-3b86e317-titulo/acks.jsonl`, 2 acks). Corrigir: exigir o ator do jogador.
