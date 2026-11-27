@@ -2108,6 +2108,25 @@ void NativeA32WindowSession::Setup() {
             TRIAEVUM_SWITCH_SD_ROOT "/config/no_texture_predecode", picaPlanError);
 #endif
     picaPlanBuilder.SetPredecodeTextures(predecodeTextures);
+    // Custo do plano por draw (2026-11-27-mm3d-caminhos-rapidos-captura.md,
+    // ideia do John 3c819d5e), cada parte com a sua chave (presente = ligado):
+    // config/plan_no_identity deixa a identidade canônica vazia só onde
+    // ninguém a lê (deko3d sem o rastro semântico nem diagnóstico estendido,
+    // cujos builds seriais usam as mesmas opções), config/plan_in_place e
+    // config/plan_parallel.
+    {
+      const auto planSwitches = Oot3dNativeGame::ReadNativePlanBuildSwitches();
+      const bool identityUnread =
+          std::string_view(apiPointer->GetName()) == "deko3d" &&
+          !picaSemanticTrace.Enabled() && !launch.ExtendedDiagnostics;
+      const bool canonicalIdentity = !(planSwitches.NoIdentity && identityUnread);
+      picaPlanBuilder.SetBuildOptions(canonicalIdentity, planSwitches.InPlace,
+                                      planSwitches.Parallel);
+      std::fprintf(stderr,
+                   "TRIAEVUM_PLAN_BUILD canonical_identity=%d in_place=%d parallel=%d\n",
+                   canonicalIdentity ? 1 : 0, planSwitches.InPlace ? 1 : 0,
+                   planSwitches.Parallel ? 1 : 0);
+    }
     picaPlanBuilder.Configure(deferredPicaPlans && parallelPresentation,
                               picaPlanWorker);
   }

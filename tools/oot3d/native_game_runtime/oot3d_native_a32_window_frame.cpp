@@ -1370,6 +1370,39 @@ bool NativeA32WindowSession::RunFrame() {
              << " plan_worker_idle_ms="
              << perFrameMs(planStats.WorkerIdleNanoseconds,
                            windowPlanStats.WorkerIdleNanoseconds);
+        // Custo do plano por draw (config/plan_no_identity, config/plan_in_place,
+        // config/plan_parallel): as opções em uso, os builds do worker por
+        // quadro do host, o tempo médio de build por draw (worker e builds
+        // atrasados) e, com builds paralelos, quantas vezes e quanto tempo (ms
+        // por quadro do host) um resolve esperou um slot que o worker ainda
+        // construía.
+        {
+          const auto options = picaPlanBuilder.Options();
+          const uint64_t builds =
+              (planStats.WorkerBuilds - windowPlanStats.WorkerBuilds) +
+              (planStats.ConsumerBuilds - windowPlanStats.ConsumerBuilds);
+          const uint64_t buildNanoseconds =
+              (planStats.WorkerBuildNanoseconds -
+               windowPlanStats.WorkerBuildNanoseconds) +
+              (planStats.ConsumerBuildNanoseconds -
+               windowPlanStats.ConsumerBuildNanoseconds);
+          perf << " plan_identity=" << (options.CanonicalIdentity ? 1 : 0)
+               << " plan_in_place=" << (options.InPlace ? 1 : 0)
+               << " plan_parallel=" << (picaPlanBuilder.Parallel() ? 1 : 0)
+               << " plan_worker_draws="
+               << static_cast<double>(planStats.WorkerBuilds -
+                                      windowPlanStats.WorkerBuilds) /
+                      hostFrames
+               << " plan_us_draw="
+               << (builds != 0U ? static_cast<double>(buildNanoseconds) /
+                                      1.0e3 / static_cast<double>(builds)
+                                : 0.0)
+               << " plan_slot_waits="
+               << (planStats.ConsumerSlotWaits - windowPlanStats.ConsumerSlotWaits)
+               << " plan_slot_wait_ms="
+               << perFrameMs(planStats.ConsumerSlotWaitNanoseconds,
+                             windowPlanStats.ConsumerSlotWaitNanoseconds);
+        }
         windowPlanStats = planStats;
       }
       // Waits between threads, ms per host frame: the guest blocked by the

@@ -80,6 +80,52 @@ GUARDS = [
     Guard("captura: a janela lê config/texture_snapshot_fast",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
           r'submissionQueue\.SetTextureSnapshotFast\(Oot3dNativeGame::ReadNativeTextureSnapshotFast\(\)\);'),
+    Guard("plano: as três chaves config/plan_* nascem desligadas (sem arquivo = construtor de antes)",
+          "tools/oot3d/native_game_runtime/oot3d_native_offload.h",
+          r'switches\.NoIdentity = ReadNativeOptInSwitch\("plan_no_identity", "TRIAEVUM_PLAN_NO_IDENTITY"\);\s*'
+          r'switches\.InPlace = ReadNativeOptInSwitch\("plan_in_place", "TRIAEVUM_PLAN_IN_PLACE"\);\s*'
+          r'switches\.Parallel = ReadNativeOptInSwitch\("plan_parallel", "TRIAEVUM_PLAN_PARALLEL"\);'),
+    Guard("plano: as opções padrão do construtor são as de antes (identidade, cópia, uma trava)",
+          "tools/oot3d/native_game_runtime/oot3d_native_pica_vulkan_plan.h",
+          r'bool CanonicalIdentity = true;.*?bool InPlace = false;.*?std::mutex\* CacheMutex = nullptr;',
+          test="oot3d_native_pica_plan_build_tests"),
+    Guard("plano: builds sem a trava inteira pegam o mutex do cache de shaders em cada acesso "
+          "(estrutural, vértice, fragmento + uber, binding fixo; John 3c819d5e)",
+          "tools/oot3d/native_game_runtime/oot3d_native_pica_vulkan_plan.cpp",
+          r'CacheAccess access\(options\.CacheMutex\);\s*const auto cached =\s*'
+          r'shaderCache->VertexStructuralStates\.find.*?'
+          r'CacheAccess access\(options\.CacheMutex\);\s*const auto cachedVertex =.*?'
+          r'CacheAccess access\(options\.CacheMutex\);\s*const auto cachedFragment =.*?'
+          r'UberFragmentsBySpecializedKey\.emplace.*?'
+          r'CacheAccess access\(options\.CacheMutex\);\s*auto& shared = shaderCache->FixedBindingBytes;',
+          test="oot3d_native_pica_plan_build_tests"),
+    Guard("plano: todo build adiado passa as opções do construtor (o mutex do cache com builds paralelos)",
+          "tools/oot3d/native_game_runtime/oot3d_native_pica_deferred_plan.cpp",
+          r'options\.CacheMutex = mParallel \? &mCacheMutex : nullptr;',
+          forbid=r'BuildOot3dPicaVulkanDrawPlanAndConsumeResources\([^;]*&mShaderCache\);',
+          test="oot3d_native_pica_plan_build_tests"),
+    Guard("plano: um resolve paralelo constrói os slots pendentes e só depois espera os do worker",
+          "tools/oot3d/native_game_runtime/oot3d_native_pica_deferred_plan.cpp",
+          r'parallel\.Resolve\(\*slot, draw, error, true, deferred\).*?'
+          r'run\.Close\(\);\s*for \(auto& \[drawIndex, slot\] : building\)',
+          test="oot3d_native_pica_plan_build_tests"),
+    Guard("plano: o draw do deko3d nunca lê a identidade canônica (vazia lá com config/plan_no_identity)",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_draw.cpp",
+          r'SubmitPicaDraw',
+          forbid=r'Canonical(VertexProgram|FragmentProgram|RasterState|Pipeline|DynamicState|FullRegisterState)Id'),
+    Guard("plano: a identidade só sai no deko3d sem o rastro semântico nem diagnóstico estendido",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'const bool identityUnread =\s*std::string_view\(apiPointer->GetName\(\)\) == "deko3d" &&\s*'
+          r'!picaSemanticTrace\.Enabled\(\) && !launch\.ExtendedDiagnostics;\s*'
+          r'const bool canonicalIdentity = !\(planSwitches\.NoIdentity && identityUnread\);'),
+    Guard("plano: a tabela de neblina convertida só é reusada com todas as palavras iguais",
+          "tools/oot3d/native_pica_frontend/oot3d_native_pica_fragment_shader_gen.cpp",
+          r'if \(reuseFogTable && fogCache\.Valid &&\s*fogCache\.Raw == packet\.FogLut\) \{',
+          test="oot3d_native_pica_plan_build_tests"),
+    Guard("plano: perf.txt mostra as opções do plano, draws do worker, custo por draw e esperas de slot",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_frame.cpp",
+          r'" plan_identity=".*?" plan_in_place=".*?" plan_parallel=".*?" plan_worker_draws=".*?'
+          r'" plan_us_draw=".*?" plan_slot_waits=".*?" plan_slot_wait_ms="'),
     # --- 24/11: Tael escura na abertura do MM3D (deko3d) ---
     # A abertura reduz a cena com DisplayTransfer tiled->tiled 2x2 (02000020) para memória de textura
     # e faz um bloom em ping-pong entre alvos pequenos (upstream 1757f77c). Desde 93627fa4 essas

@@ -1,0 +1,101 @@
+# MM3D: caminhos rápidos da captura e do plano portados do John (27/11)
+
+## Pergunta
+
+Quais caminhos rápidos da thread do jogo que o John fez no OoT3D (branch `integra-john-2`) entram no
+MM3D portados à mão, cada um atrás de uma chave própria, sem mudar o resultado? Continuação do item 1
+de `2026-11-25-mm3d-melhorias-outros-ports.md`; o `list_walk_fast` já entrou em e630327b
+(`2026-11-26-mm3d-percurso-lista.md`) e serviu de modelo.
+
+## Fontes
+
+- Commits do John: 7fcbbef6 (LRU da geometria), 5901e96b (vertex_snapshot_fast), 9eb475dd
+  (texture_snapshot_fast), 3c819d5e (plan_*), 5ee45f23 (capture_delta).
+- Números do John: `git show 0633181:SWITCH_PORT.md`, seções "Geometry snapshot cache: O(1) LRU
+  eviction" (linha ~6186), "Plan build cost per draw" (6424), "Vertex snapshot hit path" (6661) e
+  "Texture snapshot and packet stages" (6771).
+- Certificados no MM3D: `NativeA32Memory::RangeWriteGeneration` (máximo dos carimbos das páginas de
+  4 KiB; nullopt com ponteiro de escrita escapado). Não há cards nem segundo núcleo.
+- Quem lê a identidade canônica no MM3D: só a ponte Vulkan (`vulkan_bridge.cpp`, scene frame e histórico
+  temporal), os backends `gfx_vulkan_*` e o rastro semântico (`semantic_trace.cpp`); o
+  `gfx_deko3d_pica_draw.cpp` não lê (guarda).
+- Reproduz: `tests/switch/run.sh` (testes `oot3d_native_snapshot_fast_tests` e
+  `oot3d_native_pica_plan_build_tests`), `python3 tests/switch/test_bug_guards.py`.
+
+## O que entrou (chaves em `config/` no SD, arquivo presente = ligado; sem arquivo = como antes)
+
+| Chave | Commit | O que faz |
+|---|---|---|
+| `geometry_lru_fast` | e374a325 | despejo do cache de geometria (4096 entradas) pela lista intrusiva em vez da varredura `min_element`; mesma entrada despejada |
+| `vertex_snapshot_fast` | 8d10a4e7 | visão e certificado diretos (`ViewCertified`) quando uma região só cobre a faixa; certificado por página e comparação só das páginas que mudaram; tabela da frente de 1024 posições |
+| `texture_snapshot_fast` | 4c920450 | o mesmo para as texturas (tabela de 512 posições, limpa com o cache) e prefetch da posição do próximo pacote |
+| `plan_no_identity`, `plan_in_place`, `plan_parallel` | este commit | identidade canônica vazia onde ninguém a lê (deko3d sem rastro semântico nem diagnóstico estendido); plano zerado no lugar, uniforms escritos nele e tabela de neblina reusada; worker e render construindo slots diferentes ao mesmo tempo |
+
+As chaves do plano no John são de desligar (`plan_full_identity`, `plan_copy_build`, `plan_one_lock`);
+aqui foram invertidas para seguir a regra das outras (presença = ligado). Desktop: as variáveis
+`TRIAEVUM_GEOMETRY_LRU_FAST`, `TRIAEVUM_VERTEX_SNAPSHOT_FAST`, `TRIAEVUM_TEXTURE_SNAPSHOT_FAST`,
+`TRIAEVUM_PLAN_NO_IDENTITY`, `TRIAEVUM_PLAN_IN_PLACE`, `TRIAEVUM_PLAN_PARALLEL`.
+
+`perf.txt` ganhou: `geometry_lru_fast`, `geometry_misses`, `geometry_evictions` (bloco offload), o grupo
+`vsnap:`, o grupo `tsnap:` e `plan_identity`, `plan_in_place`, `plan_parallel`, `plan_worker_draws`,
+`plan_us_draw`, `plan_slot_waits`, `plan_slot_wait_ms`; `perf_report.py` resume os dois grupos novos.
+
+## Exatidão (medida minha, no Ryzen/WSL, host)
+
+- `oot3d_native_snapshot_fast_tests` (novo, sintético sobre `NativeA32Memory`, sem ROM): três filas
+  (referência com tudo desligado, rápida com tudo ligado e uma que troca as chaves ao acaso) recebem os
+  mesmos draws com escritas, reescritas com o mesmo valor, ponteiros escapados, escritas adiadas, alias,
+  restore no meio e uma semente com troca de conteúdo das texturas. Cada draw: mesmos snapshots, mesmo
+  conteúdo da memória, mesmos contadores; estado salvo igual a cada 16 quadros. Resultado no último
+  commit da captura: 35.606 draws, 13.258 despejos, 5 restores; geometria comparada 161,0 M → 102,1 M
+  bytes; texturas 79,4 M → 45,5 M bytes.
+- Mutações pegas: despejar a segunda mais antiga (estado salvo difere); última sequência suja não
+  comparada (snapshot difere); tabela da frente conferindo só o endereço (contadores diferem, depois de
+  o teste ganhar draws com o mesmo endereço e outra contagem); textura comparando os certificados
+  guardados com eles mesmos (snapshot difere); cache de neblina conferindo só a primeira palavra (plano
+  difere em "fragment uniforms", depois de o teste ganhar trocas de uma palavra só da tabela: a troca da
+  tabela inteira do John muda a palavra 0 junto e escondia essa mutação).
+- Mutação não pega e por quê: manter os certificados velhos num acerto por conteúdo. Os bytes do cache
+  não mudam num acerto, então certificados de quando eles eram iguais à memória continuam valendo; a
+  limpeza é conservadora (igual ao John).
+- `oot3d_native_pica_plan_build_tests` (do John, com a referência congelada
+  `oot3d_native_pica_vulkan_plan_reference.inc`): conferi por diff que cada linha da referência está no
+  `oot3d_native_pica_vulkan_plan.cpp` do MM3D em 0842f67c, então "igual a antes" vale aqui também.
+  Passa, assim como `deferred_plan_tests`, `deferred_plan_soak_tests` (heap por draw: serial 2071,
+  parallel 2077), `vulkan_plan_tests`, `offload_tests` e `pica_submission_tests`.
+- Guardas: 285 → 304, todas verdes.
+
+## Ganho esperado (números do John, OoT3D; nada medido no MM3D nem no console aqui)
+
+- LRU: bancada -O2 com muitas faltas 53,7 → 5,2 µs/draw, cerca de 85 µs por despejo.
+- Vértices: no console a etapa custava 10–18 µs/draw (55–69% da captura); bancada estável
+  2,19–2,54 → 1,48–1,98 µs/draw. Estimativa dele para o console (inferência): −0,3 a −0,55 ms/step.
+- Texturas: no console 2,6–3,7 µs/draw; bancada estável 0,64–0,89 → 0,51–0,61 µs/draw. Estimativa
+  dele (inferência): cerca de −0,1 ms/step na textura.
+- Plano: bancada 12,3 → 5,4 µs por build; quadro de 133 draws resolvido ao lado do worker 4,51 → 0,75 ms
+  (85 draws: 3,02 → 0,46). No console ele mediu ~90–110 µs por build; a estimativa de −6 a −7,5 ms de
+  render por quadro de step (cortando arbusto) é inferência dele.
+
+## O que ficou de fora e por quê
+
+- `capture_delta` (5ee45f23): depende das linhas sujas da captura por delta, que o MM3D não tem.
+- A parte "tables deferred" do 9eb475dd (`Oot3dPicaStateTablesDeferred`): as tabelas do pacote deixadas
+  ao log do capture_delta; sem ele não existe.
+- O "card peek" do 5901e96b: a `NativeA32Memory` do MM3D não tem cards (o certificado é o máximo dos
+  carimbos de página). A parte que ele economiza (par load/store exclusivo por página limpa no A57) não
+  tem equivalente aqui.
+
+## Riscos
+
+- Nenhuma chave nasce ligada: sem arquivo no SD o jogo faz o que fazia. Ligadas, só o teste de host
+  provou a igualdade; nada rodou no Switch.
+- `plan_parallel` muda a ordem em que o cache de shaders se enche; o teste do John
+  (`TestKeysDetermineSources`) cobre que a chave determina o programa.
+- O prefetch do próximo pacote (texture_snapshot_fast) só vale se a posição falta no L2 do A57; sem o
+  capture_delta o pacote do MM3D é maior, não medido.
+
+## Em aberto
+
+- Medir no console (tour do MM3D) cada chave ligada, com duas rodadas, olhando `vsnap:`, `tsnap:`,
+  `geometry_evictions` e `plan_us_draw`; só então decidir se alguma nasce ligada.
+- O John rodou o `plan_build_tests` sob TSan; aqui não rodei TSan.

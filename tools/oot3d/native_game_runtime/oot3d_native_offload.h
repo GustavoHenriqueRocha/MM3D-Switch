@@ -143,6 +143,28 @@ inline bool ReadNativeTextureSnapshotFast() {
     return ReadNativeOptInSwitch("texture_snapshot_fast", "TRIAEVUM_TEXTURE_SNAPSHOT_FAST");
 }
 
+// Custo do plano por draw (ideia do John 3c819d5e), três chaves:
+//  config/plan_no_identity: a identidade canônica (sete FNV sobre registradores,
+//    uniforms e LUTs) fica vazia onde ninguém a lê (deko3d sem o rastro
+//    semântico nem diagnóstico estendido);
+//  config/plan_in_place: plano zerado no lugar, uniforms escritos direto nele e a
+//    tabela de neblina convertida reaproveitada quando as palavras são iguais;
+//  config/plan_parallel: o worker e a thread de render constroem slots
+//    diferentes ao mesmo tempo (só o cache de shaders fica sob mutex).
+struct NativePlanBuildSwitches {
+    bool NoIdentity = false;
+    bool InPlace = false;
+    bool Parallel = false;
+};
+
+inline NativePlanBuildSwitches ReadNativePlanBuildSwitches() {
+    NativePlanBuildSwitches switches;
+    switches.NoIdentity = ReadNativeOptInSwitch("plan_no_identity", "TRIAEVUM_PLAN_NO_IDENTITY");
+    switches.InPlace = ReadNativeOptInSwitch("plan_in_place", "TRIAEVUM_PLAN_IN_PLACE");
+    switches.Parallel = ReadNativeOptInSwitch("plan_parallel", "TRIAEVUM_PLAN_PARALLEL");
+    return switches;
+}
+
 // Appends lines to one file from a service thread, in submission order.
 // Push never waits for the file: it takes a mutex the writer holds only to
 // pop (never during the write) and drops the line when the queue is full.
