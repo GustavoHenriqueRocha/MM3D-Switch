@@ -105,6 +105,31 @@ inline bool ReadNativeListWalkFast() {
 #endif
 }
 
+// Caminhos rápidos da captura portados do John
+// (2026-11-27-mm3d-caminhos-rapidos-captura.md), um por chave, para A/B no
+// console sem rebuild. Switch: config/<nome> presente = ligado (vazio, "1"),
+// "0" no arquivo ou arquivo ausente = caminho antigo. Desktop: a variável
+// TRIAEVUM_<NOME>=1 (desligado sem ela).
+inline bool ReadNativeOptInSwitch(const char* name, const char* variable) {
+#if defined(__SWITCH__)
+    (void)variable;
+    std::ifstream input(std::string(TRIAEVUM_SWITCH_SD_ROOT "/config/") + name);
+    if (!input) return false;
+    std::string text;
+    std::getline(input, text);
+    return ParseOffloadSwitch(text);
+#else
+    (void)name;
+    const char* value = std::getenv(variable);
+    return value != nullptr && std::string_view(value) != "" && ParseOffloadSwitch(value);
+#endif
+}
+
+// config/geometry_lru_fast: o cache de geometria despeja em O(1) (lista LRU).
+inline bool ReadNativeGeometryLruFast() {
+    return ReadNativeOptInSwitch("geometry_lru_fast", "TRIAEVUM_GEOMETRY_LRU_FAST");
+}
+
 // Appends lines to one file from a service thread, in submission order.
 // Push never waits for the file: it takes a mutex the writer holds only to
 // pop (never during the write) and drops the line when the queue is full.

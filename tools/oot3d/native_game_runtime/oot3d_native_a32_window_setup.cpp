@@ -1308,6 +1308,9 @@ void NativeA32WindowSession::Setup() {
   submissionQueue.SetSubRectDisplayTransfers(titleProfile.SubRectDisplayTransfers);
   picaFrontend.SetInPlaceDrawPackets(offload.Capture);
   picaFrontend.SetListWalkFast(Oot3dNativeGame::ReadNativeListWalkFast());
+  // Caminhos rápidos da captura (2026-11-27-mm3d-caminhos-rapidos-captura.md),
+  // cada um com a sua chave em config/ (presente = ligado).
+  submissionQueue.SetGeometryLruFast(Oot3dNativeGame::ReadNativeGeometryLruFast());
   picaPresentationScheduler.SetMoveFreeFinish(offload.Plan);
   // config/async_status_writes: heartbeat do boot-status.txt por uma thread
   // de serviço (oot3d_native_status_file.h).

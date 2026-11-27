@@ -28,6 +28,23 @@ class Guard:
 
 
 GUARDS = [
+    # --- 27/11: caminhos rápidos da captura do John, portados à mão no MM3D ---
+    # Cada um atrás da sua chave em config/ (presente = ligado, ausente = caminho antigo), para A/B no
+    # console. Exatidão em oot3d_native_snapshot_fast_tests (filas desligada, ligada e alternada dão os
+    # mesmos snapshots, contadores e estado salvo). Ver docs/pesquisas/2026-11-27-mm3d-caminhos-rapidos-captura.md.
+    Guard("captura: as chaves dos caminhos rápidos nascem desligadas (sem o arquivo = caminho antigo)",
+          "tools/oot3d/native_game_runtime/oot3d_native_offload.h",
+          r'inline bool ReadNativeOptInSwitch\(const char\* name, const char\* variable\) \{.*?'
+          r'if \(!input\) return false;.*?return value != nullptr && std::string_view\(value\) != ""'),
+    Guard("captura: config/geometry_lru_fast despeja a entrada usada há mais tempo (a mesma da varredura)",
+          "tools/oot3d/native_game_runtime/oot3d_native_pica_submission.cpp",
+          r'if \(mGeometryLruFast\) \{.*?GeometrySnapshotCacheEntry &oldest = \*mGeometryLruOldest;.*?'
+          r'\} else \{\s*const auto oldest = std::min_element\(.*?'
+          r'mGeometrySnapshotCache = std::move\(geometrySnapshotCache\);\s*if \(mGeometryLruFast\) \{\s*RebuildGeometryLru\(\);',
+          test="oot3d_native_snapshot_fast_tests"),
+    Guard("captura: a janela lê config/geometry_lru_fast",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'submissionQueue\.SetGeometryLruFast\(Oot3dNativeGame::ReadNativeGeometryLruFast\(\)\);'),
     # --- 24/11: Tael escura na abertura do MM3D (deko3d) ---
     # A abertura reduz a cena com DisplayTransfer tiled->tiled 2x2 (02000020) para memória de textura
     # e faz um bloom em ping-pong entre alvos pequenos (upstream 1757f77c). Desde 93627fa4 essas

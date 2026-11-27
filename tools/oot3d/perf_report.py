@@ -358,6 +358,11 @@ def summarize_offload(windows: list[Window]) -> None:
           f" ({fmt(mean('pica_capture_draws'), 0)} draws, cópia {fmt(mean('capture_copy_kb'), 0)} KiB,"
           f" hash {fmt(mean('capture_hash_kb'), 0)} KiB, faixas de índice reaproveitadas"
           f" {fmt(mean('index_range_reuses'), 0)})")
+    if any("geometry_evictions" in m for m in marked):
+        # config/geometry_lru_fast (2026-11-27-mm3d-caminhos-rapidos-captura.md).
+        print(f"    geometria (geometry_lru_fast={int(num(marked[-1], 'geometry_lru_fast'))}):"
+              f" {fmt(mean('geometry_misses'), 1)} snapshots novos/quadro,"
+              f" {fmt(mean('geometry_evictions'), 1)} despejos/quadro")
     print(f"    pica_submit sem o guest {fmt(mean('pica_submit_host_ms'))} ms/quadro;"
           f" linha do perf.txt na thread do jogo {fmt(mean('perf_line_ms'), 3)} ms/janela"
           + (f"; escritor {fmt(mean('perf_writer_ms'), 2)} ms/janela,"

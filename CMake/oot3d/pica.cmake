@@ -243,6 +243,17 @@ target_link_libraries(oot3d_native_pica_submission_tests PRIVATE
     oot3d_native_pica_submission)
 oot3d_target_defaults(oot3d_native_pica_submission_tests FOLDER Tests)
 
+# Caminhos rápidos da captura (config/geometry_lru_fast e as outras chaves de
+# 2026-11-27-mm3d-caminhos-rapidos-captura.md): filas com as chaves desligadas,
+# ligadas e trocadas ao acaso sobre a mesma história de memória do guest dão os
+# mesmos snapshots, contadores e estado salvo.
+add_executable(oot3d_native_snapshot_fast_tests EXCLUDE_FROM_ALL
+    tools/oot3d/native_game_runtime/oot3d_native_snapshot_fast_tests.cpp
+)
+target_link_libraries(oot3d_native_snapshot_fast_tests PRIVATE
+    oot3d_native_pica_submission)
+oot3d_target_defaults(oot3d_native_snapshot_fast_tests FOLDER Tests)
+
 add_library(oot3d_native_pica_composition STATIC EXCLUDE_FROM_ALL
     tools/oot3d/native_game_runtime/oot3d_native_pica_composition.cpp
     tools/oot3d/native_game_runtime/oot3d_native_a32_lighting.cpp

@@ -243,6 +243,13 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
     // lines of the top target). Off: such a source stays on the CPU path.
     void SetSubRectDisplayTransfers(bool enabled) noexcept { mSubRectDisplayTransfers = enabled; }
     [[nodiscard]] bool LeanCapture() const noexcept { return mLeanCapture; }
+    // config/geometry_lru_fast (2026-11-27-mm3d-caminhos-rapidos-captura.md,
+    // ideia do John 7fcbbef6): o cache de geometria cheio despeja a entrada
+    // usada há mais tempo por uma lista intrusiva em O(1), em vez de varrer
+    // as 4096 entradas a cada falta. Despeja a mesma entrada que a varredura
+    // (menor LastUsedSequence); false = a varredura.
+    void SetGeometryLruFast(bool enabled);
+    [[nodiscard]] bool GeometryLruFast() const noexcept { return mGeometryLruFast; }
     // Always counted, cumulative (logs/perf.txt): time inside the draw
     // submissions (the guest's GX command, on the guest thread) and the bytes
     // copied into snapshots and hashed there.
@@ -252,6 +259,10 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
         uint64_t CopiedBytes = 0;
         uint64_t HashedBytes = 0;
         uint64_t IndexRangeReuses = 0;
+        // Geometry snapshots made anew (cache misses) and entries evicted to
+        // make room for them (the cache is full: 4096 entries).
+        uint64_t GeometryMisses = 0;
+        uint64_t GeometryEvictions = 0;
     };
     [[nodiscard]] CaptureCounters Counters() const noexcept {
         std::lock_guard guard(mQueueMutex);
@@ -351,6 +362,13 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
       uint64_t ContentVersion = 0;
       uint64_t SourceWriteGeneration = 0;
       uint64_t LastUsedSequence = 0;
+      // config/geometry_lru_fast: a ordem LRU do cache (mais antiga primeiro,
+      // por LastUsedSequence), ligada pelos próprios nós do mapa, cujos
+      // endereços sobrevivem ao rehash. Só a fila mantém (LinkGeometryNewest,
+      // UnlinkGeometry); sem a chave ficam nulos.
+      GeometrySnapshotCacheEntry* LruOlder = nullptr;
+      GeometrySnapshotCacheEntry* LruNewer = nullptr;
+      const GeometrySnapshotKey* LruKey = nullptr;
     };
 
     struct TextureSnapshotKey {
@@ -427,6 +445,16 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
                                  Oot3dPicaResourceSnapshot &resource,
                                  std::string *error,
                                  GeometrySnapshotCacheEntry **entry = nullptr);
+    // config/geometry_lru_fast: a entrada de `node` vira a mais nova da ordem
+    // LRU (não pode estar ligada); Unlink tira (sem efeito se não estiver).
+    void LinkGeometryNewest(
+        std::pair<const GeometrySnapshotKey, GeometrySnapshotCacheEntry>& node);
+    void UnlinkGeometry(GeometrySnapshotCacheEntry& entry);
+    // Liga todas as entradas por LastUsedSequence crescente (ao ligar a
+    // chave e depois de restaurar um savestate).
+    void RebuildGeometryLru();
+    // Desfaz a lista inteira (ao desligar a chave).
+    void ClearGeometryLru();
     bool SubmitDrawLocked(Oot3dPicaDrawSubmission& submission,
                           std::string* error);
     bool CaptureTextureResources(Oot3dPicaDrawSubmission &submission,
@@ -471,6 +499,9 @@ class Oot3dNativePicaSubmissionQueue final : public Oot3dPicaPacketSink {
     Oot3dPicaSubmissionRuntimeProfile mRuntimeProfile;
     uint64_t mNextGeometryContentVersion = 1;
     uint64_t mGeometrySnapshotSequence = 0;
+    bool mGeometryLruFast = false;
+    GeometrySnapshotCacheEntry* mGeometryLruOldest = nullptr;
+    GeometrySnapshotCacheEntry* mGeometryLruNewest = nullptr;
     uint64_t mNextSubmissionId = 1;
     uint64_t mNextCompletionId = 1;
 };
