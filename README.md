@@ -1,7 +1,47 @@
-> **Fork com port para Nintendo Switch.** Este fork de [coccofresco/TriAevum](https://github.com/coccofresco/TriAevum)
-> adiciona correções e otimizações para o homebrew de Switch — veja [SWITCH_PORT.md](SWITCH_PORT.md).
-> Para portar outros jogos de 3DS reaproveitando essas técnicas, veja o [guia de port 3DS → Switch](docs/GUIA_PORT_3DS_SWITCH.md).
-> Todo o crédito do projeto é do autor original e dos projetos que ele credita abaixo. Nenhuma ROM é distribuída.
+# Majora's Mask 3D no Nintendo Switch (MM3D-Switch)
+
+Port para Nintendo Switch (homebrew) de *The Legend of Zelda: Majora's Mask 3D*, recompilado de forma nativa no
+runtime do [TriAevum](https://github.com/coccofresco/TriAevum), por **Gustavo Henrique Rocha**: renderizador
+deko3d, tela única do [mm3d-dekui](https://github.com/tgacquin/mm3d-dekui) e tradução própria para o português do
+Brasil. Nenhuma ROM, nenhum arquivo do jogo e nenhum código gerado a partir dele estão no repositório.
+
+![Switch: Link na Cidade do Relógio](docs/images/switch-mm3d-cidade-do-relogio.jpg)
+
+| | |
+|---|---|
+| ![Switch: praça da Cidade do Relógio](docs/images/switch-mm3d-praca.jpg) | ![Switch: Link, Epona e Tael na floresta](docs/images/switch-mm3d-epona-e-tael.jpg) |
+| ![Switch: floresta de Termina](docs/images/switch-mm3d-floresta.jpg) | |
+
+Prints tirados no próprio console (Switch Lite).
+
+## Estado
+
+Em desenvolvimento, sem release. O jogo abre, carrega o save e percorre as 44 áreas do tour de teste a 30 fps;
+na medição de 27/11 (CPU 1785 MHz, GPU 922 MHz) nenhuma área passou de 33,3 ms de CPU do jogo por quadro. Notas do
+port: [docs/MM3D_PORT.md](docs/MM3D_PORT.md); medições e decisões: [docs/pesquisas/](docs/pesquisas/).
+
+O jogo é montado a partir do dump do seu próprio cartucho (EUR Rev 1 ou USA v1.1), pelo pipeline descrito em
+[docs/MM3D_PORT.md](docs/MM3D_PORT.md#pipeline-reproducible-outside-the-repository).
+
+## Créditos
+
+- **coccofresco** e os contribuidores do [TriAevum](https://github.com/coccofresco/TriAevum): o runtime, a
+  recompilação e o começo do port do MM3D, de onde este repositório parte.
+- **[tgacquin/mm3d-dekui](https://github.com/tgacquin/mm3d-dekui)**: a tela única do MM3D.
+- **[leoetlino/project-restoration](https://github.com/leoetlino/project-restoration)** e colaboradores: a base
+  do dekui e o HD HUD.
+- **[John Uzoka](https://github.com/JohnUzoka/TriAevum-Switch)**: as ideias de desempenho do port do OoT3D
+  reaproveitadas aqui.
+- **SolidOne e LordeJabiraca**: o glossário do mod PT-BR do Ship of Harkinian, base dos termos da tradução.
+- Fontes M PLUS Rounded 1c e Belleza (SIL Open Font License) nos menus em PT-BR.
+- **devkitPro / deko3d**, **Azahar**, **Ship of Harkinian** e **libultraship**.
+- **Nintendo e Grezzo**, que criaram o jogo. Este projeto não tem relação com a Nintendo.
+
+Licenças e avisos completos: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+O texto abaixo é o README do projeto de origem (TriAevum, *Ocarina of Time 3D* no PC).
 
 # TriAevum — Echoes of Time
 
@@ -168,19 +208,7 @@ implemented". Ray tracing is a wishlist item, not a feature of this release.
 
 [Release notes and known limitations](docs/releases/v0.6.0-alpha.2b.md).
 
-## Screenshots
-
-Captured directly from the alpha.2 framebuffer on Windows and Linux with the
-default profile: toon shading, outlines, grass, 1.10x FOV, x2 interpolation and
-TopScreen. No additional HD texture pack.
-
-![Windows: Kokiri Forest outside Link's house, with the TopScreen HUD](docs/images/alpha2-kokiri.png)
-
-![Windows: Link and Epona in the title intro](docs/images/alpha2-title.png)
-
-![Linux Flatpak: mounted gameplay with the TopScreen HUD](docs/images/alpha2-mounted-linux.png)
-
-## Source and license
+## Screenshots\n\nPrints do MM3D no Switch no topo desta página.\n\n## Source and license
 
 Original contributions are licensed under **GPL-3.0-or-later**. Third-party
 components retain their own licenses and notices:
