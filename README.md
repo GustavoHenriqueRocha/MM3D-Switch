@@ -5,12 +5,12 @@ runtime do [TriAevum](https://github.com/coccofresco/TriAevum), por **Gustavo He
 deko3d, tela única do [mm3d-dekui](https://github.com/tgacquin/mm3d-dekui) e tradução própria para o português do
 Brasil. Nenhuma ROM, nenhum arquivo do jogo e nenhum código gerado a partir dele estão no repositório.
 
-![Switch: Link na Cidade do Relógio](docs/images/switch-mm3d-cidade-do-relogio.jpg)
+![Switch: Cidade do Relógio Leste, com o título da área e o HUD em PT-BR](docs/images/switch-mm3d-cidade-leste.jpg)
 
 | | |
 |---|---|
-| ![Switch: praça da Cidade do Relógio](docs/images/switch-mm3d-praca.jpg) | ![Switch: Link, Epona e Tael na floresta](docs/images/switch-mm3d-epona-e-tael.jpg) |
-| ![Switch: floresta de Termina](docs/images/switch-mm3d-floresta.jpg) | |
+| ![Switch: Skull Kid no topo da Torre do Relógio](docs/images/switch-mm3d-skull-kid-na-torre.jpg) | ![Switch: Montanha da Neve](docs/images/switch-mm3d-montanha-da-neve.jpg) |
+| ![Switch: Link, Epona e Tael na floresta](docs/images/switch-mm3d-epona-e-tael.jpg) | ![Switch: Link diante da Torre do Relógio](docs/images/switch-mm3d-cidade-do-relogio.jpg) |
 
 Prints tirados no próprio console (Switch Lite).
 
