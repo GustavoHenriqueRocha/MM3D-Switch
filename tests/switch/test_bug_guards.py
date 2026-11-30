@@ -1657,9 +1657,10 @@ GUARDS = [
           r'if \(GuestWindow::IsOwner\(this\)\) \{\s+CopyRegionsHome\(mRegions, other\.mRegions\);\s+'
           r'\} else \{\s+mRegions = other\.mRegions;',
           test="oot3d_switch_guest_window_tests (TestAbsent, TestRehome)"),
-    Guard("fastmem window: only config/fastmem_window (na pasta do produto, mm3dre no MM3D) turns it on, and no process handle (emulator) keeps it off",
+    Guard("fastmem window: on by default on Switch (config/fastmem_window, na pasta do produto, só desliga ou pede verify), "
+          "and no process handle (emulator) keeps it off",
           "tools/oot3d/native_game_runtime/oot3d_switch_guest_window.cpp",
-          r'TRIAEVUM_SWITCH_SD_ROOT "/config/fastmem_window".*?if \(file == nullptr\) \{\s+mode = Mode::Off;.*?'
+          r'TRIAEVUM_SWITCH_SD_ROOT "/config/fastmem_window".*?if \(file == nullptr\) \{\s+mode = Mode::On;.*?'
           r'gProcess = envGetOwnProcessHandle\(\);\s+if \(gProcess == INVALID_HANDLE\) \{'),
     Guard("fastmem window: a refused slab mapping stops every new placement (today's allocation from then on)",
           "tools/oot3d/native_game_runtime/oot3d_switch_guest_window.cpp",
@@ -1723,6 +1724,14 @@ GUARDS = [
           r'if \(selectedId != mCurrentThreadId\) \{\s*SecondCore::ClearExclusive\(\);\s*\}.*?'
           r'SecondCore::ResetExclusiveMonitor\(\);\s*return true;',
           test="oot3d_native_a32_process_tests (TestExclusiveMonitorSingleCore, TestMemoryStoreCards)"),
+    Guard("fastmem phase 2: the fastmem_window log line says whether the game's image takes the window (access=window|slow)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'process\.Memory\(\)\.InGuestWindow\(\) \? " access=window" : " access=slow"'),
+    Guard("fastmem phase 2: the store-sequence diff under qemu has no guarded static (its condition variable aborts there)",
+          "tools/oot3d/native_a32_runtime/memory_lean_diff/store_sequence_side.cpp",
+          r'static bool active = false;\s*if \(!active\) \{\s*SEQ_MONITOR::SetActive\(true\);',
+          test="memory_lean_diff/run_store_sequence_diff.sh (TARGET=switch)",
+          forbid=r'static const bool active = \['),
     Guard("global exclusive monitor: STREX is a compare-and-swap under the monitor (reservation per host core)",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
           r'if \(gExclusiveGranule\[processor\] != granule\) \{.*?ClearExclusiveGranule\(granule\);\s+'
