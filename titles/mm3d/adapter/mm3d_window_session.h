@@ -12,6 +12,7 @@
 
 #include "mm3d_guest_calls.h"
 #include "mm3d_guest_patches.h"
+#include "mm3d_minimap_size.h"
 #include "mm3d_restoration.h"
 #include "mm3d_single_screen.h"
 #include "mm3d_ui_composition.h"
@@ -40,6 +41,8 @@ class Mm3dWindowSession {
         // Relógio que o dekui usa nas animações (CoreTiming GetGlobalTimeUs no Azahar):
         // o relógio emulado do guest (NativeA32CtrHostServices::SystemTimeMicroseconds).
         std::function<std::int64_t()> GuestTimeUs;
+        // Fator do minimapa sobre o tamanho do dekui (mm3d_minimap_size.h).
+        float MinimapSize = kMm3dDefaultMinimapSize;
     };
     struct MountReport {
         std::size_t Sites = 0;

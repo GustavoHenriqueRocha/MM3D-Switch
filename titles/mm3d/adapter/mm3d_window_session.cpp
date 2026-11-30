@@ -23,6 +23,7 @@ Mm3dWindowSession::Mm3dWindowSession(Options options)
     : mSettingsLoaded(LoadDekuiSettings(options.SettingsPath)),
       mSingleScreen(std::move(options.GuestTimeUs)),
       mRestoration(mCalls) {
+    Mm3dDekui::NativeMinimap::size_multiplier.store(options.MinimapSize);
     mSingleScreen.Register(mPatches);
     mCalls.Install(mPatches);
     mRestoration.Register(mPatches);

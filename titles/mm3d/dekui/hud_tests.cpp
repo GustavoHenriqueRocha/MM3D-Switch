@@ -7,6 +7,7 @@
 #include "native_minimap.h"
 #include "player_hud.h"
 
+#include <cmath>
 #include <cstdio>
 #include <iostream>
 #include <stdexcept>
@@ -191,11 +192,96 @@ void SmallGameplayMapChecks(){
     }
     std::cout<<"PASS small gameplay map overview, player marker and restore\n";
 }
+
+// TriAevum: NativeMinimap::size_multiplier (config/minimap_scale). Synthetic map and radar
+// objects, one quad each (unit template corners, identity rotation): the map is a w*h
+// rectangle at (x,y) in the 320x240 native map space, the radar quad is the player arrow.
+struct Rect{float x,y,w,h;float Right()const{return x+w;}float Bottom()const{return y+h;}};
+struct MinimapRun{Rect map,arrow;};
+MinimapRun RunMinimap(float multiplier,float scale,Rect map_quad,Rect arrow_quad,float right_edge=400.f){
+    namespace N=NativeMinimap;
+    Memory m;N::Hook hook;
+    for(unsigned q=0;q<8;++q)m.words[N::Count(q)]=0;
+    for(unsigned i=0;i<2;++i){
+        m.words[N::Pointer(4,i)]=0;m.words[N::Priority(4,i)]=0;
+        m.words[N::Pointer(6,i)]=0;m.words[N::Priority(6,i)]=0;
+    }
+    const auto quad_object=[&](Rect r){
+        const U32 object=m.Alloc(0x3a8),pos=m.Alloc(12),size=m.Alloc(12),rotation=m.Alloc(48);
+        m.words[object+0x2c8]=1;m.words[object+0x2c4]=1;m.words[object+0x398]=0;
+        m.words[object+0x2b8]=pos;m.words[object+0x2c0]=size;m.words[object+0x2bc]=rotation;
+        for(U32 v=0;v<4;++v){
+            m.words[object+0x2cc+v*12]=std::bit_cast<U32>(float(v&1));
+            m.words[object+0x2cc+v*12+4]=std::bit_cast<U32>(float((v>>1)&1));
+        }
+        m.words[pos]=std::bit_cast<U32>(r.x);m.words[pos+4]=std::bit_cast<U32>(r.y);
+        m.words[size]=std::bit_cast<U32>(r.w);m.words[size+4]=std::bit_cast<U32>(r.h);m.words[size+8]=std::bit_cast<U32>(1.f);
+        for(U32 i=0;i<12;++i)m.words[rotation+4*i]=std::bit_cast<U32>(i==0||i==5||i==10?1.f:0.f);
+        return object;
+    };
+    const U32 map=quad_object(map_quad),radar=quad_object(arrow_quad);
+    m.words[0x6890ec]=map;m.words[0x6890f0]=0;m.words[0x727970+0x828]=radar;
+    const float previous=N::size_multiplier.exchange(multiplier);
+    hook.Begin(m,0,true);
+    m.words[N::Count(6)]=2;
+    m.words[N::Pointer(6,0)]=map;m.words[N::Priority(6,0)]=1;
+    m.words[N::Pointer(6,1)]=radar;m.words[N::Priority(6,1)]=2;
+    hook.End(m,0,true,scale,1.f,right_edge);
+    N::size_multiplier.store(previous);
+    Check(N::status.load()==2&&m.words[N::Count(4)]==2,"map and radar moved to the top screen");
+    const auto read=[&](U32 object){
+        const U32 pos=m.words[object+0x2b8],size=m.words[object+0x2c0];
+        const auto f=[&](U32 at){return std::bit_cast<float>(m.words[at]);};
+        return Rect{f(pos),f(pos+4),f(size),f(size+4)};
+    };
+    return {read(map),read(radar)};
+}
+bool Near(float a,float b){return std::fabs(a-b)<1e-3f;}
+
+void MinimapSizeChecks(){
+    namespace N=NativeMinimap;
+    HudAdjustments::Apply({}); // dekui scale steps 0: only minimap_scale and the multiplier
+    N::right_margin=8.f;N::bottom_margin=8.f;
+    const Rect map{110,80,100,80},arrow{156,116,8,8};
+    const auto one=RunMinimap(1.f,.36f,map,arrow);
+    // Multiplier 1 is dekui unchanged: map scaled by minimap_scale, its right/bottom
+    // edges at the canvas corner minus the margins (320x240 canvas, 400-wide screen).
+    Check(Near(one.map.w,100*.36f)&&Near(one.map.h,80*.36f),"multiplier 1 keeps dekui's size");
+    Check(Near(one.map.Right(),400-8-(320-210)*.36f)&&Near(one.map.Bottom(),240-8-(240-160)*.36f),
+          "multiplier 1 keeps dekui's position");
+    const auto two=RunMinimap(2.f,.36f,map,arrow);
+    Check(Near(two.map.w,2*one.map.w)&&Near(two.map.h,2*one.map.h),"multiplier 2 doubles the map");
+    Check(Near(two.arrow.w,2*one.arrow.w)&&Near(two.arrow.h,2*one.arrow.h),"the player's arrow doubles with it");
+    Check(Near(two.map.Right(),one.map.Right())&&Near(two.map.Bottom(),one.map.Bottom()),
+          "the map grows up and left from its own bottom-right corner");
+    Check(Near(two.arrow.x-two.map.x,2*(one.arrow.x-one.map.x))&&Near(two.arrow.y-two.map.y,2*(one.arrow.y-one.map.y)),
+          "the arrow keeps its place on the map");
+    for(float bad:{0.f,-1.f,std::nanf(""),INFINITY}){
+        const auto r=RunMinimap(bad,.36f,map,arrow);
+        Check(Near(r.map.w,one.map.w)&&Near(r.map.x,one.map.x)&&Near(r.map.y,one.map.y),"invalid multiplier is 1");
+    }
+    // A map taller than the room left above its corner stops at the top edge instead
+    // of leaving the screen; its corner stays put. Same for the left edge (widescreen
+    // extends it to 400-right_edge).
+    const Rect tall{40,10,240,220};
+    const auto fit=RunMinimap(3.f,.6f,tall,arrow);
+    const auto base=RunMinimap(1.f,.6f,tall,arrow);
+    Check(fit.map.y>=-1e-3f&&Near(std::min(fit.map.y,fit.map.x),0.f),"oversized map fits the screen");
+    Check(Near(fit.map.Right(),base.map.Right())&&Near(fit.map.Bottom(),base.map.Bottom()),"fit keeps the corner");
+    Check(fit.map.w>base.map.w,"fit still grows the map as much as it can");
+    const float right_edge=400.f+(240.f*16.f/9.f-400.f)/2.f;
+    const Rect wide{0,100,320,40};
+    const auto wide_fit=RunMinimap(3.f,.6f,wide,arrow,right_edge);
+    Check(Near(wide_fit.map.x,400.f-right_edge),"widescreen fit stops at the visible left edge");
+    // The fit never shrinks below dekui's own size (a user layout already off screen stays as dekui draws it).
+    Check(Near(RunMinimap(1.f,.6f,wide,arrow,right_edge).map.w,320*.6f),"multiplier 1 is never fitted");
+    std::cout<<"PASS minimap size multiplier (map and arrow, anchored corner, fits the screen)\n";
+}
 } // namespace
 
 int main(){
     try{
-        HudItemBackgroundChecks();HideMinimapChecks();SmallGameplayMapChecks();
+        HudItemBackgroundChecks();HideMinimapChecks();SmallGameplayMapChecks();MinimapSizeChecks();
         std::cout<<"PASS "<<checks<<" HUD checks\n";return 0;
     }catch(const std::exception& e){std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<"\n";return 1;}
 }
