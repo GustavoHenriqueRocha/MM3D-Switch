@@ -1624,7 +1624,8 @@ GUARDS = [
     # docs/pesquisas/2026-11-30-mm3d-fastmem.md. Os cards substituíram o contador por store.
     Guard("store cards must keep their own alias set (union of an enum class), not uint8_t",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
-          r'enum class GuestCardState : uint8_t \{ Clean = 0, Dirty = 1 \};\s*union GuestCard \{\s*GuestCardState State;',
+          r'enum class GuestCardState : uint8_t \{ Clean = 0, RangeWritten = 1, Written = 2, Dirty = 3 \};\s*'
+          r'union GuestCard \{\s*GuestCardState State;',
           test="oot3d_native_a32_process_tests (TestMemoryStoreCards)",
           forbid=r'\+\+mRangeGeneration;'),
     Guard("a write must mark the card of every page it covers (crossing stores mark both pages)",
@@ -1633,10 +1634,15 @@ GUARDS = [
           r'const size_t last = \(uint64_t\{address\} \+ size - 1U\) >> PageShift;\s*'
           r'for \(size_t page = address >> PageShift; page <= last; \+\+page\)',
           test="oot3d_native_a32_process_tests (TestMemoryStoreCards)"),
-    Guard("WriteGeneration must step whenever a write happened since the last observation (LDREX/STREX token)",
+    Guard("WriteGeneration must step whenever a write happened since the last observation (savestates)",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
-          r'if \(TakeCard\(mWritten\)\) \{\s*__atomic_add_fetch\(&mWriteGeneration, 1U, __ATOMIC_RELAXED\);',
-          test="oot3d_native_a32_process_tests (TestMemoryStoreCards, TestMemoryContract)"),
+          r'if \(TakeWrittenCards\(\)\) \{\s*__atomic_add_fetch\(&mWriteGeneration, 1U, __ATOMIC_RELAXED\);',
+          test="oot3d_native_a32_process_tests (TestMemoryStoreCards), oot3d_switch_guest_window_tests (TestPageFlags)"),
+    Guard("the two generations take their own card bit with an atomic and-fetch (a racing store's mark survives)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'__atomic_fetch_and\(&words\[word\], ~written, __ATOMIC_ACQ_REL\).*?'
+          r'TakeCardBit\(mCards\[page\], GuestCardState::RangeWritten\)',
+          test="oot3d_switch_guest_window_tests (TestPageFlags)"),
     # --- 30/11: fastmem fase 1 (c80cecf1/b0ecdc5d do John) ---
     # Absent must stay today's allocation bit for bit; phase 1 must not touch a shard-visible
     # header (the 256 shards and the PGO profile stay valid).
@@ -1664,11 +1670,64 @@ GUARDS = [
           r'void __wrap__free_r\(struct _reent\* reent, void\* pointer\) \{.*?'
           r'if \(Oot3dNativeGame::GuestWindow::Contains\(pointer\)\) \{\s+'
           r'Oot3dNativeGame::GuestWindow::ReleaseAllocation\(pointer\);\s+return;'),
-    Guard("fastmem phase 1: the shard-visible memory header is unchanged (Region::Bytes a vector, ABI 4)",
+    # --- fastmem fase 2 (e0427212/d6854daf do John), acesso checado pela janela (ABI 5) ---
+    # Um byte de flag por página guest decide se o acesso tipado termina inline em base da janela
+    # + endereço; o resto vai ao caminho lento original (faltas, observadores, escritas adiadas,
+    # watches e traço exatos). Imagem fora da janela aponta para a tabela que trapeia tudo.
+    Guard("fastmem phase 2: a typed load completes inline only where its page's flag allows it, at window base + address",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
-          r'std::vector<uint8_t> Bytes;.*?WriteObservationAbiVersion\(\) noexcept \{ return 4U; \}|'
-          r'WriteObservationAbiVersion\(\) noexcept \{ return 4U; \}.*?std::vector<uint8_t> Bytes;',
-          forbid=r'GuestWindow|guest_window'),
+          r'if \(value != nullptr && \(address & PageMask\) <= PageSize - sizeof\(T\) &&\s*'
+          r'PageAllows\(address, kGuestPageLoadFast\)\) \[\[likely\]\] \{\s*'
+          r'\*value = LoadGuestValue<T>\(mWindowBase \+ address\);\s*return true;\s*\}\s*'
+          r'return ReadFastSlow<T>\(address, value, faultAddress\);',
+          test="oot3d_switch_guest_window_tests (TestPageFlags), memory_lean_diff/run_store_sequence_diff.sh"),
+    Guard("fastmem phase 2: a typed store completes inline only where its page's flag allows it, then marks its card",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'if \(\(address & PageMask\) <= PageSize - sizeof\(T\) &&\s*'
+          r'PageAllows\(address, kGuestPageStoreFast\)\) \[\[likely\]\] \{\s*'
+          r'StoreGuestValue<T>\(mWindowBase \+ address, value\);\s*MarkCard\(address >> PageShift\);\s*'
+          r'return true;\s*\}\s*return WriteFastSlow<T>\(address, value, faultAddress\);',
+          test="oot3d_switch_guest_window_tests (TestPageFlags), memory_lean_diff/run_store_sequence_diff.sh"),
+    Guard("fastmem phase 2: page flags keep their own alias set (union of an enum class), not uint8_t",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'enum class GuestPageFlags : uint8_t \{\};\s*union GuestPageFlag \{\s*GuestPageFlags Bits;'),
+    Guard("fastmem phase 2: a flag allows an access only when the page entry's own pointer is the page's window address",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'\(entry\.Read == home \? kGuestPageLoadFast : 0U\) \|\s*'
+          r'\(entry\.Write == home \? kGuestPageStoreFast : 0U\)',
+          test="oot3d_switch_guest_window_tests (TestPageFlags, TestConflicts), TRIAEVUM_FASTMEM_WINDOW=verify sweep"),
+    Guard("fastmem phase 2, window inactive: an image outside the window points at the all-trap table",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'if \(!inWindow \|\| !mOwnPageFlags\) \{\s*'
+          r'if \(mPageFlags != sNoFastPages\) mPageFlags = sNoFastPages;',
+          test="oot3d_switch_guest_window_tests (TestAbsent, TestConflicts, TestRefusedMapping), sweep with the window off"),
+    Guard("fastmem phase 2: a store marks its card only when it is not Dirty already (no memory-wide written mark)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'OOT3D_AOT_HOT void MarkCard\(size_t page\) noexcept \{\s*GuestCard& card = mCards\[page\];\s*'
+          r'if \(card\.State != GuestCardState::Dirty\) \[\[unlikely\]\] \{',
+          test="oot3d_switch_guest_window_tests (TestPageFlags), oot3d_native_a32_process_tests (TestMemoryStoreCards)",
+          forbid=r'mWritten'),
+    Guard("fastmem phase 2: the inline paths changed, so the title-module ABI is 5 (rebuild every shard)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'WriteObservationAbiVersion\(\) noexcept \{ return 5U; \}'),
+    Guard("fastmem phase 2: the global exclusive monitor serves the single-core path too (value token, no write-generation token)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'bool NativeA32Memory::LoadExclusive\(uint32_t address, uint8_t size,\s*'
+          r'uint64_t\* value, uint64_t\* token,\s*uint32_t\* faultAddress\) \{\s*'
+          r'if \(token == nullptr \|\| value == nullptr\) \{',
+          test="oot3d_native_a32_process_tests (TestExclusiveMonitorSingleCore, TestMemoryStoreCards)",
+          forbid=r'if \(!SecondCore::Active\(\)\)|token != WriteGeneration\(\)'),
+    # No MM3D o RestoreState não tem a parte do segundo núcleo do John: o reset vem antes do return.
+    Guard("fastmem phase 2: every guest context switch drops the reservation, every savestate load resets the monitor",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_process.cpp",
+          r'if \(selectedId != mCurrentThreadId\) \{\s*SecondCore::ClearExclusive\(\);\s*\}.*?'
+          r'SecondCore::ResetExclusiveMonitor\(\);\s*return true;',
+          test="oot3d_native_a32_process_tests (TestExclusiveMonitorSingleCore, TestMemoryStoreCards)"),
+    Guard("global exclusive monitor: STREX is a compare-and-swap under the monitor (reservation per host core)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'if \(gExclusiveGranule\[processor\] != granule\) \{.*?ClearExclusiveGranule\(granule\);\s+'
+          r'if \(!AtomicCompareExchangeGuest\(bytes, size, token, value\)\)',
+          test="oot3d_native_a32_process_tests (TestExclusiveMonitorSingleCore, TestMemoryStoreCards)"),
 ]
 
 # Substituições nativas com VFP que custam mais que a tradução: precisam continuar

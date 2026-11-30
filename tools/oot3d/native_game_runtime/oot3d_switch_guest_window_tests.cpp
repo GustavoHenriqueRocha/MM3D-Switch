@@ -5,11 +5,8 @@
 // restores, CreatePrimaryThread staging and TLS pages; phase 2's page-flag
 // table of each image equal to its page entries and the inline paths on the
 // window bytes; two-bit cards; the fallbacks (switch absent, refused
-// mapping, a range held by another image: every access on the slow path),
-// and guest code on two host threads while slabs are mapped and savestates
-// re-home the image.
-//
-// --stress: longer two-core runs.
+// mapping, a range held by another image: every access on the slow path).
+// No MM3D sem o teste de dois núcleos do John (segundo núcleo não portado).
 #include "oot3d_native_a32_ctr_host.h"
 #include "oot3d_native_a32_second_core.h"
 #include "oot3d_switch_guest_window.h"
@@ -568,84 +565,8 @@ void TestProcess() {
     std::cout << "  process: staging, TLS page, savestate: ok\n";
 }
 
-// The game thread's side of a two-core run (as oot3d_native_a32_second_core_tests).
-class TwoCores {
-  public:
-    explicit TwoCores(NativeA32Process& process) : mProcess(process) {
-        mProcess.EnableSecondCore();
-        SecondCore::LockKernel();
-        mRunner = std::thread([this] { mProcess.RunSecondCore(kBudget); });
-    }
-    ~TwoCores() { Stop(); }
-    void Stop() {
-        if (!mRunner.joinable()) return;
-        mProcess.RequestSecondCoreStop();
-        {
-            const SecondCore::KernelRelease release;
-            mRunner.join();
-        }
-        mProcess.DisableSecondCore();
-        SecondCore::UnlockKernel();
-    }
-
-  private:
-    NativeA32Process& mProcess;
-    std::thread mRunner;
-};
-
-bool Terminated(const NativeA32Process& process, uint32_t id) {
-    return process.ThreadStatus(id) == NativeA32ThreadStatus::Terminated;
-}
-
-// Two host threads count one word with LDREX/STREX while the game thread maps
-// regions in new slabs and saves and restores the image (each under the
-// second core's world stop, as the window session does): no update lost
-// across a restore, every buffer at home afterwards.
-void TestTwoCores(uint32_t increments) {
-    Reset(Window::Mode::On);
-    Program& program = Programs().emplace_back(kText);
-    const uint32_t counter = EmitCounter(program);
-    {
-        Guest guest(program.Seal());
-        guest.Boot(counter);
-        Require(guest.process.Memory().Write32(kData + 4U, increments), "iterations");
-        TwoCores cores(guest.process);
-        const uint32_t id = guest.CreateThread(counter, 1, kData);
-        uint32_t nextSlab = 0x02000000U;
-        uint32_t restores = 0;
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(20);
-        while (!(Terminated(guest.process, 0) && Terminated(guest.process, id))) {
-            const auto result = guest.process.Run(kBudget);
-            Require(result.Kind != NativeA32ProcessRunKind::Faulted, result.Error);
-            if (result.Kind != NativeA32ProcessRunKind::Yielded) {
-                SecondCore::WaitKernelFor(std::chrono::milliseconds(1), [] { return false; });
-            }
-            if ((restores & 1U) == 0U && nextSlab < 0x04000000U) {
-                std::string error;
-                Require(guest.process.Memory().MapRegion(
-                            {"commit", nextSlab, 0x1000U, true, false, {}}, &error),
-                        error);
-                nextSlab += Window::kSlabSize;
-            }
-            {
-                const SecondCore::WorldStop stop;
-                const auto state = guest.process.CaptureState();
-                std::string error;
-                Require(guest.process.RestoreState(state, &error), error);
-            }
-            ++restores;
-            Require(std::chrono::steady_clock::now() < deadline, "two-core run did not finish");
-        }
-        cores.Stop();
-        Require(guest.Read32(kData) == 2U * increments,
-                "an update was lost across the window's re-homing");
-        Require(AtHome(guest.process.Memory(), kData) && AtHome(guest.process.Memory(), 0x02000000U),
-                "every buffer at home after the run");
-        std::cout << "  two cores: " << 2U * increments << " increments, " << restores
-                  << " restores, " << Window::CurrentStatus().Slabs << " slabs\n";
-    }
-    Require(Window::LivePlacements() == 0U, "released");
-}
+// TestTwoCores do John (contagem com LDREX/STREX em dois núcleos durante
+// re-homing) não vem para o MM3D: o segundo núcleo não foi portado.
 
 void TestStatusLine() {
     Window::Status status;
@@ -673,12 +594,11 @@ void TestStatusLine() {
 
 } // namespace
 
-int main(int argc, char** argv) {
+int main() {
     if (!Window::ResetForTesting(Window::Mode::Off)) {
         std::cout << "oot3d_switch_guest_window_tests: no host window here\n";
         return 77;
     }
-    const bool stress = argc == 2 && std::string_view(argv[1]) == "--stress";
     TestStatusLine();
     TestAbsent();
     TestPlacement();
@@ -687,7 +607,6 @@ int main(int argc, char** argv) {
     TestRefusedMapping();
     TestPageFlags();
     TestProcess();
-    TestTwoCores(stress ? 200'000U : 5'000U);
     Reset(Window::Mode::Off);
     std::cout << "oot3d_switch_guest_window_tests: ok\n";
     return 0;
