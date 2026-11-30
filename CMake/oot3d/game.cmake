@@ -97,6 +97,9 @@ add_executable(oot3d_native_status_file_tests EXCLUDE_FROM_ALL
 )
 target_compile_features(oot3d_native_status_file_tests PRIVATE cxx_std_20)
 target_link_libraries(oot3d_native_status_file_tests PRIVATE Threads::Threads)
+# oot3d_native_offload.h inclui fast/switch_sd_root.h (pasta do SD por produto, 63f7cd22).
+target_include_directories(oot3d_native_status_file_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime/three_ds_recomp/include)
 oot3d_target_defaults(oot3d_native_status_file_tests NO_WARNING_OVERRIDE FOLDER Tests)
 
 # Guest spike profile (config/guest_spike_ms, logs/guest_spikes.txt;

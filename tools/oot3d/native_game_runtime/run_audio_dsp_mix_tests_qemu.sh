@@ -29,7 +29,7 @@ audio="$root/tools/oot3d/third_party/azahar_audio"
 flags=(
     -std=gnu++20 -O3 -ffast-math -march=armv8-a+crc+crypto -mtune=cortex-a57
     -ffunction-sections -fdata-sections -fPIC -DNDEBUG -w -DOOT3D_QEMU_AARCH64_TEST
-    -I"$root/tools/oot3d/native_game_runtime" -I"$audio" -I"$json"
+    -I"$root/tools/oot3d/native_game_runtime" -I"$root/runtime/three_ds_recomp/include" -I"$audio" -I"$json"
 )
 objects=()
 for source in "$audio/audio_core/codec.cpp" "$audio/audio_core/interpolate.cpp" \
