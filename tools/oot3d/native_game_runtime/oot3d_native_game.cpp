@@ -35,6 +35,10 @@
 #include "oot3d_whole_aot_gcov.h"
 #include "oot3d_native_status_file.h"
 #include "oot3d_switch_rom_import.h"
+#include "oot3d_romfs_mod_layers.h"
+#if defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+#include "mm3d_switch_console_assets.h"
+#endif
 void PlaceSwitchMainThread(); // oot3d_switch_threads.cpp
 #endif
 
@@ -178,16 +182,18 @@ int main(int argc, char** argv) {
         Oot3dNativeGame::Oot3dWholeAotGcovInitialize();
         // Primeiro início: monta o game/ a partir do dump decriptado do
         // jogador antes que qualquer coisa leia o manifesto ou a RomFS. Só
-        // no lançamento padrão (sem argumentos), que é o do OoT3D em
-        // sdmc:/switch/oot3dre; um lançamento com argumentos próprios (outro
-        // título, testes) não passa por aqui. O importador só conhece dumps
-        // do OoT3D: o produto do MM3D leva o game/ pronto (stage-mm3d.sh).
-#if !defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+        // no lançamento padrão (sem argumentos), na pasta do produto; um
+        // lançamento com argumentos próprios (outro título, testes) não passa
+        // por aqui. Cada produto aceita só as receitas do seu título (o do
+        // OoT3D, as do OoT3D; o do MM3D, a do EUR Rev 1).
         if (argc <= 1) {
             if (!Oot3dNativeGame::RunSwitchRomImport())
                 return 0;
-        }
+#if defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+            // A camada do dekui e a fonte HD saem dos arquivos do jogador.
+            Oot3dNativeGame::PrepareMm3dConsoleAssets();
 #endif
+        }
         // A Mesa built with its Horizon disk cache (see docs) stores compiled
         // GLSL and nvc0 code here; the stock devkitPro Mesa ignores these.
         setenv("MESA_SHADER_CACHE_DIR", TRIAEVUM_SWITCH_SD_ROOT "/mesacache", 0);
@@ -204,8 +210,9 @@ int main(int argc, char** argv) {
         // ritmo do console, 30 nativo sem interpolação (a do OoT3D é presa
         // aos PCs dele; o upstream também roda o MM3D assim,
         // titles/mm3d/adapter/mm3d_frame_pacing.h). Sem config/fps60. Com a
-        // tela única (mm3d-dekui + Restoration) e a camada de RomFS dela.
-        std::array<char*, 20> homebrewArguments{
+        // tela única (mm3d-dekui + Restoration), os mods de RomFS do jogador
+        // (o PT-BR em mods/ptbr) e a camada de RomFS da tela única por cima.
+        std::array<char*, 22> homebrewArguments{
             argc > 0 ? argv[0] : const_cast<char*>("mm3d_native_game.nro"),
             const_cast<char*>("--a32-process-manifest"),
             const_cast<char*>(
@@ -226,15 +233,27 @@ int main(int argc, char** argv) {
             const_cast<char*>("--presentation-rate"),
             const_cast<char*>("30"),
             const_cast<char*>("--mm3d-single-screen"),
+            const_cast<char*>("--romfs-mods"),
+            const_cast<char*>(TRIAEVUM_SWITCH_SD_ROOT "/mods"),
             const_cast<char*>("--title-romfs-layer"),
             const_cast<char*>(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer"),
         };
-        // A camada vem do stage-mm3d.sh --romfs-layer; sem a pasta, o jogo abre
-        // com a tela única e os menus do dekui sem os layouts dele.
-        std::size_t homebrewArgumentCount = homebrewArguments.size();
+        // Pares opcionais, nesta ordem: os mods (config/no_romfs_mods desliga;
+        // sem a pasta, nada) e a camada da tela única (montada no console a
+        // partir do jogo e do HD HUD do Restoration; sem a pasta, o jogo abre
+        // com a tela única e os menus do dekui sem os layouts dele).
+        std::size_t homebrewArgumentCount = homebrewArguments.size() - 4;
         std::error_code layerError;
-        if (!std::filesystem::is_directory(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer", layerError))
-            homebrewArgumentCount -= 2;
+        const auto keepPair = [&](std::size_t at, bool keep) {
+            if (!keep) return;
+            homebrewArguments[homebrewArgumentCount++] = homebrewArguments[at];
+            homebrewArguments[homebrewArgumentCount++] = homebrewArguments[at + 1];
+        };
+        keepPair(homebrewArguments.size() - 4,
+                 Oot3dNativeGame::ReadRomFsModsEnabled(TRIAEVUM_SWITCH_SD_ROOT "/config") &&
+                     std::filesystem::is_directory(TRIAEVUM_SWITCH_SD_ROOT "/mods", layerError));
+        keepPair(homebrewArguments.size() - 2,
+                 std::filesystem::is_directory(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer", layerError));
 #else
         std::array<char*, 21> homebrewArguments{
             argc > 0 ? argv[0] : const_cast<char*>("oot3d_native_game.nro"),

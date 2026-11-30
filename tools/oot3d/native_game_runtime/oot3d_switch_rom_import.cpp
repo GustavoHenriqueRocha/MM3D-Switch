@@ -23,6 +23,15 @@ namespace fs = std::filesystem;
 namespace ri = RomImport;
 
 constexpr const char* kRoot = TRIAEVUM_SWITCH_SD_ROOT;
+// O título do produto: o NRO do OoT3D importa só o OoT3D e o do MM3D (pasta
+// sdmc:/switch/mm3dre) só o Majora's Mask 3D EUR Rev 1 (oot3d_rom_import.h).
+#if defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
+constexpr CtrTitleKind kTitle = CtrTitleKind::Mm3d;
+constexpr const char* kScreenTitle = "Majora's Mask 3D - importação dos dados do jogo";
+#else
+constexpr CtrTitleKind kTitle = CtrTitleKind::Oot3d;
+constexpr const char* kScreenTitle = "Ocarina of Time 3D - importação dos dados do jogo";
+#endif
 constexpr const char* kGame = TRIAEVUM_SWITCH_SD_ROOT "/game";
 // Arquivo presente desliga a importação: o boot lê o game/ como antes.
 constexpr const char* kDisabled = TRIAEVUM_SWITCH_SD_ROOT "/config/no_rom_import";
@@ -35,7 +44,7 @@ std::string Where() {
            "ou code.bin, exheader.bin e romfs.bin (de um dump decriptado) para\n"
            "  " TRIAEVUM_SWITCH_SD_ROOT "/import/\n"
            "e abra o jogo de novo.\n\n"
-           "Dumps aceitos:\n" + ri::SupportedRevisionsText() +
+           "Dumps aceitos:\n" + ri::SupportedRevisionsText(kTitle) +
            "\nDumps encriptados e arquivos .cia não são aceitos.\n";
 }
 
@@ -69,14 +78,14 @@ bool RunSwitchRomImport() {
     } catch (const std::exception&) {
     }
     for (const ri::Source& source : sources)
-        if (ri::ImportIsCurrent(source, game))
+        if (ri::ImportIsCurrent(source, game, kTitle))
             return true;
     if (sources.empty() && haveGame)
         return true;
 
     // Local: o destrutor fecha o console (e devolve stdout/stderr) antes de
     // o SDL/deko3d assumir a janela.
-    SwitchConsoleScreen screen("Ocarina of Time 3D - importação dos dados do jogo");
+    SwitchConsoleScreen screen(kScreenTitle);
     if (sources.empty()) {
         screen.Show("Nenhum dado do jogo encontrado.\n\n" + Where() + "\nAperte + para sair.\n");
         (void)screen.Wait(HidNpadButton_Plus);
@@ -89,7 +98,7 @@ bool RunSwitchRomImport() {
     for (const ri::Source& source : sources) {
         screen.Show("Conferindo " + source.Path.filename().string() + "...\n");
         try {
-            plan = ri::Identify(source);
+            plan = ri::Identify(source, kTitle);
             break;
         } catch (const std::exception& ex) {
             rejected += source.Path.filename().string() + ": " + ex.what() + "\n\n";

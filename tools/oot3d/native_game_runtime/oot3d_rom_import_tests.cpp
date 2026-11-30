@@ -2,8 +2,9 @@
 // adaptação da RomFS, manifesto). Sem ROM. main() simples; sai com código != 0 na falha.
 //
 //   oot3d_rom_import_tests                         roda os testes
-//   oot3d_rom_import_tests --import <orig> <game>  importa um dump real (arquivo .3ds/.cci
-//                                                  ou pasta extraída) para <game>
+//   oot3d_rom_import_tests --import <orig> <game> [mm3d]  importa um dump real (arquivo
+//                                                  .3ds/.cci ou pasta extraída) para <game>;
+//                                                  com mm3d, pelas receitas do Majora's Mask 3D
 
 #include "oot3d_rom_import.h"
 #include "ctr_title_profile.h"
@@ -15,8 +16,10 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ri = Oot3dNativeGame::RomImport;
@@ -26,6 +29,9 @@ using Bytes = std::vector<std::uint8_t>;
 // Program ids: OoT3D USA (ctr_title_profile.h) e um título qualquer (o SM3DL).
 constexpr std::uint64_t kOot3dUsa = 0x0004000000033500ULL;
 constexpr std::uint64_t kOtherTitle = 0x0004000000053F00ULL;
+// Majora's Mask 3D EUR (o do port) e USA (recusado no console por enquanto).
+constexpr std::uint64_t kMm3dEur = 0x0004000000125600ULL;
+constexpr std::uint64_t kMm3dUsa = 0x0004000000125500ULL;
 
 namespace {
 
@@ -374,9 +380,13 @@ Bytes Exheader(bool compressed, std::uint64_t titleId = kOot3dUsa) {
     return x;
 }
 
-// NCSD com uma partição NCCH em 0x4000: ExHeader, ExeFS com .code, RomFS.
+using ExeFsSections = std::vector<std::pair<std::string, Bytes>>;
+
+// NCSD com uma partição NCCH em 0x4000: ExHeader, ExeFS com .code (e as
+// seções de `extra`, depois dele), RomFS.
 Bytes BuildNcsd(const Bytes& code, bool compressed, bool encrypted,
-                std::uint64_t titleId = kOot3dUsa) {
+                std::uint64_t titleId = kOot3dUsa, const ExeFsSections& extra = {},
+                const Bytes& romfsImage = {}) {
     constexpr std::size_t base = 0x4000;
     Bytes image(base, 0);
     std::memcpy(image.data() + 0x100, "NCSD", 4);
@@ -393,12 +403,20 @@ Bytes BuildNcsd(const Bytes& code, bool compressed, bool encrypted,
     Put32(exefs, 8, 0);
     Put32(exefs, 12, static_cast<std::uint32_t>(code.size()));
     exefs.insert(exefs.end(), code.begin(), code.end());
+    for (std::size_t i = 0; i < extra.size(); ++i) {
+        exefs.resize(0x200 + ((exefs.size() - 0x200 + 0x1FF) & ~std::size_t{0x1FF}), 0);
+        std::memcpy(exefs.data() + (i + 1) * 0x10, extra[i].first.data(), extra[i].first.size());
+        Put32(exefs, (i + 1) * 0x10 + 8, static_cast<std::uint32_t>(exefs.size() - 0x200));
+        Put32(exefs, (i + 1) * 0x10 + 12, static_cast<std::uint32_t>(extra[i].second.size()));
+        exefs.insert(exefs.end(), extra[i].second.begin(), extra[i].second.end());
+    }
     exefs.resize((exefs.size() + 0x1FF) & ~std::size_t{0x1FF}, 0);
     Put32(ncch, 0x1A0, 0xA00 / 0x200);
     Put32(ncch, 0x1A4, static_cast<std::uint32_t>(exefs.size() / 0x200));
     ncch.insert(ncch.end(), exefs.begin(), exefs.end());
-    Bytes romfs(0x2000, 0);
-    std::memcpy(romfs.data(), encrypted ? "\x13\x37\x00\x00" : "IVFC", 4);
+    Bytes romfs = romfsImage.empty() ? Bytes(0x2000, 0) : romfsImage;
+    if (romfsImage.empty())
+        std::memcpy(romfs.data(), encrypted ? "\x13\x37\x00\x00" : "IVFC", 4);
     Put32(ncch, 0x1B0, static_cast<std::uint32_t>(ncch.size() / 0x200));
     Put32(ncch, 0x1B4, static_cast<std::uint32_t>(romfs.size() / 0x200));
     ncch.insert(ncch.end(), romfs.begin(), romfs.end());
@@ -514,6 +532,146 @@ void TestManifest() {
           Oot3dNativeGame::CtrTitleKind::Oot3d);
 }
 
+// ------------------------------------------------------------ Majora's Mask 3D
+
+Bytes ReadAll(const fs::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    return Bytes(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+}
+
+std::string IdentifyError(const ri::Source& source, Oot3dNativeGame::CtrTitleKind title,
+                          std::span<const ri::Revision> revisions = {}) {
+    try {
+        (void)ri::Identify(source, title, revisions);
+    } catch (const ri::ImportError& error) {
+        return error.what();
+    }
+    return {};
+}
+
+// O produto do MM3D importa o dump EUR Rev 1 como o PC monta o game/: code.bin
+// descomprimido, exheader.bin, romfs.bin (a imagem IVFC inteira, serviço em
+// 0x1000), exefs/icon e exefs/banner e o manifesto com exefs_directory. O
+// importador do OoT3D não muda: nem aceita o MM3D nem ganha ExeFS.
+void TestMm3dTitle(const fs::path& directory) {
+    using Oot3dNativeGame::CtrTitleKind;
+    const auto real = ri::SupportedRevisions(CtrTitleKind::Mm3d);
+    CHECK(real.size() == 1);
+    if (real.size() == 1) {
+        CHECK(real[0].Title == CtrTitleKind::Mm3d);
+        CHECK(std::string_view(real[0].Code.Sha256) ==
+              "6eec27b1827eab2c87744ac38066d569ffe6fe75790b1eb3300bd91f5099038d");
+        CHECK(real[0].Code.Bytes == 5967872);
+        CHECK(real[0].RomFs.Bytes == 664428544);
+        CHECK(real[0].Adapt == ri::Adaptation::None);
+        CHECK(real[0].ExeFs.size() == 2);
+    }
+    // O catálogo do OoT3D segue com as três receitas de antes, sem ExeFS.
+    const auto oot3d = ri::SupportedRevisions();
+    CHECK(oot3d.size() == 3);
+    for (const ri::Revision& revision : oot3d) {
+        CHECK(revision.Title == CtrTitleKind::Oot3d);
+        CHECK(revision.ExeFs.empty());
+    }
+    CHECK(ri::SupportedRevisionsText(CtrTitleKind::Mm3d).find("EUR Rev 1") != std::string::npos);
+    CHECK(ri::SupportedRevisionsText().find("Majora") == std::string::npos);
+
+    // Dump sintético do MM3D: 3 páginas de code, ExeFS com icon e banner.
+    Bytes code(3 * 0x1000, 0x11);
+    const Bytes icon(0x36C0, 0x22), banner(0x1234, 0x33);
+    Bytes romfs(0x3000, 0x44);
+    std::memcpy(romfs.data(), "IVFC", 4);
+    const fs::path rom = directory / "mm3d.3ds";
+    WriteFile(rom, BuildNcsd(code, false, false, kMm3dEur, {{"icon", icon}, {"banner", banner}}, romfs));
+    const Bytes exheader = Exheader(false, kMm3dEur);
+    const auto hex = [](const Bytes& data) { return ri::Hex(ri::Sha256Of(data)); };
+    const std::string codeSha = hex(code), exheaderSha = hex(exheader), romfsSha = hex(romfs),
+                      iconSha = hex(icon), bannerSha = hex(banner);
+    const ri::NamedIdentity exefs[] = {{"icon", {icon.size(), iconSha.c_str()}},
+                                       {"banner", {banner.size(), bannerSha.c_str()}}};
+    const ri::Revision synthetic{"mm3d-sintetico", "MM3D sintético",
+                                 {code.size(), codeSha.c_str()}, {exheader.size(), exheaderSha.c_str()},
+                                 {romfs.size(), romfsSha.c_str()}, {code.size(), codeSha.c_str()},
+                                 {exheader.size(), exheaderSha.c_str()}, {romfs.size(), romfsSha.c_str()},
+                                 ri::Adaptation::None, CtrTitleKind::Mm3d, exefs};
+    const std::span<const ri::Revision> catalogue(&synthetic, 1);
+    const ri::Source source{ri::SourceKind::Cartridge, rom};
+
+    // O importador do OoT3D (padrão) recusa o MM3D pelo program id, como antes.
+    CHECK(IdentifyError(source, CtrTitleKind::Oot3d).find("não é o Ocarina of Time 3D") != std::string::npos);
+    // O do MM3D recusa o OoT3D e outro título, e o MM3D USA com mensagem própria.
+    const fs::path other = directory / "outro.3ds";
+    WriteFile(other, BuildNcsd(CompressedCode(), true, false));
+    std::string message = IdentifyError({ri::SourceKind::Cartridge, other}, CtrTitleKind::Mm3d, catalogue);
+    CHECK(message.find("não é o Majora's Mask 3D") != std::string::npos);
+    CHECK(message.find("0004000000033500") != std::string::npos);
+    WriteFile(other, BuildNcsd(code, false, false, kMm3dUsa, {{"icon", icon}, {"banner", banner}}, romfs));
+    message = IdentifyError({ri::SourceKind::Cartridge, other}, CtrTitleKind::Mm3d, catalogue);
+    CHECK(message.find("USA") != std::string::npos);
+    CHECK(message.find("ainda não") != std::string::npos);
+    CHECK(message.find("EUR Rev 1") != std::string::npos);
+    // EUR com outro code (a Rev 0 tem o mesmo program id): revisão não suportada.
+    Bytes rev0 = code;
+    rev0[5] ^= 1;
+    WriteFile(other, BuildNcsd(rev0, false, false, kMm3dEur, {{"icon", icon}, {"banner", banner}}, romfs));
+    CHECK(IdentifyError({ri::SourceKind::Cartridge, other}, CtrTitleKind::Mm3d, catalogue)
+              .find("revisão não suportada") != std::string::npos);
+
+    // Importação completa.
+    const ri::Plan plan = ri::Identify(source, CtrTitleKind::Mm3d, catalogue);
+    CHECK(plan.Recipe == &synthetic);
+    const fs::path game = directory / "mm3d-game";
+    const ri::Result result = ri::Import(plan, game);
+    CHECK(ri::Hex(result.Code) == codeSha);
+    CHECK(ReadAll(game / "code.bin") == code);
+    CHECK(ReadAll(game / "exheader.bin") == exheader);
+    CHECK(ReadAll(game / "romfs.bin") == romfs);
+    CHECK(ReadAll(game / "exefs" / "icon") == icon);
+    CHECK(ReadAll(game / "exefs" / "banner") == banner);
+    const Bytes manifestBytes = ReadAll(game / ri::kManifestName);
+    const std::string manifest(manifestBytes.begin(), manifestBytes.end());
+    CHECK(manifest == ri::BuildProcessManifest(exheader, code, romfs.size(), 0x1000, true));
+    const auto document = nlohmann::json::parse(manifest);
+    CHECK(document.at("source").at("exefs_directory") == "exefs");
+    CHECK(document.at("source").at("romfs_service_offset") == 0x1000);
+    CHECK(document.at("process").at("title_id").get<std::uint64_t>() == kMm3dEur);
+    CHECK(Oot3dNativeGame::SelectCtrTitleProfile(kMm3dEur).Kind == CtrTitleKind::Mm3d);
+    CHECK(ri::ImportIsCurrent(source, game, CtrTitleKind::Mm3d, catalogue));
+    // Sem o banner o game/ não está completo: importa de novo.
+    fs::remove(game / "exefs" / "banner");
+    CHECK(!ri::ImportIsCurrent(source, game, CtrTitleKind::Mm3d, catalogue));
+    // O manifesto do OoT3D não ganha exefs_directory.
+    CHECK(ri::BuildProcessManifest(exheader, code, romfs.size(), 0x1000).find("exefs") == std::string::npos);
+
+    // Ícone diferente do da receita: a importação falha e não deixa nada pela metade.
+    Bytes otherIcon = icon;
+    otherIcon[0] ^= 0xFF;
+    WriteFile(other, BuildNcsd(code, false, false, kMm3dEur, {{"icon", otherIcon}, {"banner", banner}}, romfs));
+    const ri::Plan bad = ri::Identify({ri::SourceKind::Cartridge, other}, CtrTitleKind::Mm3d, catalogue);
+    const fs::path badGame = directory / "mm3d-bad";
+    bool threw = false;
+    try { (void)ri::Import(bad, badGame); } catch (const ri::ImportError& error) {
+        threw = std::string(error.what()).find("icon") != std::string::npos;
+    }
+    CHECK(threw);
+    CHECK(!fs::exists(badGame / ri::kManifestName));
+    // Seção faltando no ExeFS do dump.
+    WriteFile(other, BuildNcsd(code, false, false, kMm3dEur, {{"icon", icon}}, romfs));
+    CHECK(IdentifyError({ri::SourceKind::Cartridge, other}, CtrTitleKind::Mm3d, catalogue).find("banner") !=
+          std::string::npos);
+
+    // import/ extraído: exefs/ ao lado de code.bin, exheader.bin e romfs.bin.
+    const fs::path extracted = directory / "mm3d-import";
+    fs::create_directories(extracted / "exefs");
+    WriteFile(extracted / "code.bin", code);
+    WriteFile(extracted / "exheader.bin", exheader);
+    WriteFile(extracted / "romfs.bin", romfs);
+    WriteFile(extracted / "exefs" / "icon", icon);
+    WriteFile(extracted / "exefs" / "banner", banner);
+    const ri::Plan fromFolder = ri::Identify({ri::SourceKind::Extracted, extracted}, CtrTitleKind::Mm3d, catalogue);
+    CHECK(fromFolder.ExeFs.size() == 2);
+}
+
 // O console do libnx não desenha UTF-8: o texto das telas passa por ConsoleAscii.
 void TestConsoleAscii() {
     CHECK(ri::ConsoleAscii("Aperte + para sair.\n") == "Aperte + para sair.\n");
@@ -526,10 +684,10 @@ void TestConsoleAscii() {
             CHECK(static_cast<unsigned char>(c) < 0x80);
 }
 
-int RealImport(const fs::path& source, const fs::path& game) {
+int RealImport(const fs::path& source, const fs::path& game, Oot3dNativeGame::CtrTitleKind title) {
     const auto started = std::chrono::steady_clock::now();
     const ri::Source input{fs::is_directory(source) ? ri::SourceKind::Extracted : ri::SourceKind::Cartridge, source};
-    const ri::Plan plan = ri::Identify(input);
+    const ri::Plan plan = ri::Identify(input, title);
     std::printf("receita %s (%s)\n", plan.Recipe->Id, plan.Recipe->Name);
     int lastPercent = -1;
     const ri::Result result = ri::Import(plan, game, [&](const ri::Progress& progress) {
@@ -545,16 +703,18 @@ int RealImport(const fs::path& source, const fs::path& game) {
                 static_cast<unsigned long long>(result.RomFsBytes), result.Resources.Files,
                 result.Resources.QmRecords);
     std::printf("segundos %.2f; atual depois da importação: %s\n", seconds,
-                ri::ImportIsCurrent(input, game) ? "sim" : "não");
+                ri::ImportIsCurrent(input, game, title) ? "sim" : "não");
     return 0;
 }
 
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc == 4 && std::string_view(argv[1]) == "--import") {
+    if ((argc == 4 || (argc == 5 && std::string_view(argv[4]) == "mm3d")) &&
+        std::string_view(argv[1]) == "--import") {
         try {
-            return RealImport(argv[2], argv[3]);
+            return RealImport(argv[2], argv[3],
+                              argc == 5 ? Oot3dNativeGame::CtrTitleKind::Mm3d : Oot3dNativeGame::CtrTitleKind::Oot3d);
         } catch (const std::exception& error) {
             std::fprintf(stderr, "importação falhou: %s\n", error.what());
             return 1;
@@ -572,6 +732,7 @@ int main(int argc, char** argv) {
         TestQmRejectsPopulatedSlot();
         TestContainer(directory);
         TestManifest();
+        TestMm3dTitle(directory);
         TestConsoleAscii();
     } catch (const std::exception& error) {
         std::fprintf(stderr, "FAIL: exceção inesperada: %s\n", error.what());

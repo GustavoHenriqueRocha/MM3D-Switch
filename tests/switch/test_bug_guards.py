@@ -234,14 +234,26 @@ GUARDS = [
     # O produto compilava a tela única (TRIAEVUM_MM3D_SINGLE_SCREEN=ON), mas o argv padrão do
     # NRO não passava --mm3d-single-screen: sem o Restoration, sem o GlobalContext do tour do
     # lab e com a tela de baixo no picture-in-picture. A camada de RomFS só vai se a pasta existir.
-    Guard("MM3D: o argv padrão do NRO liga a tela única e a camada de RomFS do SD (se a pasta existir)",
+    # 27/11: os mods de RomFS (o PT-BR em mods/ptbr) entraram antes da camada; os dois pares são
+    # opcionais e a camada continua só com a pasta.
+    Guard("MM3D: o argv padrão do NRO liga a tela única, os mods de RomFS e a camada de RomFS do SD (se a pasta existir)",
           "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
           r'#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\).*?std::array<char\*, \d+> homebrewArguments\{.*?'
           r'const_cast<char\*>\("--mm3d-single-screen"\),\s+'
+          r'const_cast<char\*>\("--romfs-mods"\),\s+'
+          r'const_cast<char\*>\(TRIAEVUM_SWITCH_SD_ROOT "/mods"\),\s+'
           r'const_cast<char\*>\("--title-romfs-layer"\),\s+'
           r'const_cast<char\*>\(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer"\),\s+\};.*?'
-          r'is_directory\(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer", [^)]*\)\)\s+homebrewArgumentCount -= 2;.*?#else',
+          r'homebrewArgumentCount = homebrewArguments\.size\(\) - 4;.*?'
+          r'keepPair\(homebrewArguments\.size\(\) - 4,\s+Oot3dNativeGame::ReadRomFsModsEnabled\(TRIAEVUM_SWITCH_SD_ROOT "/config"\) &&\s+'
+          r'std::filesystem::is_directory\(TRIAEVUM_SWITCH_SD_ROOT "/mods", layerError\)\);\s+'
+          r'keepPair\(homebrewArguments\.size\(\) - 2,\s+'
+          r'std::filesystem::is_directory\(TRIAEVUM_SWITCH_SD_ROOT "/romfs-layer", layerError\)\);.*?#else',
           "tests/switch/test_bug_guards.py"),
+    Guard("MM3D: mods de RomFS por baixo da camada da tela única (a camada vence), na ordem do nome da pasta",
+          "tools/oot3d/native_game_runtime/oot3d_romfs_mod_layers.h",
+          r'std::sort\(layers\.begin\(\), layers\.end\(\)\);.*?if \(!titleLayer\.empty\(\)\)\s+mods\.push_back\(titleLayer\);',
+          "oot3d_native_a32_romfs_layers_tests (TestModLayers)"),
     # --- 24/11: tour do lab no MM3D ---
     # O DevWarpRuntime do OoT3D (warp, painel F1, banco de entrada) grava o SaveContext do
     # OoT3D (0x00587958): no produto mm3d ele escreveria em memória errada. O MM3D usa o
@@ -1116,11 +1128,58 @@ GUARDS = [
           "CMake/oot3d/switch_product.cmake",
           r'STREQUAL "mm3d"\)(?:(?!endif).)*?set\(TRIAEVUM_SWITCH_NACP_AUTHOR "Gustavo Henrique Rocha & TriAevum contributors"\)',
           "NACP da NRO (author); o OoT3D leva o mesmo crédito desde 69d4297c"),
-    Guard("MM3D: o NRO dele não importa dump do OoT3D nem usa o argv do OoT3D (TopScreen, fps60)",
+    # 27/11: o NRO do MM3D passou a importar o dump (antes ia com o game/ pronto do PC). Continua sem
+    # importar o OoT3D: a importação usa as receitas do título do produto (oot3d_switch_rom_import.cpp).
+    Guard("MM3D: o NRO dele importa só o MM3D (receitas do título do produto) e não usa o argv do OoT3D (TopScreen, fps60)",
           "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
-          r'#if !defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)\s+if \(argc <= 1\) \{\s+if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)'
+          r'if \(argc <= 1\) \{\s+if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)'
           r'.*?#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\).*?const_cast<char\*>\("oot3d"\),'
           r'.*?#else\s+std::array<char\*, 21> homebrewArguments\{'),
+    # 27/11: a camada do dekui (romfs-layer/) e a fonte HD (font_coverage.zip) passaram a ser
+    # montadas no console com os arquivos do jogador (o zip do port não leva layouts nem fontes).
+    Guard("MM3D: camada do dekui e fonte HD montadas no console logo depois da importação, só no produto MM3D",
+          "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
+          r'if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)\s+return 0;\s+'
+          r'#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)\s+(?://[^\n]*\s+)*'
+          r'Oot3dNativeGame::PrepareMm3dConsoleAssets\(\);\s+#endif',
+          "mm3d_console_assets_tests"),
+    Guard("[compatibilidade] montagem da camada/fonte do MM3D só entra no NRO do produto mm3d",
+          "CMake/oot3d/game.cmake",
+          r'if\(TRIAEVUM_SWITCH_PRODUCT STREQUAL "mm3d"\)(?:(?!endif).)*?'
+          r'mm3d_console_assets\.cpp\s+tools/oot3d/native_game_runtime/mm3d_switch_console_assets\.cpp\)\s+endif\(\)',
+          "tests/switch/test_produto_mm3d.py"),
+    Guard("MM3D no console: a camada só é gravada com entradas (jogo e HD HUD) e saídas conferidas pelas impressões",
+          "tools/oot3d/native_game_runtime/mm3d_console_assets.cpp",
+          r'std::map<std::string, Bytes> PrepareDekuiLayer\(.*?'
+          r'if \(Sha256Hex\(\*data\) != file\.InputSha256\).*?'
+          r'Sha256Hex\(\*play\) != fingerprints\.OriginalActionSha256.*?'
+          r'if \(data\.size\(\) != file\.Size \|\| Sha256Hex\(data\) != file\.OutputSha256\)\s+Fail',
+          "mm3d_console_assets_tests (TestPrepareLayer); tests/switch/test_mm3d_console_assets.py"),
+    Guard("MM3D: o zip de release recusa dados do jogo e o que o console monta (game/, dump, RomFS, camada, fontes, saves, tokens)",
+          "tools/oot3d/mm3d_switch_release.py",
+          r'FORBIDDEN_DIRS = \{"game", "import", "romfs-layer", "restoration", "singlescreen", "savedata",.*?'
+          r'FORBIDDEN_NAMES = \{"code\.bin", "exheader\.bin", "romfs\.bin", "romfs-ptbr\.bin", "font_coverage\.zip",.*?'
+          r'FORBIDDEN_SUFFIXES = \("\.3ds", "\.cci", "\.cia", "\.cxi", "\.7z", "\.partial"\).*?'
+          r'for rel in entries:\s+check_path\(rel\)',
+          "tools/oot3d/test_mm3d_switch_release.py"),
+    Guard("MM3D no console: a ltn16.qbf HD só vale com o SHA-256 conferido do Single Screen Experience",
+          "tools/oot3d/native_game_runtime/mm3d_console_assets.cpp",
+          r'std::optional<Bytes> ReadHdQbfFromZip\(.*?if \(Sha256Hex\(data\) != kHdQbfSha256\) \{.*?break;\s+\}\s+result = std::move\(data\);',
+          "mm3d_console_assets_tests (TestFont)"),
+    Guard("importação no console: o título vem do produto (OoT3D no oot3dre, MM3D EUR no mm3dre) e passa a todas as chamadas",
+          "tools/oot3d/native_game_runtime/oot3d_switch_rom_import.cpp",
+          r'#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)\s+constexpr CtrTitleKind kTitle = CtrTitleKind::Mm3d;'
+          r'.*?#else\s+constexpr CtrTitleKind kTitle = CtrTitleKind::Oot3d;'
+          r'.*?ri::SupportedRevisionsText\(kTitle\).*?ri::ImportIsCurrent\(source, game, kTitle\)'
+          r'.*?ri::Identify\(source, kTitle\)',
+          "oot3d_rom_import_tests (TestMm3dTitle)",
+          forbid=r'ri::(?:Identify\(source\)|ImportIsCurrent\(source, game\)|SupportedRevisionsText\(\))'),
+    Guard("importação do MM3D: só o EUR Rev 1 (o code.bin do port) com icon/banner; o USA v1.1 é recusado com mensagem própria",
+          "tools/oot3d/native_game_runtime/oot3d_rom_import.cpp",
+          r'constexpr FileIdentity kMm3dEurCode\{\s+5967872, "6eec27b1827eab2c87744ac38066d569ffe6fe75790b1eb3300bd91f5099038d"\};'
+          r'.*?Adaptation::None, CtrTitleKind::Mm3d,\s+kMm3dEurExeFs\},'
+          r'.*?if \(programId == kMm3dUsaTitleId\)\s+throw ImportError',
+          "oot3d_rom_import_tests (TestMm3dTitle); importação da ROM real no host igual ao game/ do PC (27/11)"),
     Guard("perfil de título: manifesto sem program id ou com o do OoT3D continua no perfil do OoT3D (antes do MM3D)",
           "tools/oot3d/native_game_runtime/ctr_title_profile.h",
           r'SelectCtrTitleProfile\(std::optional<uint64_t> titleId\) \{\s+'
@@ -1184,11 +1243,14 @@ GUARDS = [
           r'ApplyLoadedSavestateSettings\(runtime, applySettings\);\s+#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\).*?'
           r'if \(mm3dSingleScreen\) mm3dSingleScreen->StateRestored\(\);',
           "mm3d_window_session_tests (TestSettingsAndRestore)"),
-    Guard("[compatibilidade] camada de RomFS: só o MM3D monta, e a janela do OoT3D nem compila a camada",
+    # 27/11: os mods de RomFS (--romfs-mods) entram pela mesma porta e com a mesma restrição.
+    Guard("[compatibilidade] camada de RomFS e mods: só o MM3D monta, e a janela do OoT3D nem compila a camada",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
-          r'if \(!launch\.TitleRomFsLayerPath\.empty\(\)\) \{\s+#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\).*?'
+          r'if \(!launch\.TitleRomFsLayerPath\.empty\(\) \|\| !launch\.RomFsModsDirectory\.empty\(\)\) \{\s+'
+          r'#if defined\(TRIAEVUM_MM3D_SINGLE_SCREEN\).*?'
           r'if \(titleProfile\.Kind != Oot3dNativeGame::CtrTitleKind::Mm3d\)\s+'
-          r'throw std::runtime_error\("--title-romfs-layer is MM3D-only"\);.*?'
+          r'throw std::runtime_error\("--title-romfs-layer/--romfs-mods are MM3D-only"\);.*?'
+          r'Oot3dNativeGame::RomFsLayerStack\(mods, launch\.TitleRomFsLayerPath\).*?'
           r'hostConfig\.RomFsLayers = built->File;',
           "oot3d_native_a32_romfs_layers_tests"),
     Guard("camada de RomFS: o arquivo RomFS do título é a camada inteira (offset 0, tamanho dela), também depois do savestate",
@@ -1456,7 +1518,9 @@ GUARDS = [
     # do OoT3D é montado no console a partir do .3ds/.cci decriptado do jogador.
     Guard("importação do dump roda antes de os argumentos lerem o game/ (manifesto), só no lançamento padrão do NRO (OoT3D)",
           "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
-          r'if \(argc <= 1\) \{\s+if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)\s+return 0;\s+\}'
+          # 27/11: no MM3D, a montagem da camada/fonte (que também lê o game/) vem logo depois, no mesmo bloco.
+          r'if \(argc <= 1\) \{\s+if \(!Oot3dNativeGame::RunSwitchRomImport\(\)\)\s+return 0;\s+'
+          r'(?:#if defined\(TRIAEVUM_SWITCH_PRODUCT_MM3D\)(?:(?!#endif).)*#endif\s+)?\}'
           r'.*?oot3d_native_process_manifest\.json'),
     Guard("[decisão] config/no_rom_import desliga a importação do dump (o boot lê o game/ como antes)",
           "tools/oot3d/native_game_runtime/oot3d_switch_rom_import.cpp",
@@ -1473,8 +1537,10 @@ GUARDS = [
     Guard("importação do dump: outro jogo de 3DS é recusado pelo program id (perfil de título) antes de qualquer hash",
           "tools/oot3d/native_game_runtime/oot3d_rom_import.cpp",
           r'if \(Oot3dNativeGame::IsOot3dTitleId\(programId\)\)\s+return;'
-          r'.*?plan\.ProgramId = layout\.ProgramId;\s+RequireOot3dTitle\(plan\.ProgramId\);'
-          r'.*?plan\.ProgramId = U64\(plan\.Exheader\.data\(\) \+ 0x200\);\s+RequireOot3dTitle\(plan\.ProgramId\);',
+          r'.*?void RequireTitle\(std::uint64_t programId, CtrTitleKind title\) \{\s+if \(title == CtrTitleKind::Mm3d\)\s+'
+          r'RequireMm3dTitle\(programId\);\s+else\s+RequireOot3dTitle\(programId\);'
+          r'.*?plan\.ProgramId = layout\.ProgramId;\s+RequireTitle\(plan\.ProgramId, title\);'
+          r'.*?plan\.ProgramId = U64\(plan\.Exheader\.data\(\) \+ 0x200\);\s+RequireTitle\(plan\.ProgramId, title\);',
           "oot3d_rom_import_tests (TestContainer)"),
     Guard("importação do dump: manifesto com process.title_id, igual ao build_process_manifest.py",
           "tools/oot3d/native_game_runtime/oot3d_rom_import.cpp",

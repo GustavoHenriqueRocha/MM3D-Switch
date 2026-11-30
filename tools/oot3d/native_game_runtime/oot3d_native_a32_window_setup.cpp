@@ -29,6 +29,7 @@
 #if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
 #include "mm3d_window_session.h"
 #include "oot3d_native_a32_romfs_layers.h"
+#include "oot3d_romfs_mod_layers.h"
 #endif
 #if defined(TRIAEVUM_DEVELOPER_TOOLS) && defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
 #include "mm3d_dev_warp.h"
@@ -382,33 +383,45 @@ void NativeA32WindowSession::Setup() {
   hostConfig.RomFsImageOffset = manifest->RomFsImageOffset;
   hostConfig.RomFsImageSize = manifest->RomFsImageSize;
   hostConfig.ExeFsDirectory = manifest->ExeFsDirectory;
-  if (!launch.TitleRomFsLayerPath.empty()) {
+  if (!launch.TitleRomFsLayerPath.empty() || !launch.RomFsModsDirectory.empty()) {
 #if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
     // Camada de RomFS do MM3D (upstream 8429af14): a pasta preparada fica por cima
     // do RomFS do título (arquivo trocado no caminho dele ou acrescentado); os dados
-    // são lidos da imagem e da pasta quando o jogo lê, nada é copiado.
+    // são lidos da imagem e da pasta quando o jogo lê, nada é copiado. Os mods do
+    // jogador (mods/<nome>/romfs, o PT-BR) ficam por baixo dela.
     if (titleProfile.Kind != Oot3dNativeGame::CtrTitleKind::Mm3d)
-      throw std::runtime_error("--title-romfs-layer is MM3D-only");
+      throw std::runtime_error("--title-romfs-layer/--romfs-mods are MM3D-only");
     std::string layerError;
     auto base = Oot3dNativeGame::OpenNativeA32HostFileRange(
         manifest->RomFsImagePath, manifest->RomFsImageOffset,
         manifest->RomFsImageSize, &layerError);
-    const std::array layers{launch.TitleRomFsLayerPath};
-    auto built = base ? Oot3dNativeGame::BuildNativeA32RomFsLayers(
-                            base, layers, &layerError)
-                      : std::nullopt;
-    if (!built)
-      throw std::runtime_error("MM3D RomFS layer: " + layerError);
-    hostConfig.RomFsLayers = built->File;
-    std::fprintf(stderr,
-                 "TRIAEVUM_MM3D_ROMFS_LAYER trocados=%zu acrescentados=%zu "
-                 "pastas=%zu\n",
-                 built->ReplacedFiles, built->AddedFiles,
-                 built->AddedDirectories);
+    const auto mods = launch.RomFsModsDirectory.empty()
+                          ? std::vector<std::filesystem::path>{}
+                          : Oot3dNativeGame::FindRomFsModLayers(launch.RomFsModsDirectory);
+    const auto layers =
+        Oot3dNativeGame::RomFsLayerStack(mods, launch.TitleRomFsLayerPath);
+    if (!layers.empty()) {
+      auto built = base ? Oot3dNativeGame::BuildNativeA32RomFsLayers(
+                              base, layers, &layerError)
+                        : std::nullopt;
+      if (!built)
+        throw std::runtime_error("MM3D RomFS layer: " + layerError);
+      hostConfig.RomFsLayers = built->File;
+      std::fprintf(stderr,
+                   "TRIAEVUM_MM3D_ROMFS_LAYER mods=%zu camada=%s trocados=%zu "
+                   "acrescentados=%zu pastas=%zu\n",
+                   mods.size(), launch.TitleRomFsLayerPath.empty() ? "nao" : "sim",
+                   built->ReplacedFiles, built->AddedFiles,
+                   built->AddedDirectories);
+    }
     // Fonte HD (upstream 8971f8f6): folhas da ltn16.gzf trocadas pelos bytes
-    // exatos; opcional, sem o pacote o texto fica nativo.
+    // exatos; opcional, sem o pacote o texto fica nativo. Fica na pasta do
+    // produto, ao lado de romfs-layer/ e mods/.
     const auto fontPath =
-        launch.TitleRomFsLayerPath.parent_path() / "font_coverage.zip";
+        (launch.TitleRomFsLayerPath.empty() ? launch.RomFsModsDirectory
+                                            : launch.TitleRomFsLayerPath)
+            .parent_path() /
+        "font_coverage.zip";
     std::error_code fontStatus;
     if (std::filesystem::is_regular_file(fontPath, fontStatus)) {
       std::string fontError;

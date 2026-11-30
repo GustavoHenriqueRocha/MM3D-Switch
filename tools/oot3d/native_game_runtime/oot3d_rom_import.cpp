@@ -205,8 +205,14 @@ void CheckRegion(std::uint64_t offset, std::uint64_t size, std::uint64_t lower, 
 
 // ---------------------------------------------------------------- NCSD/NCCH
 
+struct ExeFsSection {
+    std::string Name;
+    std::uint64_t Offset = 0, Size = 0;
+};
+
 struct Layout {
     std::uint64_t ProgramId = 0;
+    std::vector<ExeFsSection> ExeFsSections; // as outras seções (icon, banner, logo)
     bool CompressedCode = false;
     std::uint64_t CodeOffset = 0, CodeSize = 0;
     std::uint64_t ExheaderOffset = 0;
@@ -251,14 +257,22 @@ Layout ParseNcch(std::FILE* file, std::uint64_t fileSize, std::uint64_t base, st
         const std::uint8_t* entry = exefs.data() + section * 0x10;
         const std::string_view name(reinterpret_cast<const char*>(entry),
                                     strnlen(reinterpret_cast<const char*>(entry), 8));
-        if (name != ".code")
+        if (name != ".code" || found) {
+            // Lidas só se a receita pedir (MM3D: icon e banner). Seção fora do
+            // ExeFS fica de fora sem erro: o OoT3D não usa nenhuma e um dump dele
+            // aceito antes continua aceito; a receita que pedir acusa a falta.
+            const std::uint64_t offset = exefsOffset + kExeFsHeaderSize + U32(entry + 8);
+            const std::uint64_t size = U32(entry + 12);
+            const std::uint64_t lower = exefsOffset + kExeFsHeaderSize, upper = exefsOffset + exefsSize;
+            if (!name.empty() && size != 0 && offset >= lower && offset <= upper && size <= upper - offset)
+                layout.ExeFsSections.push_back({std::string(name), offset, size});
             continue;
+        }
         layout.CodeOffset = exefsOffset + kExeFsHeaderSize + U32(entry + 8);
         layout.CodeSize = U32(entry + 12);
         CheckRegion(layout.CodeOffset, layout.CodeSize, exefsOffset + kExeFsHeaderSize,
                     exefsOffset + exefsSize, "o .code do ExeFS");
         found = true;
-        break;
     }
     if (!found)
         throw ImportError("a " + partition + " não tem seção .code legível no ExeFS; " + kEncryptedHint);
@@ -333,6 +347,27 @@ constexpr Revision kRevisions[] = {
     {"oot3d-eur-project-baseline-16a6b0aa", "EUR (dump de referência do projeto TriAevum)", kCanonicalCode,
      kEurBaselineExheader, kEurRomFs, kCanonicalCode, kEurBaselineExheader, kEurRomFs,
      Adaptation::None},
+};
+
+// Majora's Mask 3D EUR Rev 1 (CTR-P-AJRP, 0004000000125600), o dump do port:
+// as mesmas entradas que o pipeline do PC grava em sdmc:/switch/mm3dre/game/
+// (docs/MM3D_PORT.md; ~/oot3d-work/conv/mm3d/extract). Sem adaptação: a RomFS
+// é a imagem IVFC inteira, servida a partir de 0x1000.
+constexpr NamedIdentity kMm3dEurExeFs[] = {
+    {"icon", {14016, "f33c54a20f2863cadb857931c690b4aaf16f9faf26f42bd4727c1a8a316398dc"}},
+    {"banner", {325024, "ecdda36a0e97a0ad3400dad89916d6eb0fd985083a8656cab86c54383569e1d6"}},
+};
+constexpr FileIdentity kMm3dEurCode{
+    5967872, "6eec27b1827eab2c87744ac38066d569ffe6fe75790b1eb3300bd91f5099038d"};
+constexpr FileIdentity kMm3dEurExheader{
+    2048, "d14ad800ecb69d746c1135c6fd2828cca7dc5735f4036d1501567ca00ce05b11"};
+constexpr FileIdentity kMm3dEurRomFs{
+    664428544, "dcc0d6eacc513cea7a8d8c0568ba0874ee3942579b4a54c9782856da4170e75f"};
+
+constexpr Revision kMm3dRevisions[] = {
+    {"mm3d-eur-rev1-6eec27b1", "Majora's Mask 3D EUR Rev 1 (En,Fr,De,Es,It)", kMm3dEurCode, kMm3dEurExheader,
+     kMm3dEurRomFs, kMm3dEurCode, kMm3dEurExheader, kMm3dEurRomFs, Adaptation::None, CtrTitleKind::Mm3d,
+     kMm3dEurExeFs},
 };
 
 // ---------------------------------------------------------------- JSON
@@ -583,6 +618,36 @@ void RequireOot3dTitle(std::uint64_t programId) {
                       "tools/ctr/ctr_convert.py no PC");
 }
 
+// O MM3D USA v1.1 (CTR-P-AJRE) tem o mesmo code.bin, mas a RomFS é outra
+// (layout/US_*, message/us): a tradução PT-BR (eus.gmsg), a camada da tela
+// única e o perfil de título (IsMm3dTitleId) são do EUR. Recusado até isso
+// ser conferido (docs/pesquisas/2026-11-27-mm3d-importacao-no-console.md).
+inline constexpr std::uint64_t kMm3dUsaTitleId = 0x0004000000125500ULL;
+
+void RequireMm3dTitle(std::uint64_t programId) {
+    if (Oot3dNativeGame::IsMm3dTitleId(programId))
+        return;
+    char text[17];
+    std::snprintf(text, sizeof text, "%016llX", static_cast<unsigned long long>(programId));
+    if (programId == kMm3dUsaTitleId)
+        throw ImportError(std::string("este é o Majora's Mask 3D USA (program ID ") + text +
+                          "), que ainda não é suportado: a tradução e a tela única deste port são da "
+                          "versão europeia. Use o dump do cartucho EUR Rev 1 (CTR-P-AJRP)");
+    throw ImportError(std::string("este dump não é o Majora's Mask 3D (program ID ") + text +
+                      "); este app só importa o Majora's Mask 3D EUR Rev 1");
+}
+
+void RequireTitle(std::uint64_t programId, CtrTitleKind title) {
+    if (title == CtrTitleKind::Mm3d)
+        RequireMm3dTitle(programId);
+    else
+        RequireOot3dTitle(programId);
+}
+
+std::span<const Revision> Catalogue(CtrTitleKind title, std::span<const Revision> revisions) {
+    return revisions.empty() ? SupportedRevisions(title) : revisions;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------- SHA-256 API
@@ -653,13 +718,15 @@ bool Matches(const FileIdentity& identity, std::uint64_t bytes, const Digest& di
     return identity.Bytes == bytes && Hex(digest) == identity.Sha256;
 }
 
-std::span<const Revision> SupportedRevisions() {
+std::span<const Revision> SupportedRevisions(CtrTitleKind title) {
+    if (title == CtrTitleKind::Mm3d)
+        return kMm3dRevisions;
     return kRevisions;
 }
 
-std::string SupportedRevisionsText() {
+std::string SupportedRevisionsText(CtrTitleKind title) {
     std::string text;
-    for (const Revision& revision : kRevisions) {
+    for (const Revision& revision : SupportedRevisions(title)) {
         text += "- The Legend of Zelda: Ocarina of Time 3D, ";
         text += revision.Name;
         text += '\n';
@@ -998,7 +1065,7 @@ RomFsAdaptation PlanUsaToEurRomFs(const RomFsReader& readImage, std::uint64_t im
 
 std::string BuildProcessManifest(std::span<const std::uint8_t> exheader,
                                  std::span<const std::uint8_t> code, std::uint64_t romfsFileSize,
-                                 std::uint64_t romfsServiceOffset) {
+                                 std::uint64_t romfsServiceOffset, bool exefsDirectory) {
     constexpr std::uint32_t kPage = 0x1000;
     constexpr std::uint32_t kHeapEnd = 0x10000000;
     constexpr std::uint32_t kTls = 0x1FF82000;
@@ -1075,10 +1142,7 @@ std::string BuildProcessManifest(std::span<const std::uint8_t> exheader,
                                   std::uint64_t{0}, std::uint64_t{0}, std::uint64_t{0}})
         initial.emplace_back(v);
 
-    const Json manifest = Json::Object({
-        {"format", "oot3d_native_process_manifest_v1"},
-        {"source",
-         Json::Object({
+    Json source = Json::Object({
              {"exheader_path", "exheader.bin"},
              {"exheader_sha256", Hex(Sha256Of(exheader))},
              {"code_bin_path", "code.bin"},
@@ -1090,7 +1154,12 @@ std::string BuildProcessManifest(std::span<const std::uint8_t> exheader,
              {"romfs_service_size", romfsFileSize - romfsServiceOffset},
              {"layout_authority",
               "CTR ExHeader; page/BSS/stack/TLS semantics verified against Azahar NCCH loader"},
-         })},
+    });
+    if (exefsDirectory)
+        source.Fields.emplace_back("exefs_directory", "exefs");
+    const Json manifest = Json::Object({
+        {"format", "oot3d_native_process_manifest_v1"},
+        {"source", std::move(source)},
         {"process",
          Json::Object({
              {"name", name},
@@ -1168,15 +1237,18 @@ std::vector<Source> FindSources(const fs::path& root) {
     return sources;
 }
 
-Plan Identify(const Source& source) {
+Plan Identify(const Source& source, CtrTitleKind title, std::span<const Revision> revisions) {
+    revisions = Catalogue(title, revisions);
     Plan plan;
     plan.Input = source;
+    std::vector<ExeFsSection> exefsSections;
     if (source.Kind == SourceKind::Cartridge) {
         File file = OpenFile(source.Path, "rb");
         const std::uint64_t fileSize = FileSize(source.Path);
         const Layout layout = FindTitleLayout(file.get(), fileSize);
         plan.ProgramId = layout.ProgramId;
-        RequireOot3dTitle(plan.ProgramId);
+        RequireTitle(plan.ProgramId, title);
+        exefsSections = layout.ExeFsSections;
         plan.Exheader = ReadAt(file.get(), layout.ExheaderOffset, kExheaderSize, "ExHeader");
         if (layout.CodeSize > kMaxCodeFile)
             throw ImportError("o .code do ExeFS é grande demais");
@@ -1206,7 +1278,7 @@ Plan Identify(const Source& source) {
         File exheaderFile = OpenFile(exheader, "rb");
         plan.Exheader = ReadAt(exheaderFile.get(), 0, kExheaderSize, "exheader.bin");
         plan.ProgramId = U64(plan.Exheader.data() + 0x200);
-        RequireOot3dTitle(plan.ProgramId);
+        RequireTitle(plan.ProgramId, title);
         plan.RomFsPath = romfs;
         plan.RomFsSize = FileSize(romfs);
         File romfsFile = OpenFile(romfs, "rb");
@@ -1219,13 +1291,41 @@ Plan Identify(const Source& source) {
     }
     const Digest code = Sha256Of(plan.Code);
     const Digest exheader = Sha256Of(plan.Exheader);
-    for (const Revision& revision : kRevisions) {
+    for (const Revision& revision : revisions) {
         if (Matches(revision.SourceCode, plan.Code.size(), code) &&
             Matches(revision.SourceExheader, plan.Exheader.size(), exheader)) {
             if (plan.RomFsSize != revision.SourceRomFs.Bytes)
                 throw ImportError(std::string("o tamanho da RomFS deste dump ") + revision.Name +
                                   " não confere (" + std::to_string(plan.RomFsSize) +
                                   " bytes, esperado " + std::to_string(revision.SourceRomFs.Bytes) + ")");
+            // Seções do ExeFS da receita (só o MM3D pede): do contêiner ou de
+            // import/exefs/. O hash é conferido na importação.
+            for (const NamedIdentity& wanted : revision.ExeFs) {
+                std::vector<std::uint8_t> bytes;
+                if (source.Kind == SourceKind::Cartridge) {
+                    const auto found = std::find_if(exefsSections.begin(), exefsSections.end(),
+                                                    [&](const ExeFsSection& section) { return section.Name == wanted.Name; });
+                    if (found == exefsSections.end())
+                        throw ImportError(std::string("o ExeFS do dump não tem a seção ") + wanted.Name);
+                    if (found->Size != wanted.Identity.Bytes)
+                        throw ImportError(std::string("a seção ") + wanted.Name + " do ExeFS tem " +
+                                          std::to_string(found->Size) + " bytes, esperado " +
+                                          std::to_string(wanted.Identity.Bytes));
+                    File file = OpenFile(source.Path, "rb");
+                    bytes = ReadAt(file.get(), found->Offset, static_cast<std::size_t>(found->Size), wanted.Name);
+                } else {
+                    const fs::path path = source.Path / "exefs" / wanted.Name;
+                    std::error_code error;
+                    if (!fs::is_regular_file(path, error))
+                        throw ImportError(std::string("import/ precisa de exefs/") + wanted.Name +
+                                          " (do ExeFS do mesmo dump)");
+                    if (FileSize(path) != wanted.Identity.Bytes)
+                        throw ImportError(std::string("import/exefs/") + wanted.Name + " tem tamanho inválido");
+                    File file = OpenFile(path, "rb");
+                    bytes = ReadAt(file.get(), 0, static_cast<std::size_t>(wanted.Identity.Bytes), wanted.Name);
+                }
+                plan.ExeFs.emplace_back(wanted.Name, std::move(bytes));
+            }
             plan.Recipe = &revision;
             return plan;
         }
@@ -1238,7 +1338,9 @@ Plan Identify(const Source& source) {
                       Hex(exheader).substr(0, 16) + "...)");
 }
 
-bool ImportIsCurrent(const Source& source, const fs::path& gameDirectory) {
+bool ImportIsCurrent(const Source& source, const fs::path& gameDirectory, CtrTitleKind title,
+                     std::span<const Revision> revisions) {
+    revisions = Catalogue(title, revisions);
     std::error_code error;
     std::FILE* raw = std::fopen((gameDirectory / kReceiptName).string().c_str(), "rb");
     if (!raw)
@@ -1249,9 +1351,13 @@ bool ImportIsCurrent(const Source& source, const fs::path& gameDirectory) {
     for (std::size_t count; (count = std::fread(buffer, 1, sizeof buffer, raw)) != 0;)
         text.append(buffer, count);
     const std::string stamp = Stamp(source);
-    for (const Revision& revision : kRevisions) {
+    for (const Revision& revision : revisions) {
         if (text != Receipt(stamp, revision))
             continue;
+        for (const NamedIdentity& section : revision.ExeFs) {
+            if (fs::file_size(gameDirectory / "exefs" / section.Name, error) != section.Identity.Bytes || error)
+                return false;
+        }
         return fs::is_regular_file(gameDirectory / kManifestName, error) &&
                fs::file_size(gameDirectory / "code.bin", error) == revision.Code.Bytes && !error &&
                fs::file_size(gameDirectory / "exheader.bin", error) == revision.Exheader.Bytes && !error &&
@@ -1290,7 +1396,11 @@ Result Import(const Plan& plan, const fs::path& gameDirectory, const ProgressCal
             fs::remove(it->path(), removeError);
         }
     }
-    const std::uint64_t needed = recipe.Code.Bytes + recipe.Exheader.Bytes + recipe.RomFs.Bytes + (1U << 20);
+    std::uint64_t exefsBytes = 0;
+    for (const NamedIdentity& section : recipe.ExeFs)
+        exefsBytes += section.Identity.Bytes;
+    const std::uint64_t needed =
+        recipe.Code.Bytes + recipe.Exheader.Bytes + recipe.RomFs.Bytes + exefsBytes + (1U << 20);
     const std::uint64_t available = FreeBytes(gameDirectory);
     if (available < needed)
         throw ImportError("espaço livre insuficiente no cartão SD: " + std::to_string(needed >> 20) +
@@ -1301,8 +1411,16 @@ Result Import(const Plan& plan, const fs::path& gameDirectory, const ProgressCal
     const fs::path romfsPartial = gameDirectory / "romfs.bin.partial";
     const fs::path manifestPartial = gameDirectory / (std::string(kManifestName) + ".partial");
     const fs::path receiptPartial = gameDirectory / (std::string(kReceiptName) + ".partial");
+    const fs::path exefsDirectory = gameDirectory / "exefs";
+    std::vector<fs::path> exefsPartials;
+    for (const NamedIdentity& section : recipe.ExeFs)
+        exefsPartials.push_back(exefsDirectory / (std::string(section.Name) + ".partial"));
     const auto cleanup = [&] {
         for (const fs::path& path : {codePartial, exheaderPartial, romfsPartial, manifestPartial, receiptPartial}) {
+            std::error_code ignored;
+            fs::remove(path, ignored);
+        }
+        for (const fs::path& path : exefsPartials) {
             std::error_code ignored;
             fs::remove(path, ignored);
         }
@@ -1324,6 +1442,22 @@ Result Import(const Plan& plan, const fs::path& gameDirectory, const ProgressCal
         ExpectIdentity("exheader.bin", recipe.Exheader, plan.Exheader.size(), result.Exheader);
         WriteFileSynced(codePartial, code);
         WriteFileSynced(exheaderPartial, plan.Exheader);
+
+        // ExeFS (MM3D: icon e banner), conferido contra a receita.
+        if (!recipe.ExeFs.empty()) {
+            fs::create_directories(exefsDirectory, error);
+            if (error)
+                throw ImportError("não foi possível criar " + exefsDirectory.string() + ": " + error.message());
+        }
+        for (std::size_t index = 0; index < recipe.ExeFs.size(); ++index) {
+            const NamedIdentity& section = recipe.ExeFs[index];
+            const auto found = std::find_if(plan.ExeFs.begin(), plan.ExeFs.end(),
+                                            [&](const auto& entry) { return entry.first == section.Name; });
+            if (found == plan.ExeFs.end())
+                throw ImportError(std::string("falta a seção ") + section.Name + " do ExeFS");
+            ExpectIdentity(section.Name, section.Identity, found->second.size(), Sha256Of(found->second));
+            WriteFileSynced(exefsPartials[index], found->second);
+        }
 
         // RomFS: uma passada em fluxo calcula o hash da origem, aplica os
         // patches e calcula o hash da saída enquanto grava.
@@ -1385,15 +1519,18 @@ Result Import(const Plan& plan, const fs::path& gameDirectory, const ProgressCal
         input.reset();
 
         // Relê o que chegou ao cartão SD antes de substituir qualquer coisa.
-        const std::pair<const fs::path*, const FileIdentity*> written[] = {
+        std::vector<std::pair<const fs::path*, const FileIdentity*>> written = {
             {&codePartial, &recipe.Code}, {&exheaderPartial, &recipe.Exheader}, {&romfsPartial, &recipe.RomFs}};
+        for (std::size_t index = 0; index < recipe.ExeFs.size(); ++index)
+            written.emplace_back(&exefsPartials[index], &recipe.ExeFs[index].Identity);
         for (const auto& [path, identity] : written) {
             const Digest digest = HashFile(*path, buffer, done, total, progress);
             ExpectIdentity("o arquivo gravado", *identity, FileSize(*path), digest);
         }
 
         const std::string manifest = BuildProcessManifest(
-            plan.Exheader, code, adaptation.Size, recipe.Adapt == Adaptation::UsaToEur ? 0 : kIvfcSuperblock);
+            plan.Exheader, code, adaptation.Size, recipe.Adapt == Adaptation::UsaToEur ? 0 : kIvfcSuperblock,
+            !recipe.ExeFs.empty());
         WriteFileSynced(manifestPartial, {reinterpret_cast<const std::uint8_t*>(manifest.data()), manifest.size()});
         const std::string receipt = Receipt(Stamp(plan.Input), recipe);
         WriteFileSynced(receiptPartial, {reinterpret_cast<const std::uint8_t*>(receipt.data()), receipt.size()});
@@ -1407,6 +1544,8 @@ Result Import(const Plan& plan, const fs::path& gameDirectory, const ProgressCal
         Replace(codePartial, gameDirectory / "code.bin");
         Replace(exheaderPartial, gameDirectory / "exheader.bin");
         Replace(romfsPartial, gameDirectory / "romfs.bin");
+        for (std::size_t index = 0; index < recipe.ExeFs.size(); ++index)
+            Replace(exefsPartials[index], exefsDirectory / recipe.ExeFs[index].Name);
         Replace(manifestPartial, gameDirectory / kManifestName);
         Replace(receiptPartial, gameDirectory / kReceiptName);
         return result;

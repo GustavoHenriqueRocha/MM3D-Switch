@@ -554,6 +554,14 @@ if (CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
     target_sources(oot3d_native_game PRIVATE
         tools/oot3d/native_game_runtime/oot3d_rom_import.cpp
         tools/oot3d/native_game_runtime/oot3d_switch_rom_import.cpp)
+    if(TRIAEVUM_SWITCH_PRODUCT STREQUAL "mm3d")
+        # Camada do dekui e fonte HD montadas no console com os arquivos do
+        # jogador (mm3d_switch_console_assets.h); libzip vem do
+        # oot3d_top_screen_texture_runtime.
+        target_sources(oot3d_native_game PRIVATE
+            tools/oot3d/native_game_runtime/mm3d_console_assets.cpp
+            tools/oot3d/native_game_runtime/mm3d_switch_console_assets.cpp)
+    endif()
     target_link_options(oot3d_native_game PRIVATE -Wl,--wrap=pthread_create -Wl,--wrap=threadCreate
         -Wl,--wrap=SDL_SetThreadPriority
         -Wl,--wrap=_malloc_r -Wl,--wrap=_memalign_r -Wl,--wrap=_free_r -Wl,--wrap=_realloc_r

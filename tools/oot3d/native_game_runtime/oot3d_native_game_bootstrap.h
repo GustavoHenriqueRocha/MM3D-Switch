@@ -82,6 +82,10 @@ struct Oot3dNativeGameLaunch {
     // Camada de RomFS do MM3D (texturas do dekui/Restoration preparadas por cima do
     // RomFS do título; no Switch sdmc:/switch/mm3dre/romfs-layer). Vazio: sem camada.
     std::filesystem::path TitleRomFsLayerPath;
+    // Mods de RomFS do jogador (pasta com <nome>/romfs/, oot3d_romfs_mod_layers.h;
+    // no Switch sdmc:/switch/mm3dre/mods, o PT-BR em mods/ptbr). Ficam por baixo
+    // da camada do título. Vazio: sem mods. Só o MM3D aceita.
+    std::filesystem::path RomFsModsDirectory;
     bool DisableOpenGlPicaGeometryCache = false;
 #if defined(__SWITCH__)
     // Bound the native C++ guest call chain on Horizon's smaller homebrew

@@ -396,3 +396,13 @@ add_executable(oot3d_rom_import_tests EXCLUDE_FROM_ALL
 )
 target_link_libraries(oot3d_rom_import_tests PRIVATE nlohmann_json::nlohmann_json)
 oot3d_target_defaults(oot3d_rom_import_tests FOLDER Tests)
+
+# Camada do dekui e fonte HD do MM3D montadas no console (mm3d_console_assets.h):
+# RomFS, GAR, MFL, GZFX e QBF sintéticos; --layer/--font montam com arquivos reais.
+add_executable(mm3d_console_assets_tests EXCLUDE_FROM_ALL
+    tools/oot3d/native_game_runtime/mm3d_console_assets_tests.cpp
+    tools/oot3d/native_game_runtime/mm3d_console_assets.cpp
+    tools/oot3d/native_game_runtime/oot3d_rom_import.cpp
+)
+target_link_libraries(mm3d_console_assets_tests PRIVATE libzip::zip)
+oot3d_target_defaults(mm3d_console_assets_tests FOLDER Tests)

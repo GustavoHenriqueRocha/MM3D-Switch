@@ -52,6 +52,7 @@ UNIT_TESTS=(
     oot3d_pica_texture_predecode_tests
     oot3d_switch_motion_tests
     oot3d_rom_import_tests
+    mm3d_console_assets_tests
     oot3d_switch_thread_layout_tests
     oot3d_top_screen_mod_profile_tests
     oot3d_top_screen_pause_transaction_tests
@@ -88,6 +89,15 @@ result test_topscreen_30_pack "$code"
 python3 -I "$here/../../tools/oot3d/native_a32_runtime/test_apply_title_sites.py" > /tmp/switch-title-sites.$$ 2>&1; code=$?
 grep -E '^(FAIL|ERROR)' /tmp/switch-title-sites.$$ | sed 's/^/  /'; rm -f /tmp/switch-title-sites.$$
 result test_apply_title_sites "$code"
+python3 -I "$here/test_mm3d_console_assets.py" > /tmp/switch-mm3d-assets.$$ 2>&1; code=$?
+grep -E '^(FAIL|ERROR)' /tmp/switch-mm3d-assets.$$ | sed 's/^/  /'; rm -f /tmp/switch-mm3d-assets.$$
+result test_mm3d_console_assets "$code"
+python3 -I "$repo/tools/oot3d/ptbr/test_romfs_mod.py" > /tmp/switch-romfs-mod.$$ 2>&1; code=$?
+grep -E '^(FAIL|ERROR)' /tmp/switch-romfs-mod.$$ | sed 's/^/  /'; rm -f /tmp/switch-romfs-mod.$$
+result test_romfs_mod "$code"
+python3 -I "$repo/tools/oot3d/test_mm3d_switch_release.py" > /tmp/switch-mm3d-release.$$ 2>&1; code=$?
+grep -E '^(FAIL|ERROR)' /tmp/switch-mm3d-release.$$ | sed 's/^/  /'; rm -f /tmp/switch-mm3d-release.$$
+result test_mm3d_switch_release "$code"
 [[ "${1:-}" == "--quick" ]] && { echo "passaram $pass, falharam $fail"; exit $((fail > 0)); }
 
 echo "== testes de unidade (host: $HOST_BUILD)"
