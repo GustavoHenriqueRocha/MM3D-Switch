@@ -1,5 +1,6 @@
 // fastmem phase 1: the guest window (see oot3d_switch_guest_window.h).
 #include "oot3d_switch_guest_window.h"
+#include "fast/switch_sd_root.h"
 
 #include <algorithm>
 #include <atomic>
@@ -25,7 +26,8 @@ namespace Oot3dNativeGame::GuestWindow {
 namespace {
 
 #if defined(__SWITCH__)
-constexpr const char* kConfigPath = "sdmc:/switch/oot3dre/config/fastmem_window";
+// A pasta do produto (o MM3D usa sdmc:/switch/mm3dre), não a do OoT3D fixa.
+constexpr const char* kConfigPath = TRIAEVUM_SWITCH_SD_ROOT "/config/fastmem_window";
 // libnx's mutex (zero-initialised, so usable before any constructor): the
 // allocator wrappers take it, as the guard allocator's quarantine ring does.
 class Lock {
