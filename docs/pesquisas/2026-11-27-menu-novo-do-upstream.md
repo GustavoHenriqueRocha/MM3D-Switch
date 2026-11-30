@@ -118,3 +118,10 @@ ou opção que o port não tem. Aba sem opção nossa não aparece.
    ligar as abas a mais (HUD/TopScreen, câmera e D-pad, desempenho/clocks,
    distância de desenho, texturas HD, sombra, grama, iluminação, jogabilidade,
    atualizações com a versão, toque, Sair do jogo por `RequestExitGame`).
+
+## 30/11: juntado na mm3d-tour
+
+- `mm3d-minimapa`, `mm3d-import` e `mm3d-menu` entraram na `mm3d-tour` (merges 2cd61e89, ae165e23,
+  ea724985). Conflito só na lista de `test_bug_guards.py` (os dois blocos ficaram).
+- Falta: NRO (Ryzen offline em 30/11; build lançado quando ele voltar) e o teste no console
+  (importação do zero, minimapa 1,5x, menu novo).

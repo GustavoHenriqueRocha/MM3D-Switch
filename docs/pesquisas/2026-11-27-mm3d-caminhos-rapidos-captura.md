@@ -135,6 +135,10 @@ NRO c29fa667 (fill no lugar f106f9ed + os quatro commits acima) contra a d46d79f
 - A primeira tentativa do tour da 3b86e317 parou no primeiro warp: o lab aceitou o passo `gameplay` com o demo da
   tela-título (cena 111, sem o Link) e, com a cena 65535 depois da pausa, o warp nunca andou
   (`~/oot3d-work/bench/mm3d-bis-3b86e317-titulo/acks.jsonl`, 2 acks). Corrigir: exigir o ator do jogador.
+  **Corrigido em 30/11 (aec0cef1):** o ator do jogador já era exigido desde 25/11 (db4ed3ee), mas o demo do
+  título tem o Link (posição -280, 0, -730 no ack), e entrada e cena são as mesmas da Cidade do Relógio Sul.
+  Agora o primeiro Play depois do boot (sempre o título) não conta: só vale depois de o jogo sair do Play
+  (seleção de arquivo). Teste `TitleDemoWithLinkIsNotGameplay` (falhava antes) e guarda nova.
 
 ### Bisseção, 2ª NRO (27/11 16:45, b5983d1d = fill + LRU + vértices + texturas)
 - Tour 183/183, `~/oot3d-work/bench/mm3d-bis-b5983d1d`, CPU 1785 / GPU 614 / mem 1600, portátil.
