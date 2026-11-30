@@ -194,6 +194,8 @@ Formato: sintoma → causa → o que fazer. Detalhe em `docs/pesquisas/` e nos c
   `oot3d-usa-input-canonical-eur-ef210566`. Trabalho fora do git em `~/oot3d-work`.
 - **Este fork (TriAevum-Switch) é público**: nunca suba ROM, C++ gerado, `.nro`, `game/` nem
   derivados. Pacote pessoal (NRO + caches + configs) só no repo privado `oot3dre-pessoal`, como release.
+- **O MM3D-Switch também é público** (30/11, release v0.1.0): a mesma regra vale para ele; o zip da
+  release sai do `tools/oot3d/mm3d_switch_release.py`, que recusa arquivo do jogo.
 - Fluidez acima de FPS médio: nenhum quadro > 16,7 ms em qualquer área de jogo; queda em
   carregamento é aceitável (ignore `ctx=load`). Ao comparar tours, olhe primeiro picos/refresh
   perdidos, hold × interp e imagens distintas por segundo; a média vem depois.
