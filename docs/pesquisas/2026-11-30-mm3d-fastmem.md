@@ -98,16 +98,20 @@ Rodado no notebook (build de host Debug `~/oot3d-work/build-host-mm3d-fastmem`):
   variável e com `verify`): ok.
 - `python3 tests/switch/test_bug_guards.py`: 349/349.
 
-Falta rodar (o notebook passou de 96 °C e os builds foram para o Ryzen):
+No Ryzen (30/11, WSL, build de host Debug `/root/agentes/conv/build-host-mm3d-fastmem`; diffs no clone
+`/root/agentes/conv/mm3d-fastmem-git` em d59fe08b, que já tem os passos novos do MM3D):
 
-- o diff da memória com os dois passos novos do MM3D (`FillPattern` e unmap/remap do bloco), com
-  `WINDOW=1` e `WINDOW=0`. A primeira rodada abortou nos dois lados com "cannot fingerprint deferred
-  guest memory": uma escrita adiada ficou sobre o bloco desmapeado. Foi defeito do arnês, não
-  divergência; o passo agora materializa antes, como "restore" e "copy";
-- `run_store_sequence_diff.sh` com `WINDOW=1` e `0`;
-- `tests/switch/run.sh` completo (56 esperados com o `oot3d_switch_guest_window_tests`) e os testes do
-  MM3D (`dev_warp`, `window_session`, `dekui_hud`), sem a variável e com `TRIAEVUM_FASTMEM_WINDOW=1`;
-- a mutação (tirar o `MarkCard` do `WriteFast` e ver os testes falharem).
+- `run_memory_lean_diff.sh`, base `9b6e5d8d`: `WINDOW=1` 2000000 operações, 200 episódios (200 na janela),
+  zero divergências; `WINDOW=0` 2000000 operações, 200 episódios (0 na janela), zero divergências.
+- `run_store_sequence_diff.sh`: `WINDOW=1` `runs=20000 divergences=0 digest=f7e34cbbe8509528
+  window_runs=20000`; `WINDOW=0` o mesmo digest, `window_runs=0`.
+- `tests/switch/run.sh`: 56 ok, 0 falhas, 1 pulado (o de áudio, esperado); 349/349 guardas.
+- Sem a variável e com `TRIAEVUM_FASTMEM_WINDOW=1`: `oot3d_native_a32_process_tests`,
+  `oot3d_native_a32_savestate_tests`, `oot3d_mm3d_restoration_tests`, `oot3d_mm3d_dev_warp_tests` (9/9),
+  `oot3d_mm3d_window_session_tests` e `oot3d_mm3d_dekui_hud_tests` (7218); `process_tests` também com
+  `verify`: ok.
+
+Falta: a mutação (tirar o `MarkCard` do `WriteFast` e ver os testes falharem).
 
 ## Desempenho
 
