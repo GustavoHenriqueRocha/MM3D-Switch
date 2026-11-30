@@ -2545,7 +2545,10 @@ bool NativeA32WindowSession::UpdateGuestServicesForRefresh(
   if (mm3dDevWarp != nullptr) {
     uint32_t playState = 0U;
 #if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
-    if (mm3dSingleScreen != nullptr) playState = mm3dSingleScreen->PlayState();
+    if (mm3dSingleScreen != nullptr) {
+      playState = mm3dSingleScreen->PlayState();
+      if (mm3dSingleScreen->SingleScreen().FileSelectSeen()) mm3dDevWarp->NoteFileSelect();
+    }
 #endif
     mm3dDevWarp->Advance(processStorage->Memory(), playState);
     if (devLab) UpdateMm3dDevLab(frameCount);
@@ -4271,7 +4274,8 @@ void NativeA32WindowSession::UpdateMm3dDevLab(uint64_t guestFrame) {
                 {"scene", seen.Scene},
                 {"entrance", seen.Entrance},
                 {"position", {seen.Position[0], seen.Position[1], seen.Position[2]}},
-                {"gameplay", seen.Gameplay}};
+                {"gameplay", seen.Gameplay},
+                {"fileSelect", seen.FileSelect}};
   };
   const auto finish = [&](std::string_view result, Json detail) {
     devLab->Answer(*devLabCommand, result, detail);

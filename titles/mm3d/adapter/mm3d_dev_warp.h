@@ -38,7 +38,8 @@ std::span<const Mm3dDevWarpArea> Mm3dDevWarpAreas();
 
 struct Mm3dDevWarpObservation {
     std::uint32_t PlayState = 0; // GlobalContext do último Calc em Play; 0 fora
-    bool Gameplay = false;       // em Play, fora da cena de abertura
+    bool Gameplay = false;       // em Play, fora da cena de abertura, depois da seleção de arquivo
+    bool FileSelect = false;     // a seleção de arquivo já apareceu (NoteFileSelect)
     std::uint16_t Scene = 0xFFFFU;
     std::uint32_t Entrance = 0;  // CommonData sub1.entrance
     std::uint32_t StateFrame = 0; // GlobalContext frame_counter (zera em cada cena)
@@ -54,6 +55,9 @@ class Mm3dDevWarp {
 
     // Pede a entrada; é gravada no primeiro quadro em jogo.
     void Request(std::uint16_t entrance);
+    // A seleção de arquivo apareceu (o dekui viu o layout FileSelect): só depois dela o
+    // Play é o jogo com save; antes, a abertura e o demo da tela-título também são Play.
+    void NoteFileSelect() noexcept { mFileSelectSeen = true; }
     // Uma vez por quadro do guest, com o GlobalContext que o Restoration viu.
     void Advance(oot3d::recomp::a32::MemoryBus& memory, std::uint32_t playState);
 
@@ -72,10 +76,7 @@ class Mm3dDevWarp {
     std::uint32_t mRequestStateFrame = 0;
     // A cena nova começou: o frame_counter do GlobalContext voltou para trás.
     bool mNewScene = false;
-    // O primeiro Play depois do boot é o demo da tela-título (com o Link na Cidade do
-    // Relógio Sul): o jogo só começa depois de sair do Play pela seleção de arquivo.
-    bool mSawPlay = false;
-    bool mLeftTitle = false;
+    bool mFileSelectSeen = false;
 };
 
 } // namespace Oot3dNativeGame

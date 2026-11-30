@@ -81,10 +81,14 @@ void Play(ByteMemory& memory, std::uint16_t entrance, std::uint32_t frame, bool 
     memory.Write32(kPlay + G::actors__lists + 2U * 0xCU + 4U, player ? kPlayer : 0U);
 }
 
-// O boot de verdade: o demo da tela-título (primeiro Play) e a seleção de arquivo.
+// O boot de verdade: a abertura, o demo da tela-título e a seleção de arquivo.
 void PastTitle(ByteMemory& memory, Mm3dDevWarp& warp) {
+    Play(memory, 0x1C00U, 200U);
+    warp.Advance(memory, kPlay);
+    warp.Advance(memory, 0U);
     Play(memory, 0xD800U, 400U);
     warp.Advance(memory, kPlay);
+    warp.NoteFileSelect();
     warp.Advance(memory, 0U);
 }
 
@@ -117,9 +121,8 @@ void TitleScreenIsNotGameplay() {
 
 // Console 27/11 (bench/mm3d-bis-3b86e317-titulo/acks.jsonl): o demo da tela-título
 // roda na entrada 0xD800 (a mesma da Cidade do Relógio Sul), cena 0x6F e COM o Link;
-// o lab aceitou o passo gameplay e o warp gravou no demo. O primeiro Play depois do
-// boot é sempre o título: só conta como jogo depois de o jogo sair do Play (seleção
-// de arquivo).
+// o lab aceitou o passo gameplay e o warp gravou no demo. Só conta como jogo depois
+// da seleção de arquivo.
 void TitleDemoWithLinkIsNotGameplay() {
     ByteMemory memory;
     Mm3dDevWarp warp;
@@ -129,10 +132,36 @@ void TitleDemoWithLinkIsNotGameplay() {
     warp.Advance(memory, kPlay);
     Require(!warp.Observation().Gameplay, "demo da tela-título com o Link contou como jogo");
     Require(warp.Phase() == Mm3dDevWarpPhase::Waiting && memory.Writes == 0U, "gravou no demo da tela-título");
+    warp.NoteFileSelect();
     warp.Advance(memory, 0U); // seleção de arquivo
     Play(memory, 0xD800U, 3U);
     warp.Advance(memory, kPlay);
     Require(warp.Observation().Gameplay, "o jogo depois da seleção de arquivo não contou");
+    Require(warp.Phase() == Mm3dDevWarpPhase::Requested, "não pediu o warp depois da seleção de arquivo");
+}
+
+// Console 30/11 (bench/mm3d-ab-*/acks.jsonl, 4 tours com aec0cef1): antes do demo da
+// tela-título o boot passa por outro Play (a abertura, na cena de cutscene) e sai do
+// Play; o lab aceitou o demo (cena 0x6F, Link em -280, 0, -730) nos 4. "O primeiro Play
+// é o título" é falso: o jogo só começa depois da seleção de arquivo.
+void TitleDemoAfterTheOpeningIsNotGameplay() {
+    ByteMemory memory;
+    Mm3dDevWarp warp;
+    warp.Request(0x5400U);
+    Play(memory, 0x1C00U, 200U); // abertura
+    warp.Advance(memory, kPlay);
+    warp.Advance(memory, 0U);    // troca de estado
+    Play(memory, 0xD800U, 399U); // demo da tela-título, com o Link
+    memory.Writes = 0;
+    warp.Advance(memory, kPlay);
+    Require(!warp.Observation().Gameplay, "demo da tela-título depois da abertura contou como jogo");
+    Require(warp.Phase() == Mm3dDevWarpPhase::Waiting && memory.Writes == 0U, "gravou no demo depois da abertura");
+    Require(!warp.Observation().FileSelect, "seleção de arquivo marcada sem ter aparecido");
+    warp.NoteFileSelect();
+    warp.Advance(memory, 0U);    // seleção de arquivo
+    Play(memory, 0xD800U, 3U);   // o save nasce na Cidade do Relógio Sul
+    warp.Advance(memory, kPlay);
+    Require(warp.Observation().Gameplay && warp.Observation().FileSelect, "o jogo depois da seleção de arquivo não contou");
     Require(warp.Phase() == Mm3dDevWarpPhase::Requested, "não pediu o warp depois da seleção de arquivo");
 }
 
@@ -210,11 +239,12 @@ int main() {
     RequestWaitsForGameplay();
     TitleScreenIsNotGameplay();
     TitleDemoWithLinkIsNotGameplay();
+    TitleDemoAfterTheOpeningIsNotGameplay();
     RequestWritesThePracticeToolsFields();
     ArrivesOnlyInTheNewScene();
     OtherEntranceTimesOut();
     ObservationReadsThePlayer();
     AreasAreUniqueGameplayEntrances();
-    std::cout << "mm3d_dev_warp_tests: 8/8\n";
+    std::cout << "mm3d_dev_warp_tests: 9/9\n";
     return 0;
 }

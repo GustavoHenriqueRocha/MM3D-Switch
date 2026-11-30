@@ -83,6 +83,8 @@ Mm3dSingleScreen::Mm3dSingleScreen(std::function<std::int64_t()> globalTimeUs)
 
 Mm3dSingleScreen::~Mm3dSingleScreen() = default;
 
+bool Mm3dSingleScreen::FileSelectSeen() const noexcept { return mCore && mCore->FileSelectSeen(); }
+
 namespace {
 // The settings last applied to dekui's live owners; the defaults until then.
 std::mutex gActiveSettingsMutex;

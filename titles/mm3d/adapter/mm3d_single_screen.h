@@ -75,6 +75,8 @@ class Mm3dSingleScreen {
     void ResetHostState();
     // Restore-reset witness: incremented by each ResetHostState.
     [[nodiscard]] unsigned HostStateGeneration() const noexcept { return mHostStateGeneration; }
+    // dekui already saw the file select screen since boot (the lab waits for it).
+    [[nodiscard]] bool FileSelectSeen() const noexcept;
     // Applies settings text through dekui's own parser and live apply (the
     // path its options menu uses). Invalid text changes nothing.
     static bool ApplySettingsJson(std::string_view text, std::string* error);

@@ -304,15 +304,21 @@ GUARDS = [
     # o lab a contava como jogo. "Em jogo" exige o jogador.
     Guard("tour do MM3D contava a tela-título como jogo (Play sem o Link)",
           "titles/mm3d/adapter/mm3d_dev_warp.cpp",
-          r'mSeen\.Gameplay = mLeftTitle && \(mSeen\.Entrance & 0xFE00U\) != kMm3dCutsceneSceneEntrance && player != 0U;',
+          r'mSeen\.Gameplay = mFileSelectSeen && \(mSeen\.Entrance & 0xFE00U\) != kMm3dCutsceneSceneEntrance && player != 0U;',
           "oot3d_mm3d_dev_warp_tests (TitleScreenIsNotGameplay)"),
-    # 27/11: o demo da tela-título também roda COM o Link (bench/mm3d-bis-3b86e317-titulo, gameplay
-    # true na cena 111 e o warp gravou no demo). O primeiro Play do boot é o título: só conta como
-    # jogo depois de o jogo sair do Play (seleção de arquivo).
+    # 27/11 e 30/11: o demo da tela-título também roda COM o Link, e antes dele o boot passa pela
+    # abertura (outro Play que sai do Play): "o primeiro Play é o título" (aec0cef1) falhou nos 4 tours
+    # de 30/11 (bench/mm3d-ab-*). Só conta como jogo depois de o dekui ver o layout FileSelect.
     Guard("tour do MM3D contava o demo da tela-título com o Link como jogo",
           "titles/mm3d/adapter/mm3d_dev_warp.cpp",
-          r'if \(mSawPlay\) mLeftTitle = true;\s*return;\s*\}\s*mSawPlay = true;',
-          "oot3d_mm3d_dev_warp_tests (TitleDemoWithLinkIsNotGameplay)"),
+          r'mSeen\.FileSelect = mFileSelectSeen;',
+          "oot3d_mm3d_dev_warp_tests (TitleDemoAfterTheOpeningIsNotGameplay)"),
+    Guard("lab do MM3D: o quadro avisa o warp quando o dekui vê a seleção de arquivo",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_frame.cpp",
+          r'if \(mm3dSingleScreen->SingleScreen\(\)\.FileSelectSeen\(\)\) mm3dDevWarp->NoteFileSelect\(\);'),
+    Guard("dekui: a marca da seleção de arquivo fica ligada depois que o layout FileSelect aparece",
+          "titles/mm3d/dekui/native_file_select.h",
+          r'header_active=file&&!options;\s*seen\|=file;.*?if\(panel\)return;panel=entry;priority=i;seen=true;'),
     # --- 08/11: "cannot replace TopScreen UI config: File exists" ao salvar uma opção ---
     # O FS do Horizon recusa rename() por cima de arquivo existente (EEXIST); o gravador do
     # TopScreen (e o do cache) só tinham o rename POSIX. Uma troca para todos os gravadores
