@@ -2,6 +2,7 @@
 #include "oot3d_cpu_phase_probe.h"
 
 #include "oot3d_native_compiled_functions.h"
+#include "oot3d_native_a32_second_core.h"
 #include "oot3d_switch_guest_window.h"
 
 #include <algorithm>
@@ -465,6 +466,11 @@ bool NativeA32Process::SelectReadyThread() {
             consider(thread.Id, thread.Priority, thread.Status);
         }
         selectedId = after.value_or(first.value_or(selectedId));
+    }
+    // The kernel clears the exclusive monitor on a context switch (fastmem
+    // phase 2: the global monitor serves the single-core path too).
+    if (selectedId != mCurrentThreadId) {
+        SecondCore::ClearExclusive();
     }
     mCurrentThreadId = selectedId;
     CurrentThreadStatus() = NativeA32ThreadStatus::Running;
@@ -1205,6 +1211,9 @@ bool NativeA32Process::RestoreState(const nlohmann::json& state,
         mSecondaryThreads = std::move(secondaryThreads);
         mPendingFallback = std::move(pendingFallback);
         mTimingStats = {};
+        // A restored thread's exclusive token (an old savestate's is a write
+        // generation) never meets a live reservation: one STREX retry.
+        SecondCore::ResetExclusiveMonitor();
         return true;
     } catch (const std::exception& exception) {
         if (error != nullptr) {
