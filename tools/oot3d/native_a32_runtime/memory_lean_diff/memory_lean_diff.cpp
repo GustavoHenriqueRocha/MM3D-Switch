@@ -94,6 +94,7 @@ struct Pair {
     Events NE, OE;
     uint64_t NToken = 0, OToken = 0;
     bool HasToken = false;
+    bool SmallMapped = true;  // MM3D: a região "small" entra e sai (unmap/remap)
 
     void InstallObservers() {
         N->SetWriteObserver([this](uint32_t a, size_t s) { NE.Observed.emplace_back(a, s); });
@@ -396,6 +397,35 @@ void Step(Pair& p) {
             *p.O = std::move(oc);
         }
         p.HasToken = false;
+    } else if (kind < 87) {
+        // MM3D: o MemoryFill do PICA no lugar (FillPattern, f106f9ed), com
+        // elemento de 2, 3 ou 4 bytes e o fim da faixa cortando o último.
+        gLastOp = "FillPattern";
+        const uint32_t address = RandomAddress();
+        const size_t size = Rand(5) == 0 ? 0 : 1 + Rand(0x1400);
+        const auto element = RandomBytes(Rand(6) == 0 ? 0 : 2 + Rand(3));
+        Eq("FillPattern", p.N->FillPattern(address, size, element),
+           p.O->FillPattern(address, size, element));
+    } else if (kind < 88) {
+        // MM3D: UnmapMemoryBlock/MapMemoryBlock da região "small" (UnmapRegion
+        // tira o buffer da janela; o remapeamento volta zerado).
+        gLastOp = "unmap/remap";
+        std::string e1, e2;
+        if (p.SmallMapped) {
+            // Como "restore" e "copy": materializa antes. Uma escrita adiada
+            // sobre o bloco desmapeado não tem mais onde cair, e o fingerprint
+            // seguinte lançaria "cannot fingerprint deferred guest memory"
+            // nos dois lados (primeira rodada, 30/11).
+            p.N->MaterializeDeferredWrites();
+            p.O->MaterializeDeferredWrites();
+            const bool a = p.N->UnmapRegion(0x50000, 0x3000, &e1);
+            Eq("UnmapRegion", a, p.O->UnmapRegion(0x50000, 0x3000, &e2));
+            p.SmallMapped = !a;
+        } else {
+            const bool a = p.N->MapRegion({"small", 0x50000, 0x3000, true, false, {}}, &e1);
+            Eq("MapRegion(small)", a, p.O->MapRegion({"small", 0x50000, 0x3000, true, false, {}}, &e2));
+            p.SmallMapped = a;
+        }
     } else {
         gLastOp = "range";
         // Queries only (CompareState does the rest).
