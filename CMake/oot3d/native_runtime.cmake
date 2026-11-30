@@ -344,6 +344,11 @@ add_library(oot3d_native_a32_process STATIC EXCLUDE_FROM_ALL
 target_include_directories(oot3d_native_a32_process PUBLIC
     tools/oot3d/native_game_runtime
 )
+# fast/switch_sd_root.h: a janela fastmem lê config/fastmem_window na pasta do
+# produto (sdmc:/switch/mm3dre no MM3D).
+target_include_directories(oot3d_native_a32_process PRIVATE
+    runtime/three_ds_recomp/include
+)
 target_link_libraries(oot3d_native_a32_process PUBLIC
     oot3d_typed_gameplay
     nlohmann_json::nlohmann_json)
