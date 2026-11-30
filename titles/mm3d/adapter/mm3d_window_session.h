@@ -86,6 +86,7 @@ class Mm3dWindowSession {
     Mm3dUiCompositionTracker& UiComposition() noexcept { return mUiComposition; }
     // GlobalContext que o Restoration viu no último quadro em Play (0 fora).
     std::uint32_t PlayState() const noexcept { return mRestoration.PlayState(); }
+    bool FileSelectSeen() const noexcept { return mRestoration.FileSelectSeen(); }
 
   private:
     bool mSettingsLoaded = true;

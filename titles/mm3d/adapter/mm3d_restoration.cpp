@@ -16,6 +16,7 @@ Mm3dRestorationPort::~Mm3dRestorationPort()=default;
 void Mm3dRestorationPort::SetDekuiBridge(DekuiBridge bridge){mSession->dekui=std::move(bridge);}
 u32 Mm3dRestorationPort::HudHeartWidget() const noexcept{return mSession->hud_widgets[3];}
 u32 Mm3dRestorationPort::PlayState() const noexcept{return mSession->gctx;}
+bool Mm3dRestorationPort::FileSelectSeen() const noexcept{return mSession->file_select_seen;}
 
 std::optional<std::vector<MessageEdit>> Mm3dRestorationPort::ReadMessageEdits(std::string_view text,
                                                                               std::string* error) {

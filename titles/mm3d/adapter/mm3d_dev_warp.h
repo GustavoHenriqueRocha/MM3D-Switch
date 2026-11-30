@@ -39,7 +39,7 @@ std::span<const Mm3dDevWarpArea> Mm3dDevWarpAreas();
 struct Mm3dDevWarpObservation {
     std::uint32_t PlayState = 0; // GlobalContext do último Calc em Play; 0 fora
     bool Gameplay = false;       // em Play, fora da cena de abertura, depois da seleção de arquivo
-    bool FileSelect = false;     // a seleção de arquivo já apareceu (NoteFileSelect)
+    bool FileSelect = false;     // o jogo já entrou no estado FileSelect (NoteFileSelect)
     std::uint16_t Scene = 0xFFFFU;
     std::uint32_t Entrance = 0;  // CommonData sub1.entrance
     std::uint32_t StateFrame = 0; // GlobalContext frame_counter (zera em cada cena)
@@ -55,7 +55,7 @@ class Mm3dDevWarp {
 
     // Pede a entrada; é gravada no primeiro quadro em jogo.
     void Request(std::uint16_t entrance);
-    // A seleção de arquivo apareceu (o dekui viu o layout FileSelect): só depois dela o
+    // O jogo entrou no estado FileSelect (o Calc do Restoration viu): só depois dele o
     // Play é o jogo com save; antes, a abertura e o demo da tela-título também são Play.
     void NoteFileSelect() noexcept { mFileSelectSeen = true; }
     // Uma vez por quadro do guest, com o GlobalContext que o Restoration viu.

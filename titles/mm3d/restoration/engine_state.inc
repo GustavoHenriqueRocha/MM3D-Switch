@@ -70,6 +70,7 @@ Routine Engine::OcarinaSong(u32 window,u16 song) {
 }
 Routine Engine::Calc() {
     const auto state=context.Saved.r[0];s.gctx=0;const auto type=g.Read8(state+G::type);
+    s.file_select_seen|=type==kStateFileSelect;
     if(!s.initialised&&type==kStateFirstGame) {
         namespace FP=Layout::act_FormParam;using Form=Enum::Player::FormParamIndex;
         g.Write16(0x7ae9e8+Value(Form::Deku)*FP::Size+FP::run_accel,200);

@@ -53,6 +53,9 @@ class Mm3dRestorationPort {
     std::uint32_t HudHeartWidget() const noexcept;
     // GlobalContext do último Calc de estado em Play (Engine::Calc); 0 fora dele.
     std::uint32_t PlayState() const noexcept;
+    // O jogo já entrou no estado FileSelect (game::StateType 6) desde o boot: antes dele a
+    // abertura e o demo da tela-título também rodam em Play.
+    bool FileSelectSeen() const noexcept;
 
   private:
     Mm3dGuestTask Run(Mm3dGuestCallContext& context, std::string_view action);

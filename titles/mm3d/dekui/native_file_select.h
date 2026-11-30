@@ -35,9 +35,6 @@ struct Hook {
     unsigned selected_slot=3;
     bool active=false,wide=false;
     bool header_active=false;
-    // O layout FileSelect já esteve na fila de desenho (fica true): o lab do port usa para
-    // separar o demo da tela-título do jogo com save.
-    bool seen=false;
     const char* route_status="not observed";
     const char* last_route_status=nullptr;
     float visibility=1.f,frame_spacing=0;
@@ -334,7 +331,6 @@ struct Hook {
                     options|=LayoutNamed(m,entry,"MenuOption");
                 }
                 header_active=file&&!options;
-                seen|=file;
             }
         }
         pass=screen;if(screen!=5)return;
@@ -356,7 +352,7 @@ struct Hook {
         route_status="file panel missing or duplicate";
         unsigned priority=0;
         for(unsigned i=0;i<16;++i)for(auto entry:from[i])if(LayoutNamed(m,entry,"FileSelect")) {
-            if(panel)return;panel=entry;priority=i;seen=true;
+            if(panel)return;panel=entry;priority=i;
         }
         if(!panel)return;
         route_status="panel already on top";
