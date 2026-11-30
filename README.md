@@ -16,12 +16,27 @@ Prints tirados no próprio console (Switch Lite).
 
 ## Estado
 
-Em desenvolvimento, sem release. O jogo abre, carrega o save e percorre as 44 áreas do tour de teste a 30 fps;
-na medição de 27/11 (CPU 1785 MHz, GPU 922 MHz) nenhuma área passou de 33,3 ms de CPU do jogo por quadro. Notas do
-port: [docs/MM3D_PORT.md](docs/MM3D_PORT.md); medições e decisões: [docs/pesquisas/](docs/pesquisas/).
+Primeira release: **0.1.0** ([releases](https://github.com/GustavoHenriqueRocha/MM3D-Switch/releases)). O jogo
+abre, carrega o save e percorre as 44 áreas do tour de teste a 30 fps; na medição de 27/11 (CPU 1785 MHz, GPU
+922 MHz) nenhuma área passou de 33,3 ms de CPU do jogo por quadro. Notas do port:
+[docs/MM3D_PORT.md](docs/MM3D_PORT.md); medições e decisões: [docs/pesquisas/](docs/pesquisas/).
 
-O jogo é montado a partir do dump do seu próprio cartucho (EUR Rev 1 ou USA v1.1), pelo pipeline descrito em
-[docs/MM3D_PORT.md](docs/MM3D_PORT.md#pipeline-reproducible-outside-the-repository).
+## Como instalar
+
+Precisa de um Switch com Atmosphère e do dump decriptado do **seu próprio** cartucho europeu (EUR Rev 1,
+`.3ds`/`.cci`). A versão USA ainda não é aceita. Nenhuma ROM acompanha a release.
+
+1. Extraia o `mm3dre-<versão>-switch.zip` na raiz do SD.
+2. Copie o dump para `switch/mm3dre/`.
+3. Opcional, para a tela única com o HD HUD: extraia o
+   [`mm3d_big_screen_layout_779512b.7z`](https://restoration.zora.re/hd-hud) do Project Restoration em
+   `switch/mm3dre/restoration/`.
+4. Opcional, para a fonte HD: copie o zip do [Single Screen Experience](https://gamebanana.com/mods/695893)
+   para `switch/mm3dre/singlescreen/`.
+5. Abra o jogo pelo homebrew (segurando R ao abrir um jogo qualquer). O primeiro início monta os arquivos a
+   partir do dump. O português vem como mod (`mods/ptbr`) e ocupa o lugar do espanhol.
+
+O menu do jogo abre com L3+R3.
 
 ## Créditos
 
@@ -33,7 +48,9 @@ O jogo é montado a partir do dump do seu próprio cartucho (EUR Rev 1 ou USA v1
 - **[John Uzoka](https://github.com/JohnUzoka/TriAevum-Switch)**: as ideias de desempenho do port do OoT3D
   reaproveitadas aqui.
 - **SolidOne e LordeJabiraca**: o glossário do mod PT-BR do Ship of Harkinian, base dos termos da tradução.
-- Fontes M PLUS Rounded 1c e Belleza (SIL Open Font License) nos menus em PT-BR.
+- rlgcarrot/M-1, [Single Screen Experience](https://gamebanana.com/mods/695893): a fonte HD (o zip é do
+  jogador, não vem na release).
+- Fontes M PLUS Rounded 1c, Belleza e Fira Sans (SIL Open Font License) nos menus.
 - **devkitPro / deko3d**, **Azahar**, **Ship of Harkinian** e **libultraship**.
 - **Nintendo e Grezzo**, que criaram o jogo. Este projeto não tem relação com a Nintendo.
 
