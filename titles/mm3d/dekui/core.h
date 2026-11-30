@@ -76,8 +76,6 @@ public:
         const auto& frames=hud_item_background_hook.scratch.frames;
         return frames.empty()?0:frames.back().sp;
     }
-    // A seleção de arquivo já apareceu desde o boot (o lab do port espera por ela).
-    bool FileSelectSeen() const { return file_select_hook.seen; }
     HostFacts host;
 private:
     std::int64_t GlobalTimeUs() const { return host.global_time_us ? host.global_time_us() : 0; }

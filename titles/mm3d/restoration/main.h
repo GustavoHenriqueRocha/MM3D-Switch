@@ -20,6 +20,7 @@ inline constexpr u32 kStateType = 0x13DU;
 inline constexpr u32 kStateNewButtons = 0x28U + 0xCU;
 inline constexpr u8 kStateFirstGame = 1;
 inline constexpr u8 kStatePlay = 4;
+inline constexpr u8 kStateFileSelect = 6;
 
 // game::ui::GetScreen: the screen pointers at 0x656B00 + 4 * ScreenType.
 inline constexpr u32 kGearScreen = 0x00656B0CU;    // ScreenType::Quest (Gear)

@@ -2547,7 +2547,7 @@ bool NativeA32WindowSession::UpdateGuestServicesForRefresh(
 #if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
     if (mm3dSingleScreen != nullptr) {
       playState = mm3dSingleScreen->PlayState();
-      if (mm3dSingleScreen->SingleScreen().FileSelectSeen()) mm3dDevWarp->NoteFileSelect();
+      if (mm3dSingleScreen->FileSelectSeen()) mm3dDevWarp->NoteFileSelect();
     }
 #endif
     mm3dDevWarp->Advance(processStorage->Memory(), playState);

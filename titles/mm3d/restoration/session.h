@@ -25,6 +25,8 @@ struct MessageEdit {
 struct PortCapabilities {bool message_getter=false;bool camera_bridge=false;};
 struct Session {
     Input input;
+    // O jogo já entrou no estado FileSelect desde o boot (o lab do port espera por ele).
+    bool file_select_seen=false;
     bool initialised=false,camera_initialised=false,is_swimming=false,use_fast_swim=true,going_back_in_time=false;
     u32 gctx=0,a_press_duration=0;
     std::optional<u8> arrow_action,arrow_slot;

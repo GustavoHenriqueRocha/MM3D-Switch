@@ -175,6 +175,40 @@ void TestCalc() {
     Require(returnFromGuest() == 0x00106740U, "the hook did not resume the guest at itself");
 }
 
+// Console 30/11 (bench/mm3d-pesadas-lab-1): o layout FileSelect do dekui já aparece na
+// tela-título, então o lab aceitou o demo; o sinal é o estado do jogo. rst::Calc vê todo
+// estado: só o FileSelect (6) marca, a preparação do título (3, 5) e o Play não.
+void TestFileSelectState() {
+    WordMemory memory;
+    memory.Words[0x00106740U] = 0xE5901138U;
+    for(const auto& site:SourceSites)if(site.action=="Calc")for(unsigned i=0;i<site.guard_count;++i)memory.Words[site.guards[i].first]=site.guards[i].second;
+    Mm3dGuestCalls calls;
+    Mm3dRestorationPort port(calls);
+    Mm3dGuestPatches patches;
+    calls.Install(patches);
+    port.Register(patches);
+    (void)patches.Verify(memory);
+    Guest guest(memory);
+    constexpr std::uint32_t kState = 0x08100000U;
+    a32::GuestState state;
+    state.thread_pointer = 0x1000U;
+    state.r[13] = 0x0FFF0000U;
+    a32::ExecutionResult result;
+    const auto run = [&](std::uint8_t type) {
+        guest.Write8(kState + kStateType, type);
+        state.r[0] = kState;
+        // Fora do Play o Calc volta sem chamar o guest: a instrução deslocada segue.
+        (void)Mm3dGuestPatches::Execute(0x00106740U, state, memory, &result, &patches);
+    };
+    run(3U);
+    run(5U);
+    Require(!port.FileSelectSeen(), "the title preparation counted as the file select");
+    run(6U);
+    Require(port.FileSelectSeen(), "the FileSelect state was not seen");
+    run(5U);
+    Require(port.FileSelectSeen(), "the file select mark did not stay");
+}
+
 // The edits prepare_message_edits.py writes reach the port; their hashes
 // are checked when set.
 void TestReadMessageEdits() {
@@ -259,6 +293,7 @@ int main(int argc,char** argv) {
     TestItemAssign();
     TestSites();
     TestCalc();
+    TestFileSelectState();
     TestTraceNamesRealRegistration();
     TestReadMessageEdits();
     RestorationPortTests::All(argc>1?argv[1]:nullptr);
