@@ -422,6 +422,16 @@ and the `SysClkContext` layout are reproduced, from
   port by columna1): guard pages placed with `svcSetMemoryPermission`, the idea
   behind the diagnostic allocator `oot3d_switch_guard_alloc.cpp`. No code was
   copied; the allocator is an independent implementation.
+- [usf4-nx](https://github.com/Thorhax/usf4-nx) (Thorhax), whose SDK carries
+  nfsmw-nx's Horizon layer: the fastmem window of
+  `oot3d_switch_guest_window.{h,cpp}` (John Uzoka's, ported to this tree)
+  follows the reservation and mapping recipe of its
+  `sdk/src/core/guest_memory_switch.{h,cpp}` (BSD-3-Clause as part of the
+  SDK). Independent implementation; no code was copied.
+- [sa2-nx](https://github.com/ChanseyIsTheBest/sa2-nx) (ChanseyIsTheBest),
+  findings only, no code: the store cards of `oot3d_native_a32_memory.*`
+  (after its `tools/store_cards.py`) and the 2 MiB slack of the fastmem
+  reservation (its `docs/cpu-rounds.md`).
 
 ## Menu L3+R3 (interface do menu de jogo do upstream) e Fira Sans Condensed
 
