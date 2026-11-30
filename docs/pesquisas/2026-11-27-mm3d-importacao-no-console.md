@@ -112,3 +112,16 @@ trocado inteiro pelo `romfs-ptbr.bin`, a `romfs-layer/` vinda do `preparar_camad
 - `mods/ptbr` são arquivos do jogo traduzidos (layouts com texturas em PT-BR, `eus.gmsg`). Não são
   iguais a nenhum original, mas são derivados, como o `mods/ptbr` do OoT3D.
 - O zip não tem um LEIA-ME com a instalação acima.
+
+## 30/11: rodou no console
+
+- NRO 0c75fa8e (mm3d-tour ca9f92eb, Ryzen) com o SD montado como o jogador montaria: dump
+  `mm3d-eur-rev1.3ds` (1 073 741 824 B), `mods/ptbr` (102 arquivos), `restoration/romfs` (HD HUD
+  v1.5.9 extraído no PC) e `singlescreen/singlescreen_322.zip`; `game/`, `romfs-layer/` e
+  `font_coverage.zip` antigos renomeados para `*.antes-importacao`.
+- O Gustavo jogou: "rodou tudo certo o game". O console montou `game/` (`rom_import.json`, receita
+  `mm3d-eur-rev1-6eec27b1`), `romfs-layer/` e `font_coverage.zip`.
+- `game/code.bin` e `game/exheader.bin` têm o mesmo md5 dos montados no PC (44ff7562, 84e30ace);
+  `romfs.bin` 664 428 544 B. O `font_coverage.zip` tem o mesmo tamanho (1 394 553 B) e md5
+  diferente (9d0a9f17 contra 24e65a0b): não conferido se é só data dentro do zip.
+- O dump fica no SD depois da importação (1 GiB que o jogador pode apagar).
