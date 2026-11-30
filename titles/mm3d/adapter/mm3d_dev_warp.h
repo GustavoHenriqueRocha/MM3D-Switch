@@ -72,6 +72,10 @@ class Mm3dDevWarp {
     std::uint32_t mRequestStateFrame = 0;
     // A cena nova começou: o frame_counter do GlobalContext voltou para trás.
     bool mNewScene = false;
+    // O primeiro Play depois do boot é o demo da tela-título (com o Link na Cidade do
+    // Relógio Sul): o jogo só começa depois de sair do Play pela seleção de arquivo.
+    bool mSawPlay = false;
+    bool mLeftTitle = false;
 };
 
 } // namespace Oot3dNativeGame

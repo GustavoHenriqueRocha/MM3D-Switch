@@ -304,8 +304,15 @@ GUARDS = [
     # o lab a contava como jogo. "Em jogo" exige o jogador.
     Guard("tour do MM3D contava a tela-título como jogo (Play sem o Link)",
           "titles/mm3d/adapter/mm3d_dev_warp.cpp",
-          r'mSeen\.Gameplay = \(mSeen\.Entrance & 0xFE00U\) != kMm3dCutsceneSceneEntrance && player != 0U;',
+          r'mSeen\.Gameplay = mLeftTitle && \(mSeen\.Entrance & 0xFE00U\) != kMm3dCutsceneSceneEntrance && player != 0U;',
           "oot3d_mm3d_dev_warp_tests (TitleScreenIsNotGameplay)"),
+    # 27/11: o demo da tela-título também roda COM o Link (bench/mm3d-bis-3b86e317-titulo, gameplay
+    # true na cena 111 e o warp gravou no demo). O primeiro Play do boot é o título: só conta como
+    # jogo depois de o jogo sair do Play (seleção de arquivo).
+    Guard("tour do MM3D contava o demo da tela-título com o Link como jogo",
+          "titles/mm3d/adapter/mm3d_dev_warp.cpp",
+          r'if \(mSawPlay\) mLeftTitle = true;\s*return;\s*\}\s*mSawPlay = true;',
+          "oot3d_mm3d_dev_warp_tests (TitleDemoWithLinkIsNotGameplay)"),
     # --- 08/11: "cannot replace TopScreen UI config: File exists" ao salvar uma opção ---
     # O FS do Horizon recusa rename() por cima de arquivo existente (EEXIST); o gravador do
     # TopScreen (e o do cache) só tinham o rename POSIX. Uma troca para todos os gravadores

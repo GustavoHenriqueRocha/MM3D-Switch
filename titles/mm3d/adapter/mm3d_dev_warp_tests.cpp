@@ -81,6 +81,13 @@ void Play(ByteMemory& memory, std::uint16_t entrance, std::uint32_t frame, bool 
     memory.Write32(kPlay + G::actors__lists + 2U * 0xCU + 4U, player ? kPlayer : 0U);
 }
 
+// O boot de verdade: o demo da tela-título (primeiro Play) e a seleção de arquivo.
+void PastTitle(ByteMemory& memory, Mm3dDevWarp& warp) {
+    Play(memory, 0xD800U, 400U);
+    warp.Advance(memory, kPlay);
+    warp.Advance(memory, 0U);
+}
+
 void RequestWaitsForGameplay() {
     ByteMemory memory;
     Mm3dDevWarp warp;
@@ -108,9 +115,31 @@ void TitleScreenIsNotGameplay() {
     Require(warp.Phase() == Mm3dDevWarpPhase::Waiting && memory.Writes == 0U, "gravou na tela-título");
 }
 
+// Console 27/11 (bench/mm3d-bis-3b86e317-titulo/acks.jsonl): o demo da tela-título
+// roda na entrada 0xD800 (a mesma da Cidade do Relógio Sul), cena 0x6F e COM o Link;
+// o lab aceitou o passo gameplay e o warp gravou no demo. O primeiro Play depois do
+// boot é sempre o título: só conta como jogo depois de o jogo sair do Play (seleção
+// de arquivo).
+void TitleDemoWithLinkIsNotGameplay() {
+    ByteMemory memory;
+    Mm3dDevWarp warp;
+    warp.Request(0x5400U);
+    Play(memory, 0xD800U, 407U);
+    memory.Writes = 0;
+    warp.Advance(memory, kPlay);
+    Require(!warp.Observation().Gameplay, "demo da tela-título com o Link contou como jogo");
+    Require(warp.Phase() == Mm3dDevWarpPhase::Waiting && memory.Writes == 0U, "gravou no demo da tela-título");
+    warp.Advance(memory, 0U); // seleção de arquivo
+    Play(memory, 0xD800U, 3U);
+    warp.Advance(memory, kPlay);
+    Require(warp.Observation().Gameplay, "o jogo depois da seleção de arquivo não contou");
+    Require(warp.Phase() == Mm3dDevWarpPhase::Requested, "não pediu o warp depois da seleção de arquivo");
+}
+
 void RequestWritesThePracticeToolsFields() {
     ByteMemory memory;
     Mm3dDevWarp warp;
+    PastTitle(memory, warp);
     Play(memory, 0xD800U, 500U);
     warp.Request(0x5400U);
     warp.Advance(memory, kPlay);
@@ -123,6 +152,7 @@ void RequestWritesThePracticeToolsFields() {
 void ArrivesOnlyInTheNewScene() {
     ByteMemory memory;
     Mm3dDevWarp warp;
+    PastTitle(memory, warp);
     Play(memory, 0xD800U, 500U);
     warp.Request(0x5400U);
     warp.Advance(memory, kPlay);
@@ -139,6 +169,7 @@ void ArrivesOnlyInTheNewScene() {
 void OtherEntranceTimesOut() {
     ByteMemory memory;
     Mm3dDevWarp warp;
+    PastTitle(memory, warp);
     Play(memory, 0xD800U, 500U);
     warp.Request(0x5400U);
     warp.Advance(memory, kPlay);
@@ -152,6 +183,7 @@ void OtherEntranceTimesOut() {
 void ObservationReadsThePlayer() {
     ByteMemory memory;
     Mm3dDevWarp warp;
+    PastTitle(memory, warp);
     Play(memory, 0xD800U, 1U);
     constexpr std::uint32_t player = kPlayer;
     memory.Write32(player + 0x24U, 0x42C80000U); // 100.0f
@@ -177,11 +209,12 @@ void AreasAreUniqueGameplayEntrances() {
 int main() {
     RequestWaitsForGameplay();
     TitleScreenIsNotGameplay();
+    TitleDemoWithLinkIsNotGameplay();
     RequestWritesThePracticeToolsFields();
     ArrivesOnlyInTheNewScene();
     OtherEntranceTimesOut();
     ObservationReadsThePlayer();
     AreasAreUniqueGameplayEntrances();
-    std::cout << "mm3d_dev_warp_tests: 7/7\n";
+    std::cout << "mm3d_dev_warp_tests: 8/8\n";
     return 0;
 }
