@@ -38,6 +38,22 @@ target_link_libraries(oot3d_ui_topscreen PUBLIC
     oot3d_typed_gameplay)
 oot3d_target_defaults(oot3d_ui_topscreen FOLDER Tools)
 
+# O menu L3+R3 novo (interface do menu do upstream coccofresco/TriAevum,
+# tools/oot3d/ui_menu): modelo, apresentação num Canvas e as abas montadas
+# com as opções dos nossos painéis. Só biblioteca padrão; o desenho em ImGui
+# e as fontes ficam no jogo do Switch (game.cmake).
+add_library(oot3d_ui_menu STATIC EXCLUDE_FROM_ALL
+    tools/oot3d/ui_menu/oot3d_menu_model.cpp
+    tools/oot3d/ui_menu/oot3d_menu_presentation.cpp
+    tools/oot3d/ui_menu/oot3d_menu_sections.cpp)
+target_include_directories(oot3d_ui_menu PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/tools/oot3d/ui_menu")
+target_compile_features(oot3d_ui_menu PUBLIC cxx_std_20)
+oot3d_target_defaults(oot3d_ui_menu FOLDER Tools)
+
+add_executable(oot3d_menu_tests EXCLUDE_FROM_ALL tools/oot3d/ui_menu/oot3d_menu_tests.cpp)
+target_link_libraries(oot3d_menu_tests PRIVATE oot3d_ui_menu)
+oot3d_target_defaults(oot3d_menu_tests FOLDER Tests)
+
 add_executable(oot3d_native_font_coverage_tests EXCLUDE_FROM_ALL
     tools/oot3d/ui_topscreen/oot3d_native_font_coverage.cpp
     tools/oot3d/ui_topscreen/oot3d_native_font_coverage_tests.cpp)
@@ -318,6 +334,23 @@ target_link_libraries(oot3d_native_control_config PUBLIC
 target_compile_options(oot3d_native_control_config PRIVATE
     "${WARNING_OVERRIDE}")
 oot3d_target_defaults(oot3d_native_control_config NO_WARNING_OVERRIDE FOLDER Tools)
+
+# O menu L3+R3 novo sem ImGui: abrir/fechar, Sair do jogo, Opções avançadas
+# e a releitura viva (oot3d_in_game_menu.h); e as linhas que gravam os mesmos
+# arquivos do painel antigo (vídeo, idioma, controles; oot3d_menu_rows.h).
+add_executable(oot3d_in_game_menu_tests EXCLUDE_FROM_ALL
+    tools/oot3d/native_game_runtime/oot3d_in_game_menu.cpp
+    tools/oot3d/native_game_runtime/oot3d_in_game_menu_tests.cpp)
+target_link_libraries(oot3d_in_game_menu_tests PRIVATE oot3d_ui_menu)
+oot3d_target_defaults(oot3d_in_game_menu_tests FOLDER Tests)
+add_executable(oot3d_menu_rows_tests EXCLUDE_FROM_ALL
+    tools/oot3d/native_game_runtime/oot3d_menu_rows.cpp
+    tools/oot3d/native_game_runtime/oot3d_menu_rows_tests.cpp
+    tools/oot3d/native_game_runtime/oot3d_game_language.cpp
+    runtime/three_ds_recomp/src/ship/config/ConfigPersistence.cpp)
+target_include_directories(oot3d_menu_rows_tests PRIVATE runtime/three_ds_recomp/include)
+target_link_libraries(oot3d_menu_rows_tests PRIVATE oot3d_ui_menu oot3d_native_control_config)
+oot3d_target_defaults(oot3d_menu_rows_tests FOLDER Tests)
 
 # Regravar um arquivo no Switch: os gravadores de config e de cache contra a
 # semântica de rename do Horizon (EEXIST sobre arquivo existente), simulada

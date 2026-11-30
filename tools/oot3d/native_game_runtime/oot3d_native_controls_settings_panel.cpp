@@ -1,5 +1,6 @@
 #include "oot3d_key_hint.h"
 #include "oot3d_native_controls_settings_panel.h"
+#include "oot3d_menu_rows.h"
 #include "oot3d_top_screen_control_widgets.h"
 
 #include <imgui.h>
@@ -193,7 +194,7 @@ bool SourceUses(NativeMotionSource configured,
 }
 
 class NativeControlsSettingsPanel final
-    : public Fast::Oot3d::GraphicsSettingsPanelTab {
+    : public Fast::Oot3d::GraphicsSettingsPanelTab, public Menu::MenuRowSource {
  public:
   NativeControlsSettingsPanel(
       std::shared_ptr<NativeControlConfigRuntime> controls,
@@ -202,6 +203,12 @@ class NativeControlsSettingsPanel final
 
   [[nodiscard]] const char* Label() const noexcept override {
     return "Controls";
+  }
+
+  // O menu L3+R3 novo (oot3d_in_game_menu.h): mira, analógicos e sensores;
+  // os rascunhos daqui acompanham pela revisão do dono.
+  void AppendMenuSections(std::vector<Menu::Section>& sections) override {
+    AppendControlMenuSections(mControls, sections);
   }
 
   void Draw() override {

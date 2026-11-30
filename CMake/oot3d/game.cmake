@@ -340,7 +340,8 @@ target_link_libraries(oot3d_native_game PRIVATE
     oot3d_native_game_runtime
     oot3d_native_a32_savestate
     oot3d_native_control_config
-    oot3d_ui_topscreen)
+    oot3d_ui_topscreen
+    oot3d_ui_menu)
 target_sources(oot3d_native_game PRIVATE tools/oot3d/native_game_runtime/oot3d_game_language.cpp)
 # Tela única do MM3D (CMake/oot3d/switch_product.cmake): só com a opção ligada.
 if (TRIAEVUM_MM3D_SINGLE_SCREEN)
@@ -381,6 +382,7 @@ if (TARGET oot3d_native_a32_aot OR TARGET oot3d_native_whole_aot OR
         tools/oot3d/native_game_runtime/oot3d_native_controls_settings_panel.cpp
         tools/oot3d/native_game_runtime/oot3d_game_language_panel.cpp
         tools/oot3d/native_game_runtime/oot3d_video_settings_panel.cpp
+        tools/oot3d/native_game_runtime/oot3d_menu_rows.cpp
         tools/oot3d/native_game_runtime/oot3d_savestate_panel.cpp
         tools/oot3d/native_game_runtime/oot3d_savestate_settings.cpp
         tools/oot3d/native_game_runtime/oot3d_scene_environment.cpp
@@ -550,6 +552,24 @@ if (CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
         # Guard pages for one malloc size range (config/guard_alloc) and the
         # libnx exception handler that reports faults to logs/hang.txt.
         tools/oot3d/native_game_runtime/oot3d_switch_guard_alloc.cpp)
+    # O menu L3+R3 novo (oot3d_in_game_menu.h): desenhado pelo ImGui do deko3d,
+    # com as fontes Fira Sans Condensed do upstream embutidas (OFL 1.1).
+    set(_oot3d_menu_fonts_cpp ${CMAKE_CURRENT_BINARY_DIR}/generated/oot3d_menu_fonts_data.cpp)
+    add_custom_command(
+        OUTPUT ${_oot3d_menu_fonts_cpp}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated
+        COMMAND ${CMAKE_COMMAND} -DOUTPUT=${_oot3d_menu_fonts_cpp}
+            -DFONT_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tools/oot3d/ui_menu/font
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/oot3d/ui_menu/font/embed_fonts.cmake
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/oot3d/ui_menu/font/FiraSansCondensed-Regular.ttf
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/oot3d/ui_menu/font/FiraSansCondensed-Bold.ttf
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/oot3d/ui_menu/font/embed_fonts.cmake
+        COMMENT "Embutindo as fontes do menu L3+R3"
+        VERBATIM)
+    target_sources(oot3d_native_game PRIVATE
+        tools/oot3d/native_game_runtime/oot3d_in_game_menu.cpp
+        tools/oot3d/native_game_runtime/oot3d_menu_imgui.cpp
+        ${_oot3d_menu_fonts_cpp})
     # Importação, no primeiro início, do dump decriptado do jogador para o game/.
     target_sources(oot3d_native_game PRIVATE
         tools/oot3d/native_game_runtime/oot3d_rom_import.cpp

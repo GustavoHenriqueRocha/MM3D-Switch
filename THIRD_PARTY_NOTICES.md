@@ -423,6 +423,24 @@ and the `SysClkContext` layout are reproduced, from
   behind the diagnostic allocator `oot3d_switch_guard_alloc.cpp`. No code was
   copied; the allocator is an independent implementation.
 
+## Menu L3+R3 (interface do menu de jogo do upstream) e Fira Sans Condensed
+
+O menu L3+R3 do console usa a interface do menu de jogo do upstream
+([coccofresco/TriAevum](https://github.com/coccofresco/TriAevum), `origin/main`
+672d13f1: `tools/oot3d/ui_menu/` e `oot3d_in_game_menu.cpp`, GPL-3.0, do
+Moonfall Curse / Echoes of Time). `tools/oot3d/ui_menu/oot3d_menu_model.{h,cpp}`
+vem de lá com os textos em pt-BR; `oot3d_menu_presentation.cpp` é o porte da
+apresentação de lá (mesmo layout, cores e camadas) para desenhar pelo ImGui do
+deko3d. As opções são as nossas. O layout do upstream segue o menu de opções do
+Dusklight (CC0-1.0) como referência de design.
+
+As fontes são [Fira Sans Condensed](https://github.com/mozilla/Fira) Regular e
+Bold, copyright (c) 2012-2015 The Mozilla Foundation and Telefonica S.A., sob a
+SIL Open Font License, Version 1.1 (arquivos e licença em
+`tools/oot3d/ui_menu/font`, as mesmas do upstream). Os TTF vão embutidos no NRO
+(`embed_fonts.cmake`), então a licença também fica em `LICENSES/FiraSans-OFL.txt`.
+O nome reservado "Fira Sans" não é usado em fonte derivada.
+
 ## Other dependencies
 
 Dependencies obtained through CMake, vcpkg or platform SDKs retain their own

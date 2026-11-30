@@ -26,6 +26,9 @@ UNIT_TESTS=(
     oot3d_hang_watchdog_tests
     oot3d_hitch_recorder_tests
     oot3d_input_bench_tests
+    oot3d_in_game_menu_tests
+    oot3d_menu_rows_tests
+    oot3d_menu_tests
     oot3d_native_a32_ctr_fs_tests
     oot3d_native_a32_process_image_tests
     oot3d_native_a32_ctr_host_tests

@@ -52,6 +52,41 @@ GUARDS = [
           r'inline std::atomic<float> size_multiplier\{1\.f\};.*?'
           r'const float player_scale=hud_scale\*FitSize\(SizeMultiplier\(\),corner_right,corner_bottom,',
           "oot3d_mm3d_dekui_hud_tests"),
+    # --- 27/11: menu L3+R3 novo (interface do menu do upstream coccofresco, só as nossas opções) ---
+    # Ver docs/pesquisas/2026-11-27-menu-novo-do-upstream.md. O painel antigo segue atrás de
+    # "Opções avançadas"; as opções que já viraram linha gravam os mesmos arquivos de config/.
+    Guard("menu L3+R3: o menu novo desenha no lugar das abas; o painel antigo só quando ele devolve false",
+          "runtime/three_ds_recomp/src/fast/Fast3dGui.cpp",
+          r'const auto& presenter = Oot3d::DebugMenuPresenter\(\); presenter && presenter\(open\)\) \{\s*'
+          r'if \(IsVisible\(\)\) \{\s*SetVisibility\(false\);',
+          test="oot3d_in_game_menu_tests"),
+    Guard("menu L3+R3: as fontes do menu entram no atlas logo depois do Gui::Init (o deko3d sobe o atlas uma vez)",
+          "runtime/three_ds_recomp/src/fast/Fast3dGui.cpp",
+          r'Gui::Init\(\);\s*#if defined\(__SWITCH__\)\s*if \(const auto& loadFonts = Oot3d::DebugMenuFontLoader\(\)\) loadFonts\(\);'),
+    Guard("menu L3+R3: o setup instala o menu com as abas que dão linhas, antes do contexto do ImGui",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'std::dynamic_pointer_cast<Oot3dNativeGame::Menu::MenuRowSource>\(tab\).*?'
+          r'Oot3dNativeGame::InstallInGameMenu\(.*?InstallGraphicsSettingsPanelTabs\(.*?InitContextForDemo\(hostArgs\);'),
+    Guard("menu L3+R3: B e Continuar fecham o menu e soltam o L3+R3 (o jogo volta a ter a entrada)",
+          "tools/oot3d/native_game_runtime/oot3d_menu_imgui.cpp",
+          r'menu->CloseRequest = \[\] \{ Fast::Oot3d::DebugMenuOpenFlag\(\)\.store\(false',
+          test="oot3d_in_game_menu_tests"),
+    Guard("menu L3+R3: fechado com B/A/toque, o jogo só volta a ter a entrada com o botão solto (o B iria para o Link)",
+          "tools/oot3d/native_game_runtime/oot3d_in_game_menu.cpp",
+          r'if \(mClosing\) \{.*?if \(input\.Confirm \|\| input\.Back \|\| pointer\.Pressed\) return true;.*?CloseRequest\(\);',
+          test="oot3d_in_game_menu_tests"),
+    Guard("menu L3+R3: Vídeo, Idioma e Controles do painel antigo continuam como linhas do menu novo",
+          "tools/oot3d/native_game_runtime/oot3d_video_settings_panel.cpp",
+          r'public Menu::MenuRowSource.*?AppendVideoMenuSections\(mState, sections\);',
+          test="oot3d_menu_rows_tests"),
+    Guard("menu L3+R3: o idioma do jogo é linha do menu novo",
+          "tools/oot3d/native_game_runtime/oot3d_game_language_panel.cpp",
+          r'public Menu::MenuRowSource.*?AppendLanguageMenuSections\(mSettings, sections\);',
+          test="oot3d_menu_rows_tests"),
+    Guard("menu L3+R3: mira, analógicos e sensores (controles) são linhas do menu novo",
+          "tools/oot3d/native_game_runtime/oot3d_native_controls_settings_panel.cpp",
+          r'public Menu::MenuRowSource.*?AppendControlMenuSections\(mControls, sections\);',
+          test="oot3d_menu_rows_tests"),
     # --- 27/11: caminhos rápidos da captura do John, portados à mão no MM3D ---
     # Cada um atrás da sua chave em config/ (presente = ligado, ausente = caminho antigo), para A/B no
     # console. Exatidão em oot3d_native_snapshot_fast_tests (filas desligada, ligada e alternada dão os

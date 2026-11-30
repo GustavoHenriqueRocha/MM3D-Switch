@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 
 namespace Fast::Oot3d {
 
@@ -35,6 +36,22 @@ inline void ToggleDebugMenu() noexcept {
     bool current = open.load(std::memory_order_relaxed);
     while (!open.compare_exchange_weak(current, !current, std::memory_order_relaxed)) {
     }
+}
+
+// O menu L3+R3 novo (tools/oot3d/native_game_runtime/oot3d_in_game_menu.h)
+// se desenha no lugar das abas: chamado a cada quadro do ImGui com o estado
+// do L3+R3; devolve false quando o painel completo (as abas antigas) deve
+// ser desenhado neste quadro. Vazio: só o painel antigo.
+inline std::function<bool(bool open)>& DebugMenuPresenter() noexcept {
+    static std::function<bool(bool)> presenter;
+    return presenter;
+}
+
+// As fontes do menu novo entram no atlas do ImGui antes do primeiro quadro
+// (Fast3dGui::Init): o deko3d sobe o atlas uma vez só.
+inline std::function<void()>& DebugMenuFontLoader() noexcept {
+    static std::function<void()> loader;
+    return loader;
 }
 
 } // namespace Fast::Oot3d

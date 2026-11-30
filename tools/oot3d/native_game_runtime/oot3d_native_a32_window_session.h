@@ -14,6 +14,9 @@
 #include "oot3d_native_preparation_screen.h"
 #include "oot3d_input_bench.h"
 #include "oot3d_game_language_panel.h"
+#if defined(__SWITCH__)
+#include "oot3d_in_game_menu.h"
+#endif
 #include "oot3d_graphics_settings_schedule.h"
 #include "oot3d_scene_environment.h"
 #include "oot3d_savestate_library.h"

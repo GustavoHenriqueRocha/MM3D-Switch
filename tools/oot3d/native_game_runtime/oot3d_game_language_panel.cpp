@@ -1,8 +1,9 @@
 #include "oot3d_game_language_panel.h"
+#include "oot3d_menu_rows.h"
 #include <imgui.h>
 namespace Oot3dNativeGame {
 namespace {
-class LanguagePanel final : public Fast::Oot3d::GraphicsSettingsPanelTab {
+class LanguagePanel final : public Fast::Oot3d::GraphicsSettingsPanelTab, public Menu::MenuRowSource {
 public:
   explicit LanguagePanel(std::shared_ptr<GameLanguageSettings> settings)
       : mSettings(std::move(settings)) {}
@@ -32,6 +33,11 @@ public:
     if (!mSettings->Error().empty())
       ImGui::TextWrapped("Could not save language: %s",
                          mSettings->Error().c_str());
+  }
+
+  // O menu L3+R3 novo (oot3d_in_game_menu.h).
+  void AppendMenuSections(std::vector<Menu::Section> &sections) override {
+    AppendLanguageMenuSections(mSettings, sections);
   }
 
 private:
