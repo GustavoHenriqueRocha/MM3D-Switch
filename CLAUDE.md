@@ -139,6 +139,8 @@ Formato: sintoma → causa → o que fazer. Detalhe em `docs/pesquisas/` e nos c
   `lab/script.jsonl` (lido na abertura) com a op `gameplay`; FTP só com o jogo fechado.
 - **Wi-Fi caiu durante envio (25/10)** → tráfego acima de 5 MB/s no total. → Um envio por vez:
   `curl --limit-rate 5M`, `scp -l 40000`, `rsync --bwlimit=5000`.
+  Só no Wi-Fi de casa: no da fábrica (192.168.3.x) o Gustavo liberou 100% (30/11); lá o Switch
+  chega a ~5,6 MB/s sem limite (dump de 1 GiB em ~3 min).
 - **Notebook a 96–99 °C** → builds com 3 jobs ou mais de um agente compilando; o `build-local.sh`
   (SIGSTOP a 85 °C, retoma a 75 °C) não segura picos curtos. → No notebook só
   `~/oot3d-work/build-local.sh` com 2 jobs e `LIMITE=80`, um build por vez. Ver
