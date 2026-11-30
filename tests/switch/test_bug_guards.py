@@ -1619,6 +1619,23 @@ GUARDS = [
           r'set\(OOT3D_WHOLE_AOT_SHARD_STRATEGY "affinity" CACHE STRING',
           "test_whole_aot_cpp (AddressShardingTests.test_other_strategies_are_byte_identical)",
           forbid=r'OOT3D_WHOLE_AOT_SHARD_STRATEGY "address'),
+    # --- 30/11: janela fastmem do John portada ao MM3D (6aba1ad9: cards por página) ---
+    # docs/pesquisas/2026-11-30-mm3d-fastmem.md. Os cards substituíram o contador por store.
+    Guard("store cards must keep their own alias set (union of an enum class), not uint8_t",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'enum class GuestCardState : uint8_t \{ Clean = 0, Dirty = 1 \};\s*union GuestCard \{\s*GuestCardState State;',
+          test="oot3d_native_a32_process_tests (TestMemoryStoreCards)",
+          forbid=r'\+\+mRangeGeneration;'),
+    Guard("a write must mark the card of every page it covers (crossing stores mark both pages)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'void NoteWrite\(uint32_t address, size_t size\) noexcept \{\s*'
+          r'const size_t last = \(uint64_t\{address\} \+ size - 1U\) >> PageShift;\s*'
+          r'for \(size_t page = address >> PageShift; page <= last; \+\+page\)',
+          test="oot3d_native_a32_process_tests (TestMemoryStoreCards)"),
+    Guard("WriteGeneration must step whenever a write happened since the last observation (LDREX/STREX token)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'if \(mWritten\.State != GuestCardState::Clean\) \{\s*mWritten\.State = GuestCardState::Clean;\s*\+\+mWriteGeneration;',
+          test="oot3d_native_a32_process_tests (TestMemoryStoreCards, TestMemoryContract)"),
 ]
 
 # Substituições nativas com VFP que custam mais que a tradução: precisam continuar
