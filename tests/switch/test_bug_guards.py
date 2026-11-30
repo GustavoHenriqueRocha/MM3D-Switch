@@ -1724,6 +1724,11 @@ GUARDS = [
           r'if \(selectedId != mCurrentThreadId\) \{\s*SecondCore::ClearExclusive\(\);\s*\}.*?'
           r'SecondCore::ResetExclusiveMonitor\(\);\s*return true;',
           test="oot3d_native_a32_process_tests (TestExclusiveMonitorSingleCore, TestMemoryStoreCards)"),
+    Guard("fastmem no MM3D: a cópia da imagem para a janela mantém o estado do kernel de cada região (svcQueryMemory)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'void CopyRegionsHome\(Regions& target, const Regions& source\) \{.*?'
+          r'copy\.KernelState = region\.KernelState;',
+          test="oot3d_switch_guest_window_tests (TestMm3dLayout)"),
     Guard("fastmem phase 2: the fastmem_window log line says whether the game's image takes the window (access=window|slow)",
           "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
           r'process\.Memory\(\)\.InGuestWindow\(\) \? " access=window" : " access=slow"'),

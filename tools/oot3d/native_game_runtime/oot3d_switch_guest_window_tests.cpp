@@ -308,6 +308,73 @@ void TestRefusedMapping() {
     std::cout << "  refused mapping: " << line << '\n';
 }
 
+// --- MM3D: layout do título, blocos mapeados e desmapeados, estado do kernel -------
+//
+// Texto do MM3D até 0x0061CFB4 (code.bin v1.1, docs/MM3D_PORT.md), rodata em
+// 0x0061D000, data+bss até 0x007CF000. O MM3D mapeia e desmapeia blocos de
+// memória compartilhada durante o jogo (MapMemoryBlock/UnmapMemoryBlock ->
+// UnmapRegion) e o svcQueryMemory lê o estado do kernel de cada região
+// (RegionInfos). Na janela: o bloco desmapeado trapeia e falta, o remapeado
+// volta para base + endereço zerado, e cópia/restore mantêm o estado do kernel.
+void TestMm3dLayout() {
+    Reset(Window::Mode::Verify);
+    NativeA32Memory memory;
+    std::string error;
+    NativeA32MemoryRegionConfig text{"text", 0x00100000U, 0x0051D000U, false, true, {}};
+    text.KernelState = NativeA32KernelMemoryState::Code;
+    NativeA32MemoryRegionConfig rodata{"rodata", 0x0061D000U, 0x0002E000U, false, false, {}};
+    rodata.KernelState = NativeA32KernelMemoryState::Code;
+    NativeA32MemoryRegionConfig data{"data", 0x0064B000U, 0x00184000U, true, false, {}};
+    NativeA32MemoryRegionConfig block{"block", 0x10010000U, 0x00004000U, true, false, {}};
+    block.KernelState = NativeA32KernelMemoryState::Shared;
+    Require(memory.MapRegion(text, &error) && memory.MapRegion(rodata, &error) &&
+                memory.MapRegion(data, &error) && memory.MapRegion(block, &error),
+            error);
+    Require(AtHome(memory, 0x0061CFB0U) && memory.PageFlagsAt(0x0061C000U) == kGuestPageLoadFast,
+            "the end of the MM3D text is in the window, read-only");
+    Require(AtHome(memory, 0x007CEFFCU) && memory.PageFlagsAt(0x007CE000U) == kLoadStore,
+            "the end of data+bss is in the window");
+    Require(memory.WriteFast<uint32_t>(0x10010010U, 0xB10CU), "write the block");
+    const auto kernelStates = [](const NativeA32Memory& image) {
+        std::vector<NativeA32KernelMemoryState> states;
+        for (const auto& info : image.RegionInfos()) states.push_back(info.KernelState);
+        return states;
+    };
+    const std::vector<NativeA32KernelMemoryState> expected{
+        NativeA32KernelMemoryState::Code, NativeA32KernelMemoryState::Code,
+        NativeA32KernelMemoryState::Private, NativeA32KernelMemoryState::Shared};
+    Require(kernelStates(memory) == expected, "kernel states as mapped");
+
+    // Copy assignment into the owner (a savestate load from memory) re-homes
+    // the regions: the kernel state of each one must come along.
+    NativeA32Memory snapshot = memory;
+    memory = snapshot;
+    Require(AtHome(memory, 0x10010000U), "copy assignment: the block at home");
+    Require(kernelStates(memory) == expected, "copy assignment kept the kernel states");
+    NativeA32Memory staged = snapshot;
+    memory = std::move(staged);
+    Require(AtHome(memory, 0x10010000U) && kernelStates(memory) == expected,
+            "move assignment kept the kernel states");
+
+    // UnmapMemoryBlock: the block's pages trap and fault, its buffer leaves the window.
+    const size_t placements = Window::LivePlacements();
+    Require(memory.UnmapRegion(0x10010000U, 0x4000U, &error), error);
+    uint32_t value = 0;
+    uint32_t fault = 0;
+    Require(memory.PageFlagsAt(0x10010000U) == 0U &&
+                !memory.ReadFast<uint32_t>(0x10010010U, &value, &fault) && fault == 0x10010010U &&
+                !memory.WriteFast<uint32_t>(0x10013FFCU, 1U, &fault) && fault == 0x10013FFCU,
+            "an unmapped block traps and faults");
+    Require(Window::LivePlacements() == placements - 1U, "the unmapped block left the window");
+    // MapMemoryBlock again at the same address: home, zeroed, direct.
+    Require(memory.MapRegion(block, &error), error);
+    Require(AtHome(memory, 0x10010000U) && memory.PageFlagsAt(0x10010000U) == kLoadStore &&
+                memory.ReadFast<uint32_t>(0x10010010U, &value) && value == 0U,
+            "a remapped block is back at home, zeroed and direct");
+    RequireNoMismatch("mm3d layout");
+    std::cout << "  mm3d layout: text to 0x0061CFB4, block unmap/remap, kernel states: ok\n";
+}
+
 // --- page flags and cards ---------------------------------------------------------
 
 void TestPageFlags() {
@@ -605,6 +672,7 @@ int main() {
     TestRehome();
     TestConflicts();
     TestRefusedMapping();
+    TestMm3dLayout();
     TestPageFlags();
     TestProcess();
     Reset(Window::Mode::Off);

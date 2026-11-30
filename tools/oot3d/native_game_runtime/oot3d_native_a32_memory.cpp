@@ -185,6 +185,8 @@ void CopyRegionsHome(Regions& target, const Regions& source) {
         copy.Bytes.assign(region.Bytes.begin(), region.Bytes.end());
         copy.Writable = region.Writable;
         copy.Executable = region.Executable;
+        // MM3D: o svcQueryMemory lê o estado do kernel da região.
+        copy.KernelState = region.KernelState;
     }
 }
 
