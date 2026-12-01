@@ -138,10 +138,59 @@ std::vector<uint8_t> StandardMiiResult() {
     return result;
 }
 
+// UTF-16 até o terminador ou o fim do campo.
+std::u16string Utf16Field(const uint8_t* bytes, size_t units) {
+    std::u16string text;
+    for (size_t i = 0; i < units; ++i) {
+        const char16_t unit = static_cast<char16_t>(bytes[i * 2U] | (bytes[i * 2U + 1U] << 8U));
+        if (unit == 0U) break;
+        text.push_back(unit);
+    }
+    return text;
+}
+
+// O que o jogo pediu ao teclado (SoftwareKeyboardConfig do Azahar). O texto
+// inicial fica no bloco de texto, em initial_text_offset (-1 = nenhum).
+SoftwareKeyboardRequest ReadSoftwareKeyboardRequest(const std::vector<uint8_t>& config,
+                                                    uint32_t buttons, const NativeA32Memory& memory,
+                                                    uint32_t blockAddress, uint64_t blockSize) {
+    const auto get32 = [&](size_t offset) {
+        uint32_t value = 0;
+        std::memcpy(&value, config.data() + offset, sizeof(value));
+        return value;
+    };
+    SoftwareKeyboardRequest asked;
+    asked.Type = get32(kSoftwareKeyboardTypeOffset);
+    asked.Buttons = buttons < 3U ? buttons + 1U : 0U;
+    asked.ValidInput = get32(kSoftwareKeyboardValidInputOffset);
+    asked.MaxTextLength = static_cast<uint16_t>(config[kSoftwareKeyboardMaxTextLengthOffset] |
+                                                (config[kSoftwareKeyboardMaxTextLengthOffset + 1U] << 8U));
+    for (size_t i = 0; i < asked.ButtonText.size(); ++i) {
+        asked.ButtonText[i] = Utf16Field(
+            config.data() + kSoftwareKeyboardButtonTextOffset + i * kSoftwareKeyboardButtonTextUnits * 2U,
+            kSoftwareKeyboardButtonTextUnits);
+    }
+    asked.HintText = Utf16Field(config.data() + kSoftwareKeyboardHintTextOffset,
+                                kSoftwareKeyboardHintTextUnits);
+    const uint32_t initial = get32(kSoftwareKeyboardInitialTextOffsetOffset);
+    if (initial < blockSize) {
+        const size_t units = asked.MaxTextLength != 0U ? asked.MaxTextLength : 0x400U;
+        std::vector<uint8_t> bytes(std::min<uint64_t>(units * 2U, blockSize - initial) & ~uint64_t{1});
+        if (memory.ReadBytes(blockAddress + initial, bytes)) {
+            asked.InitialText = Utf16Field(bytes.data(), bytes.size() / 2U);
+        }
+    }
+    return asked;
+}
+
 } // namespace
 
 void NativeA32CtrHostServices::SetSoftwareKeyboardText(std::u16string text) {
     mSoftwareKeyboardText = std::move(text);
+}
+
+void NativeA32CtrHostServices::SetSoftwareKeyboardFrontend(SoftwareKeyboardFrontend frontend) {
+    mSoftwareKeyboardFrontend = std::move(frontend);
 }
 
 void NativeA32CtrHostServices::SendAptParameter(AptParameter parameter) {
@@ -328,11 +377,23 @@ std::optional<NativeA32HostResult> NativeA32CtrHostServices::HandleAptAppletRequ
                 event.Name += ":StartLibraryApplet" + id + ":SoftwareKeyboard:no-text-block";
                 return std::nullopt;
             }
-            std::u16string text = mSoftwareKeyboardText;
-            const uint16_t maximum = static_cast<uint16_t>(
-                config[kSoftwareKeyboardMaxTextLengthOffset] |
-                (config[kSoftwareKeyboardMaxTextLengthOffset + 1U] << 8U));
-            if (maximum != 0U && text.size() > maximum) text.resize(maximum);
+            // num_buttons_m1: 0..2 -> 1..3 botões, 3 (None) -> nenhum.
+            uint32_t buttons = 0;
+            std::memcpy(&buttons, config.data() + kSoftwareKeyboardButtonsOffset, sizeof(buttons));
+            buttons = std::min<uint32_t>(buttons, 3U);
+            const SoftwareKeyboardRequest asked =
+                ReadSoftwareKeyboardRequest(config, buttons, memory,
+                                            *block->Object->MappedAddress, block->Object->FileSize);
+            std::optional<SoftwareKeyboardAnswer> answer;
+            if (mSoftwareKeyboardFrontend) answer = mSoftwareKeyboardFrontend(asked);
+            // Sem teclado, ou cancelar sem botão para isso: o texto do host.
+            if (!answer || (!answer->Confirmed && asked.Buttons < 2U)) {
+                answer = SoftwareKeyboardAnswer{true, mSoftwareKeyboardText};
+            }
+            std::u16string text = answer->Confirmed ? answer->Text : std::u16string{};
+            if (asked.MaxTextLength != 0U && text.size() > asked.MaxTextLength) {
+                text.resize(asked.MaxTextLength);
+            }
             std::vector<uint8_t> encoded;
             for (const char16_t character : text) {
                 encoded.push_back(static_cast<uint8_t>(character & 0xFFU));
@@ -345,18 +406,18 @@ std::optional<NativeA32HostResult> NativeA32CtrHostServices::HandleAptAppletRequ
                 event.Name += ":StartLibraryApplet" + id + ":SoftwareKeyboard:text-write-failed";
                 return std::nullopt;
             }
-            // num_buttons_m1: um botão -> D0Click (0), dois -> D1Click1 (2),
-            // três -> D2Click2 (5), nenhum -> None (-1): o da direita.
-            uint32_t buttons = 0;
-            std::memcpy(&buttons, config.data() + kSoftwareKeyboardButtonsOffset, sizeof(buttons));
+            // Confirmar é o botão da direita: um botão -> D0Click (0), dois ->
+            // D1Click1 (2), três -> D2Click2 (5), nenhum -> None (-1).
+            // Cancelar é o da esquerda: D1Click0 (1) ou D2Click0 (3).
             constexpr std::array<int32_t, 4> kConfirm{0, 2, 5, -1};
+            constexpr std::array<int32_t, 4> kCancel{0, 1, 3, -1};
             const auto put32 = [&](size_t offset, uint32_t value) {
                 for (size_t index = 0; index < 4U; ++index) {
                     config[offset + index] = static_cast<uint8_t>(value >> (8U * index));
                 }
             };
             put32(kSoftwareKeyboardReturnCodeOffset,
-                  static_cast<uint32_t>(kConfirm[std::min<uint32_t>(buttons, 3U)]));
+                  static_cast<uint32_t>(answer->Confirmed ? kConfirm[buttons] : kCancel[buttons]));
             put32(kSoftwareKeyboardTextOffsetOffset, 0U);
             config[kSoftwareKeyboardTextLengthOffset] = static_cast<uint8_t>(text.size());
             config[kSoftwareKeyboardTextLengthOffset + 1U] = static_cast<uint8_t>(text.size() >> 8U);

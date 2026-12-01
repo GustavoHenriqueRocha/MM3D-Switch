@@ -11,6 +11,7 @@
 #include <glad/glad.h>
 #include <switch.h>
 #include "fast/backends/gfx_sdl.h"
+#include "oot3d_switch_keyboard.h"
 #include <algorithm>
 #include <fstream>
 #endif
@@ -535,6 +536,10 @@ void NativeA32WindowSession::Setup() {
     }
     hostServices.SetSoftwareKeyboardText(std::move(text));
   }
+#if defined(__SWITCH__)
+  // O nome do arquivo novo no teclado do console, com o que o jogo pediu.
+  hostServices.SetSoftwareKeyboardFrontend(Oot3dNativeGame::ShowSwitchSoftwareKeyboard);
+#endif
   frameRateContract =
       Oot3dNativeGame::ResolveNativeFrameRateContract(
           launch.GameplayTiming, launch.PresentationRateHz);

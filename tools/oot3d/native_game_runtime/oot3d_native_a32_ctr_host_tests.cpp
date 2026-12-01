@@ -2719,6 +2719,91 @@ void TestSoftwareKeyboardApplet() {
     Require(!request(apt, {0x001E0084, 0x401, 0x400, 0, textBlock, (0x400U << 14U) | 2U,
                            0x1FF82400U}),
             "the keyboard started again without a Prepare");
+
+    // A real keyboard (the console's) gets what the game asked for: hint,
+    // button texts, length, validation and initial text (at
+    // initial_text_offset in the text block), as the 3DS keyboard shows them.
+    const auto putUtf16 = [](std::vector<uint8_t>& bytes, size_t offset, std::u16string_view text) {
+        for (size_t i = 0; i < text.size(); ++i) {
+            bytes[offset + i * 2U] = static_cast<uint8_t>(text[i]);
+            bytes[offset + i * 2U + 1U] = static_cast<uint8_t>(text[i] >> 8U);
+        }
+    };
+    config.assign(0x400, 0);
+    config[0x04] = 1;   // two buttons
+    config[0x08] = 2;   // NotEmptyNotBlank
+    config[0x20] = 8;   // at most 8 characters
+    putUtf16(config, 0x26, u"Voltar");        // button_text[0]
+    putUtf16(config, 0x26 + 34, u"Pronto");   // button_text[1]
+    putUtf16(config, 0x90, u"Seu nome");      // hint_text
+    config[0x120] = 0x00; config[0x121] = 0x01;  // initial_text_offset 0x100
+    std::vector<uint8_t> initial(12, 0);
+    putUtf16(initial, 0, u"Tael");
+    Require(memory.WriteBytes(0x08000100U, initial), "cannot write the initial text");
+    std::optional<SoftwareKeyboardRequest> seen;
+    std::optional<SoftwareKeyboardAnswer> answer;
+    host.SetSoftwareKeyboardFrontend([&](const SoftwareKeyboardRequest& asked) {
+        seen = asked;
+        return answer;
+    });
+    // One Prepare/Start/Receive cycle; returns the returned configuration.
+    const auto runKeyboard = [&](const char* what) {
+        Require(memory.WriteBytes(0x1FF82400U, config) && memory.Fill(0x08000000U, 0x40U, 0),
+                "cannot write the configuration");
+        Require(request(apt, {0x00180040, 0x401}) && word(4) == 0, what);
+        Require(request(apt, {0x001E0084, 0x401, 0x400, 0, textBlock, (0x400U << 14U) | 2U,
+                              0x1FF82400U}) &&
+                    word(4) == 0,
+                what);
+        Require(request(apt, {0x000D0080, 0x300, 0x400}) && word(12) == 0xA, what);
+        std::vector<uint8_t> returned(0x400);
+        Require(memory.ReadBytes(0x1FF82800U, returned), what);
+        return returned;
+    };
+    const auto blockText = [&](size_t characters) {
+        std::u16string text;
+        for (size_t i = 0; i < characters + 1U; ++i) {
+            uint16_t unit = 0;
+            Require(memory.ReadBytes(0x08000000U + static_cast<uint32_t>(i * 2U),
+                                     std::span<uint8_t>(reinterpret_cast<uint8_t*>(&unit), 2U)),
+                    "cannot read the keyboard text");
+            text.push_back(static_cast<char16_t>(unit));
+        }
+        return text;
+    };
+
+    answer = SoftwareKeyboardAnswer{true, u"Majora's"};
+    result = runKeyboard("the real keyboard cycle failed");
+    Require(seen.has_value() && seen->Buttons == 2 && seen->ValidInput == 2 &&
+                seen->MaxTextLength == 8 && seen->ButtonText[0] == u"Voltar" &&
+                seen->ButtonText[1] == u"Pronto" && seen->ButtonText[2].empty() &&
+                seen->HintText == u"Seu nome" && seen->InitialText == u"Tael",
+            "the real keyboard did not get what the game asked for");
+    Require(blockText(8) == std::u16string(u"Majora's") + u'\0' && result[0x138] == 2 &&
+                result[0x148] == 8,
+            "the real keyboard's text was not confirmed");
+
+    // Longer than the game allows: cut, as the 3DS keyboard never types more.
+    answer = SoftwareKeyboardAnswer{true, u"Skull Kid!"};
+    result = runKeyboard("the long-text cycle failed");
+    Require(blockText(8) == std::u16string(u"Skull Ki") + u'\0' && result[0x148] == 8,
+            "a text longer than max_text_length was not cut");
+
+    // Cancel = the leftmost button: D1Click0 (1) with two buttons.
+    answer = SoftwareKeyboardAnswer{false, u""};
+    result = runKeyboard("the cancel cycle failed");
+    Require(result[0x138] == 1 && result[0x148] == 0, "a cancel did not press the left button");
+
+    // No keyboard opened: the host's text is confirmed, as before.
+    answer.reset();
+    seen.reset();
+    config[0x120] = 0xFF; config[0x121] = 0xFF; config[0x122] = 0xFF; config[0x123] = 0xFF;
+    result = runKeyboard("the fallback cycle failed");
+    Require(seen.has_value() && seen->InitialText.empty(),
+            "initial_text_offset -1 still gave an initial text");
+    Require(blockText(5) == std::u16string(u"Kafei") + u'\0' && result[0x138] == 2 &&
+                result[0x148] == 5,
+            "without a keyboard the host's text was not confirmed");
 }
 
 // Tempo de host por SVC (config/svc_profile): o perfil do guest do MM3D (25/11)
