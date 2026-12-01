@@ -63,6 +63,11 @@ fábrica de homebrew; o warp 27 Snowhead Temple falhou: "entrada 0x3C00 não che
   docked"). CPU 1785 só no boost (0x92220009/A), com a GPU em 76,8: serve para carregamento, não para jogar.
 - A página não diz o padrão por modo (portátil/docked) nem o que o jogo recebe sem pedir.
 
+## Decisão (01/12, depois da tabela de clocks)
+O Gustavo: "vou rodar com overclock mesmo então". A meta sem overclock fica de lado; o clock de trabalho volta a ser
+o dele (1785/614/1600, regra desde 30/11). Sem resolução dinâmica (decisão do mesmo dia). O ZCULL e os cortes de CPU
+seguem valendo para segurar 30 sem queda nesse clock (a 614: fps 29,6, p10 28,8 nas pesadas).
+
 ## Rejeitado pelas fontes
 Dual issue, tiled cache, folhas sem frame, floats via NEON, quarto núcleo, ordem de funções, ThinLTO isolado.
 
