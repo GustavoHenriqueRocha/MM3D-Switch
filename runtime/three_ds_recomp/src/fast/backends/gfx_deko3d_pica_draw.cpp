@@ -639,6 +639,10 @@ bool GfxRenderingAPIDeko3d::RecordPicaDraw(const GfxNativePicaDrawView& draw, co
     const DkShader* shaders[] = {program.Vertex, program.Fragment};
     dkCmdBufBindShaders(cmd, DkStageFlag_Vertex | DkStageFlag_Fragment, shaders, 2);
     mDevice.Checkpoint("draw.shaders");
+    if (mDevice.Zcull() && mZcullRuns.Next(program.WritesDepth)) {
+        dkCmdBufBarrier(cmd, DkBarrier_None, DkInvalidateFlags_Zcull);
+        ++mCounters.ZcullInvalidates;
+    }
     const PicaDrawResources& res = mDrawResources;
     if (res.VertexUniforms != DK_GPU_ADDR_INVALID) {
         dkCmdBufBindUniformBuffer(cmd, DkStage_Vertex, 0, res.VertexUniforms, res.VertexUniformBytes);

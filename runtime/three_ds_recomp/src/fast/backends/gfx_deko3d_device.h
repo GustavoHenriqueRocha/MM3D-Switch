@@ -121,6 +121,8 @@ class Device {
     const DkImageView& AcquireWindow(AcquireHook hook);
     [[nodiscard]] bool WindowAcquired() const noexcept { return mWindowSlot >= 0; }
     [[nodiscard]] bool Mailbox() const noexcept { return mMailbox; }
+    // config/deko3d_zcull: the queue keeps ZCULL on.
+    [[nodiscard]] bool Zcull() const noexcept { return mZcull; }
     // FinishRender acquired it (no draw reached the window before the pacer).
     void CountSwapAcquire();
 
@@ -229,6 +231,7 @@ class Device {
     int mPresentSlot = -1;
     NvMultiFence mPresentFence{};
     bool mMailbox = false;
+    bool mZcull = false;
     DkMemBlock mMailboxMemory = nullptr;
     std::array<DkImage, kMailboxImages> mMailboxImages{};
     std::array<DkImageView, kMailboxImages> mMailboxViews{};

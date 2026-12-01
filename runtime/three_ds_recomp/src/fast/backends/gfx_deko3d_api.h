@@ -66,6 +66,7 @@ struct Deko3dBackendCounters {
     uint64_t PicaDrawsRejected = 0; // what the GL backend rejects too
     uint64_t PicaShadowProducersSkipped = 0; // FragmentOperationMode 3 (no image store yet)
     uint64_t PicaNoEffectSkipped = 0;
+    uint64_t ZcullInvalidates = 0; // config/deko3d_zcull
     uint64_t PicaTransfers = 0;
     uint64_t PicaTransfersRepeated = 0; // identical copy of an unchanged source (GL lean)
     uint64_t PicaTransfersRejected = 0;
@@ -183,6 +184,7 @@ class GfxRenderingAPIDeko3d final : public GfxRenderingAPI, public Renderer3ds::
         Deko3d::PicaProgramPick Pick = Deko3d::PicaProgramPick::NoVertex;
         const DkShader* Vertex = nullptr;
         const DkShader* Fragment = nullptr;
+        bool WritesDepth = false; // the fragment writes gl_FragDepth
     };
     // The shaders of a draw (package 3); no draw ever compiles.
     PicaProgram ResolvePicaProgram(const GfxNativePicaDrawView& draw);
@@ -282,6 +284,9 @@ class GfxRenderingAPIDeko3d final : public GfxRenderingAPI, public Renderer3ds::
     bool mPicaLean = true;       // config/gl_lean (identical display copies skipped)
     Deko3d::PicaStageCache<DkShader> mVertexStages;
     Deko3d::PicaStageCache<DkShader> mFragmentStages;
+    // Whether each fragment stage writes gl_FragDepth (looked up once).
+    std::unordered_map<const DkShader*, bool> mFragmentWritesDepth;
+    Deko3d::ZcullDepthRuns mZcullRuns;
     // Quadro da UI: o fator do produto (1 = desligado), o variante do vertex
     // por identidade do canônico e contadores.
     const float mUiFrameExtensionY = Deko3d::ProductPicaUiFrameExtensionY();

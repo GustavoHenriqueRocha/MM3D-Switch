@@ -160,6 +160,25 @@ void TestProgramPick() {
   Require(counters.Uber == 2 && counters.NoVertex == 1 && counters.Specialized == 0, "contadores por escolha");
 }
 
+// config/deko3d_zcull: o ZCULL guarda a faixa de profundidade por bloco pela
+// profundidade interpolada; um fragment que escreve gl_FragDepth (depth
+// offset/w-buffer do PICA) a contradiz, como o depth bias nos decalques do
+// SwitchWakerHD (PR #78). Invalida na entrada e na saída de cada sequência.
+void TestZcullDepthRuns() {
+  using namespace Fast::Deko3d;
+  Require(FragmentWritesDepth("void main() {\n    gl_FragDepth = pica_depth;\n}"),
+          "fragment com gl_FragDepth escreve profundidade");
+  Require(!FragmentWritesDepth("void main() {\n    color = vec4(gl_FragCoord.z);\n}"),
+          "gl_FragCoord.z só lê");
+  ZcullDepthRuns runs;
+  Require(!runs.Next(false) && !runs.Next(false), "sem escrita de profundidade: nada a invalidar");
+  Require(runs.Next(true), "entrada na sequência: invalida");
+  Require(!runs.Next(true), "dentro da sequência: nada");
+  Require(runs.Next(false), "saída da sequência: invalida");
+  Require(!runs.Next(false), "depois da saída: nada");
+  Require(runs.Next(true), "nova sequência: invalida de novo");
+}
+
 // Regressão de desenho: cada texto é traduzido/procurado no pacote uma vez só
 // por identidade, inclusive quando falta (senão cada draw sem DKSH refaria a
 // tradução de ~31 KB na thread de render).
@@ -788,6 +807,7 @@ int main() {
   TestDkshScratch();
   TestCommandGuard();
   TestProgramPick();
+  TestZcullDepthRuns();
   TestStageCacheResolvesOnce();
   TestSamplerAndTextureKeys();
   TestMipPlanAndSlots();
