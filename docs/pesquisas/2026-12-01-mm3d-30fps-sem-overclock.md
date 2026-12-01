@@ -55,6 +55,14 @@ fábrica de homebrew; o warp 27 Snowhead Temple falhou: "entrada 0x3C00 não che
 2. CPU sem rebuild: 6 chaves de captura, uma por tour a 1020; um tour com `svc_profile` para medir a fila do GSP.
 3. CPU com rebuild, num pacote com uma coleta de PGO: LTO, flags de inline, natives de memcpy/matriz/alocador.
 
+## Clocks oficiais (switchbrew PTM_services#PerformanceConfiguration, lido 01/12)
+- Padrão do sistema: `GetCurrentPerformanceConfiguration` "default value is 0x00020003" = CPU 1020 / GPU 307,2 /
+  EMC 1331,2 (é o clock do tour `-pesadas-307`).
+- O que um jogo pode pedir (`ISession::SetPerformanceConfiguration`), CPU sempre 1020: portátil até 0x92220007 =
+  GPU 460,8 / EMC 1600 (0x92220008 = EMC 1331,2); docked até 0x00010001 = GPU 768 / EMC 1600 ("only available while
+  docked"). CPU 1785 só no boost (0x92220009/A), com a GPU em 76,8: serve para carregamento, não para jogar.
+- A página não diz o padrão por modo (portátil/docked) nem o que o jogo recebe sem pedir.
+
 ## Rejeitado pelas fontes
 Dual issue, tiled cache, folhas sem frame, floats via NEON, quarto núcleo, ordem de funções, ThinLTO isolado.
 
