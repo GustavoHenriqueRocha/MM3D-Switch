@@ -68,6 +68,23 @@ O Gustavo: "vou rodar com overclock mesmo então". A meta sem overclock fica de 
 o dele (1785/614/1600, regra desde 30/11). Sem resolução dinâmica (decisão do mesmo dia). O ZCULL e os cortes de CPU
 seguem valendo para segurar 30 sem queda nesse clock (a 614: fps 29,6, p10 28,8 nas pesadas).
 
+## ZCULL medido (01/12, 1785/614/1600, sem DRS, roteiro 99667373, 51/51 acks)
+NRO 0081f734 (ec862dfe) com `config/deko3d_zcull` (`bench/mm3d-zcull-pesadas-2`) contra a a6efef1b sem ZCULL
+(`bench/mm3d-a6ef-volta-1`) e o tour da manhã (`bench/mm3d-fastmem-pgouse-pesadas-1`):
+
+| | sem ZCULL (a6ef) | sem ZCULL (manhã) | com ZCULL |
+|---|---|---|---|
+| GPU `busy_ms` médio da sessão | 21,38 | 21,79 | 21,78 |
+| quadros perdidos (soma das 12 áreas) | 14 | | 8 |
+| áreas a 30,0 fps cravados | 5 | | 8 |
+
+- O ZCULL agiu (19146 invalidações em 430806 draws, 4,4%) e não baixou a GPU: sem ganho mensurável neste conteúdo.
+  A diferença de quadros perdidos está dentro do ruído de uma rodada (falta repetir).
+- Tours que pararam logo após o save (gameplay=false a ~6 s): o Link morreu e, na morte, quadros de ~200 ms
+  "render" com 9083 draws no programa uber: o pack v7 não tinha os shaders da morte/game over. Pack v8 (+22) e v9
+  (+9, depois deste tour) em `~/oot3d-work/conv/mm3d-pack-v{8,9}`. Uma rodada com a mesma NRO 0081f734 deu certo
+  depois: as falhas não eram da NRO.
+
 ## Rejeitado pelas fontes
 Dual issue, tiled cache, folhas sem frame, floats via NEON, quarto núcleo, ordem de funções, ThinLTO isolado.
 
