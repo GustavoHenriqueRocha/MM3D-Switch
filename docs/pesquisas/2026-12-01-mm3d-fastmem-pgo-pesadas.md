@@ -40,6 +40,10 @@ não sai desta comparação (clocks diferentes; 1 rodada só).
 O Gustavo (01/12): "691 foi exceção e não regra". O clock padrão dele é a GPU 614. A base lab-2 a 691 não serve
 de referência para as próximas medidas.
 
+## Decisão
+O Gustavo (01/12) não quer medir a 231840e8 a 614: ela já era pior com a GPU mais alta. A fastmem+PGO (a6efef1b)
+fica como a NRO do MM3D e o `mm3d-fastmem-pgouse-pesadas-1` (GPU 614) passa a ser a base das áreas pesadas.
+A reserva 231840e8.nro.old saiu do SD.
+
 ## Em aberto
-- Base das pesadas a 614 com a 231840e8 (reserva `.nro.old` no SD) e 2ª rodada da fastmem+PGO, para ter o número
-  limpo no mesmo clock.
+- O tamanho exato do ganho da fastmem+PGO no mesmo clock (não será medido).
