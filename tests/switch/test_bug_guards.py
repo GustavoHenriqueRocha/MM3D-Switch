@@ -1754,6 +1754,13 @@ GUARDS = [
           "tools/oot3d/native_a32_runtime/run_guest_override_equivalence.py",
           r'"-DOOT3D_GUEST_OVERRIDE_NO_FP_SCOPE"',
           test="run_guest_override_equivalence.py --title mm3d --qemu-aarch64"),
+    # --- 02/12: LTO do GCC nos shards do MM3D (pacote LTO + inline + natives) ---
+    # O link LTO recompila os shards: sem -fno-fast-math ali o -ffast-math global volta para o VFP
+    # gerado (mesmo motivo da guarda "Código gerado com -ffast-math"). docs/pesquisas/2026-12-02-mm3d-lto.md.
+    Guard("LTO do GCC: o link que recompila os shards repete -fno-fast-math -ffp-contract=off",
+          "CMake/oot3d/native_runtime.cmake",
+          r'target_link_options\(oot3d_native_whole_aot INTERFACE\s+"-flto=\$\{OOT3D_WHOLE_AOT_GCC_LTO_JOBS\}"\s+'
+          r'-fno-fast-math -ffp-contract=off'),
 ]
 
 # Substituições nativas com VFP que custam mais que a tradução: precisam continuar
