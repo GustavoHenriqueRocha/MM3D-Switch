@@ -39,6 +39,8 @@ import apply_guest_overrides as overrides
 
 HERE = Path(__file__).resolve().parent
 RUNTIME = HERE.parent / "native_game_runtime"
+# fast/switch_sd_root.h (raiz do SD por produto), incluído pela janela fastmem.
+RECOMP_INCLUDE = HERE.parents[2] / "runtime" / "three_ds_recomp" / "include"
 CALL = re.compile(r"\bExecute_\w+_([0-9A-F]{8})\(frame, context, state")
 
 
@@ -192,7 +194,7 @@ def main() -> int:
         upstream / "recomp" / "a32_vfp_transport.cpp",
     ]
     includes = [args.output, RUNTIME, HERE, upstream, upstream / "recomp",
-                HERE / "mass_cpp", args.nlohmann.expanduser()]
+                HERE / "mass_cpp", RECOMP_INCLUDE, args.nlohmann.expanduser()]
     flags = ["-std=c++20", "-O2", "-fno-fast-math", "-ffp-contract=off", "-w",
              *args.extra_flags.split()]
     objects = []
@@ -243,7 +245,7 @@ def run_qemu(args, fixture: Path) -> int:
         embed,
     ]
     includes = [out, RUNTIME, HERE, upstream, upstream / "recomp",
-                HERE / "mass_cpp", args.nlohmann.expanduser()]
+                HERE / "mass_cpp", RECOMP_INCLUDE, args.nlohmann.expanduser()]
     only = int(args.only, 16) if args.only else 0
     # Those from the Switch shards build; thread_local becomes global (the minimal
     # runtime has no TLS and the test is single-threaded).
@@ -267,7 +269,7 @@ def codegen(args, manifest, fixture: Path) -> int:
     """Counts ARM64 instructions of each translated function and of the override."""
     upstream = HERE / "upstream"
     includes = [args.output, RUNTIME, HERE, upstream, upstream / "recomp",
-                HERE / "mass_cpp", args.nlohmann.expanduser()]
+                HERE / "mass_cpp", RECOMP_INCLUDE, args.nlohmann.expanduser()]
     unit = args.output / "guest_override_codegen.cpp"
     unit.write_text("\n".join([
         '#include "oot3d_native_whole_aot_runtime.h"',
