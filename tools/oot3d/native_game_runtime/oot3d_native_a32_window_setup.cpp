@@ -590,7 +590,8 @@ void NativeA32WindowSession::Setup() {
           std::string_view(overrides) != "0");
     }
 #endif
-    // As substituições de guest_overrides.json são PCs do OoT3D.
+    // As substituições são PCs de um título (guest_overrides.json do OoT3D,
+    // guest_overrides_mm3d.json do MM3D): o perfil de outro título as desliga.
     if (!titleProfile.GuestOverrides)
       Oot3dNativeGame::SetOot3dGuestOverridesActive(false);
     // Perfil de pico (config/guest_spike_ms; desligado por padrão): liga o

@@ -66,8 +66,9 @@ struct CtrTitleProfile {
     // PicaCommandWriter 0x00307BD8, memcpy 0x00371738, Mtx3x4 0x0036C174,
     // efeitos de áudio...). Em outro título: desligado.
     bool ManualCompiledFunctions = true;
-    // Substituições de guest_overrides.json (só existem se o gerador rodou com
-    // --guest-overrides; o liga/desliga em tempo de execução as anula).
+    // Substituições nativas (guest_overrides.json no OoT3D,
+    // guest_overrides_mm3d.json no MM3D; só existem se os prólogos foram
+    // aplicados no C++ do título; o liga/desliga em tempo de execução as anula).
     bool GuestOverrides = true;
     // config/unlock_master_quest / TRIAEVUM_UNLOCK_MASTER_QUEST mexe no
     // primeiro byte de /system.dat do save: só no OoT3D.
@@ -184,11 +185,14 @@ inline CtrTitleProfile GenericTitleProfile(std::optional<uint64_t> titleId) {
 }
 
 // MM3D: tudo do genérico (nenhum PC do OoT3D) e a fronteira de quadro pelos
-// PCs dele. Nome "mm3d" no probe (save data e relatório).
+// PCs dele. Nome "mm3d" no probe (save data e relatório). As substituições
+// nativas ficam ligadas: o C++ do MM3D só tem os prólogos dos PCs dele
+// (guest_overrides_mm3d.json), nunca os do OoT3D.
 inline CtrTitleProfile Mm3dTitleProfile(std::optional<uint64_t> titleId) {
     CtrTitleProfile profile = GenericTitleProfile(titleId);
     profile.Kind = CtrTitleKind::Mm3d;
     profile.Name = "mm3d";
+    profile.GuestOverrides = true;
     profile.FrameBoundary = CtrFrameBoundarySource::TitleGuestPcs;
     profile.GuestFrameBoundary = kMm3dGuestFrameBoundary;
     return profile;

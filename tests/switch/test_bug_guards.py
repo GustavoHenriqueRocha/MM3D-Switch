@@ -1745,6 +1745,15 @@ GUARDS = [
           r'if \(gExclusiveGranule\[processor\] != granule\) \{.*?ClearExclusiveGranule\(granule\);\s+'
           r'if \(!AtomicCompareExchangeGuest\(bytes, size, token, value\)\)',
           test="oot3d_native_a32_process_tests (TestExclusiveMonitorSingleCore, TestMemoryStoreCards)"),
+    Guard("MM3D: as substituições nativas dele (guest_overrides_mm3d.json) só rodam com o perfil Mm3d ligando-as; o genérico segue desligado",
+          "tools/oot3d/native_game_runtime/ctr_title_profile.h",
+          r'inline CtrTitleProfile GenericTitleProfile\([^}]*?profile\.GuestOverrides = false;'
+          r'.*?inline CtrTitleProfile Mm3dTitleProfile\([^}]*?profile\.GuestOverrides = true;',
+          test="ctr_title_profile_tests; run_guest_override_equivalence.py --title mm3d (x86 e --qemu-aarch64)"),
+    Guard("MM3D: o teste diferencial no AArch64 roda sem o Oot3dGuestFpScope (o C++ do MM3D não tem --native-vfp-aarch64)",
+          "tools/oot3d/native_a32_runtime/run_guest_override_equivalence.py",
+          r'"-DOOT3D_GUEST_OVERRIDE_NO_FP_SCOPE"',
+          test="run_guest_override_equivalence.py --title mm3d --qemu-aarch64"),
 ]
 
 # Substituições nativas com VFP que custam mais que a tradução: precisam continuar
