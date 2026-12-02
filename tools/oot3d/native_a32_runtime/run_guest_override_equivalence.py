@@ -42,6 +42,21 @@ RUNTIME = HERE.parent / "native_game_runtime"
 # fast/switch_sd_root.h (raiz do SD por produto), incluído pela janela fastmem.
 RECOMP_INCLUDE = HERE.parents[2] / "runtime" / "three_ds_recomp" / "include"
 CALL = re.compile(r"\bExecute_\w+_([0-9A-F]{8})\(frame, context, state")
+# Manifesto e seções do code.bin (fim do texto, do rodata e de dados + bss, do
+# ExHeader) por título. O OoT3D usa os padrões de guest_override_equivalence.cpp.
+TITLES = {
+    "oot3d": {"manifest": overrides.DEFAULT_MANIFEST, "defines": []},
+    "mm3d": {
+        "manifest": HERE / "guest_overrides_mm3d.json",
+        # text 0x100000 + 1309 páginas, ro 46, data 102 + bss 0x11D934
+        "defines": ["-DOOT3D_GUEST_OVERRIDE_TEXT_END=0x0061D000U",
+                    "-DOOT3D_GUEST_OVERRIDE_RODATA_END=0x0064B000U",
+                    "-DOOT3D_GUEST_OVERRIDE_DATA_END=0x007CF000U",
+                    # C++ sem --native-vfp-aarch64: o código gerado não abre o
+                    # Oot3dGuestFpScope, então o teste também não.
+                    "-DOOT3D_GUEST_OVERRIDE_NO_FP_SCOPE"],
+    },
+}
 
 
 def extract(generated: Path, entries: list[int]) -> tuple[list[str], dict[int, str]]:
@@ -151,7 +166,10 @@ def main() -> int:
     parser.add_argument("--nlohmann", type=Path, required=True,
                         help="nlohmann_json include directory")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--manifest", type=Path, default=overrides.DEFAULT_MANIFEST)
+    parser.add_argument("--manifest", type=Path,
+                        help="padrão: o manifesto do título (--title)")
+    parser.add_argument("--title", choices=sorted(TITLES), default="oot3d",
+                        help="layout do code.bin e manifesto padrão")
     parser.add_argument("--cxx", default="g++")
     parser.add_argument("--trials", type=int, default=1000000)
     parser.add_argument("--seed", type=lambda value: int(value, 0), default=0x5EED)
@@ -170,6 +188,10 @@ def main() -> int:
                                 "-finline-functions -fno-fast-math -ffp-contract=off -w",
                         help="options from the shards rule in the Switch build.ninja")
     args = parser.parse_args()
+    title = TITLES[args.title]
+    if args.manifest is None:
+        args.manifest = title["manifest"]
+    args.extra_flags = " ".join([*title["defines"], args.extra_flags]).strip()
 
     # Includes the disabled ones ("disabled"): they stay proven.
     manifest = overrides.load_manifest(args.manifest, include_disabled=True)

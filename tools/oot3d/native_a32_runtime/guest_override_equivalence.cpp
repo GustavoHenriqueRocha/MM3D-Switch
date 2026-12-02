@@ -51,9 +51,16 @@ namespace a32 = oot3d::recomp::a32;
 
 namespace {
 
-constexpr uint32_t kTextBase = 0x00100000U, kTextEnd = 0x004CA000U;
-constexpr uint32_t kRodataEnd = 0x004F9000U;
-constexpr uint32_t kDataBase = 0x004F9000U, kDataEnd = 0x005C7000U;
+// Seções do code.bin (ExHeader). Padrão: OoT3D EUR; outro título passa as
+// suas por -D (run_guest_override_equivalence.py --title).
+#ifndef OOT3D_GUEST_OVERRIDE_TEXT_END
+#define OOT3D_GUEST_OVERRIDE_TEXT_END 0x004CA000U
+#define OOT3D_GUEST_OVERRIDE_RODATA_END 0x004F9000U
+#define OOT3D_GUEST_OVERRIDE_DATA_END 0x005C7000U
+#endif
+constexpr uint32_t kTextBase = 0x00100000U, kTextEnd = OOT3D_GUEST_OVERRIDE_TEXT_END;
+constexpr uint32_t kRodataEnd = OOT3D_GUEST_OVERRIDE_RODATA_END;
+constexpr uint32_t kDataBase = kRodataEnd, kDataEnd = OOT3D_GUEST_OVERRIDE_DATA_END;
 constexpr uint32_t kRamBase = 0x08000000U, kRamSize = 0x8000U;
 constexpr uint32_t kRomBase = 0x08100000U, kRomSize = 0x1000U;
 constexpr uint32_t kUnmapped = 0x0A000000U;
@@ -310,9 +317,10 @@ Outcome Run(const GeneratedWholeAot::OverrideCase& testCase, bool patched,
     Oot3dWholeAotFrame frame(out.Guest);
     Oot3dAotArchitecturalState state(out.Guest);
     Oot3dWholeAotFlow flow{};
-#if OOT3D_GUEST_FP_AARCH64
+#if OOT3D_GUEST_FP_AARCH64 && !defined(OOT3D_GUEST_OVERRIDE_NO_FP_SCOPE)
     // Como ExecuteOot3dWholeAotFunction (Oot3dGuestFpScope): FPCR com o modo
     // guest, FPSR zerado, e as flags do FPSR dobradas no FPSCR na saída.
+    // Só no C++ gerado com --native-vfp-aarch64 (OoT3D); o MM3D roda sem ele.
     Oot3dGuestFpScope fpScope(out.Guest.fpscr);
 #endif
     if (testCase.Patched != nullptr) {
@@ -328,7 +336,7 @@ Outcome Run(const GeneratedWholeAot::OverrideCase& testCase, bool patched,
         if (!done) flow = testCase.Translated(frame, context, state, testCase.Entry);
     }
     state.Flush(0x7FFFU, true);
-#if OOT3D_GUEST_FP_AARCH64
+#if OOT3D_GUEST_FP_AARCH64 && !defined(OOT3D_GUEST_OVERRIDE_NO_FP_SCOPE)
     Oot3dGuestFpFoldFlags(out.Guest.fpscr);
 #endif
     out.Flow = flow;
@@ -462,7 +470,8 @@ void Prepare(uint32_t entry, Rng& rng, Scenario& s,
         return alloc(size);
     };
     switch (entry) {
-    case 0x00371738U: { // Runtime_Memcpy
+    case 0x00371738U:   // Runtime_Memcpy
+    case 0x001F26D8U: { // Runtime_Memcpy do MM3D (a mesma rotina)
         if (!rng.Chance(94)) break;
         uint32_t len = 0U;
         switch (rng.Below(8U)) {
@@ -1059,6 +1068,106 @@ void Prepare(uint32_t entry, Rng& rng, Scenario& s,
             if (rng.Chance(70)) g.fpscr = EdgeFpscr(rng);
         }
         if (rng.Chance(20)) s.Budget = rng.Below(4U);
+        break;
+    }
+    case 0x0021B640U: { // Mtx3x4_Multiply do MM3D: matrizes de jogo (com zeros), sobreposições
+        if (!rng.Chance(92)) break;
+        const auto matrix = [&](uint32_t address) {
+            const uint32_t kind = rng.Below(4U);
+            for (uint32_t i = 0; i < 12U; ++i) {
+                uint32_t bits = rng.Float();
+                if (kind == 0U) { // rotação esparsa
+                    bits = rng.Chance(45) ? (rng.Chance(80) ? 0x00000000U : 0x80000000U)
+                                          : rng.Float();
+                } else if (kind == 1U) { // valores de jogo (translação maior)
+                    const float scale = i % 4U == 3U ? 1.0e-1F : 1.0e-4F;
+                    const float value = static_cast<float>(static_cast<int>(rng.Below(20001U)) - 10000) * scale;
+                    std::memcpy(&bits, &value, 4);
+                }
+                poke(address + 4U * i, bits);
+            }
+        };
+        const auto place = [&]() -> uint32_t {
+            switch (rng.Below(14U)) {
+            case 0: return g.r[13] - 24U + 4U * rng.Below(8U) - 8U;          // sobre o vpush
+            case 1: return kRamBase + 0x1000U * (1U + rng.Below(3U)) - 4U * rng.Below(14U);
+            case 2: return (kRamBase + rng.Below(0x3000U)) | (1U + rng.Below(3U)); // desalinhado
+            case 3: return rng.Pointer();
+            default: return (kRamBase + rng.Below(0x3000U)) & ~3U;
+            }
+        };
+        g.r[1] = place();
+        g.r[2] = place();
+        g.r[0] = rng.Chance(15) ? (rng.Chance(50) ? g.r[1] : g.r[2]) : place();
+        matrix(g.r[1]);
+        matrix(g.r[2]);
+        if (rng.Chance(25)) { // bordas por cima e todos os modos do FPSCR
+            for (const uint32_t base : {g.r[1], g.r[2]}) {
+                for (uint32_t i = 0; i < 12U; ++i) {
+                    if (rng.Chance(30)) poke(base + 4U * i, EdgeFloat(rng));
+                }
+            }
+            if (rng.Chance(30)) { // um produto logo abaixo de 2^-126
+                const uint32_t factor = rng.Float();
+                poke(g.r[1] + 4U * rng.Below(12U), factor);
+                poke(g.r[2] + 4U * rng.Below(12U), NearMinNormalFactor(rng, factor));
+            }
+            if (rng.Chance(70)) g.fpscr = EdgeFpscr(rng);
+        }
+        if (rng.Chance(20)) s.Budget = rng.Below(3U);
+        break;
+    }
+    case 0x001FE8A0U: { // Mtx3x4_CopyIfDistinct do MM3D: iguais, sobrepostas, bordas de página
+        if (!rng.Chance(92)) break;
+        const auto place = [&](uint32_t other) -> uint32_t {
+            switch (rng.Below(14U)) {
+            case 0: return kRamBase + 0x1000U * (1U + rng.Below(3U)) - 4U * rng.Below(14U);
+            case 1: return rng.Pointer();
+            case 2: return other + 4U * rng.Below(24U) - 48U;  // sobreposição
+            case 3: return (kRamBase + rng.Below(0x3000U)) | (1U + rng.Below(3U));
+            case 4: return kRomBase + (rng.Below(kRomSize - 48U) & ~3U);
+            default: return (kRamBase + rng.Below(0x3000U)) & ~3U;
+            }
+        };
+        g.r[1] = place(g.r[0]);
+        g.r[0] = rng.Chance(20) ? g.r[1] : place(g.r[1]);
+        for (uint32_t i = 0; i < 12U; ++i) poke(g.r[1] + 4U * i, rng.Float());
+        if (rng.Chance(20)) s.Budget = rng.Below(3U);
+        break;
+    }
+    case 0x0012DDC0U: { // Heap_Free do MM3D: lista livre ordenada (próximo em +0xC)
+        if (!rng.Chance(92)) break;
+        const uint32_t length = rng.Below(rng.Chance(80) ? 16U : 300U);
+        uint32_t node = (kRamBase + 0x0100U + 16U * rng.Below(8U)) & ~3U;
+        const uint32_t head = node;
+        std::vector<uint32_t> nodes;
+        for (uint32_t i = 0; i < length && node + 64U < kRamBase + 0x3F00U; ++i) {
+            nodes.push_back(node);
+            node += 16U + 4U * rng.Below(rng.Chance(80) ? 8U : 64U);
+        }
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            uint32_t next = i + 1 < nodes.size() ? nodes[i + 1] : 0U;
+            if (rng.Chance(2)) { // ponteiros ruins no meio: desalinhado, fora, ciclo
+                switch (rng.Below(4U)) {
+                case 0: next |= 1U + rng.Below(3U); break;
+                case 1: next = kUnmapped + (rng.Below(0x1000U) & ~3U); break;
+                case 2: next = nodes[rng.Below(static_cast<uint32_t>(nodes.size()))]; break;
+                default: next = rng.Pointer(); break;
+                }
+            }
+            poke(nodes[i] + 0xCU, next);
+        }
+        g.r[1] = nodes.empty() ? (rng.Chance(50) ? 0U : rng.Pointer())
+                               : (rng.Chance(95) ? head : rng.Pointer());
+        // Bloco solto: antes, no meio (às vezes igual a um nó) ou depois da lista.
+        if (!nodes.empty() && rng.Chance(85)) {
+            const uint32_t at = nodes[rng.Below(static_cast<uint32_t>(nodes.size()))];
+            g.r[2] = rng.Chance(20) ? at : at + 4U * rng.Below(8U) - 8U;
+        } else {
+            g.r[2] = rng.Chance(50) ? node + 16U : rng.U32();
+        }
+        g.r[3] = kRamBase + 0x3F00U;
+        if (rng.Chance(30)) s.Budget = rng.Below(2U * static_cast<uint32_t>(nodes.size()) + 6U);
         break;
     }
     default:

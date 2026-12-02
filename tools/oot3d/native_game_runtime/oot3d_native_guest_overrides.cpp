@@ -69,6 +69,10 @@ enum OverrideIndex : size_t {
     kIdx0046700C,
     kIdx003563E0,
     kIdx002DCEF4,
+    kIdx001F26D8,
+    kIdx0021B640,
+    kIdx001FE8A0,
+    kIdx0012DDC0,
     kOverrideCount,
 };
 
@@ -97,6 +101,10 @@ Oot3dGuestOverrideInfo gOverrides[kOverrideCount] = {
     {0x0046700CU, "MeshCommandPacket_PatchBoneUniforms:copia"},
     {0x003563E0U, "FUN_003562c0:percurso"},
     {0x002DCEF4U, "Mtx3x3_Multiply"},
+    {0x001F26D8U, "mm3d:Runtime_Memcpy"},
+    {0x0021B640U, "mm3d:Mtx3x4_Multiply"},
+    {0x001FE8A0U, "mm3d:Mtx3x4_CopyIfDistinct"},
+    {0x0012DDC0U, "mm3d:Heap_Free:lista_livre"},
 };
 
 constexpr uint32_t kFpscrTrapMask = 0x00379F00U; // LEN/STRIDE e habilitação de exceções
@@ -2056,6 +2064,102 @@ bool Override_00371738(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
     return RuntimeMemcpy(kIdx00371738, 0x00371738U, context, state, flow);
 }
 
+// ===========================================================================
+// MM3D (program id 0x0004000000125600, code.bin EUR v1.1): ligadas por
+// guest_overrides_mm3d.json; os PCs abaixo só existem no C++ do MM3D.
+
+// 0x001F26D8 Runtime_Memcpy do MM3D: a mesma rotina de 0x00371738.
+bool Override_001F26D8(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
+                       Oot3dAotArchitecturalState& state,
+                       Oot3dWholeAotFlow& flow) noexcept {
+    static_cast<void>(frame);
+    return RuntimeMemcpy(kIdx001F26D8, 0x001F26D8U, context, state, flow);
+}
+
+// ---------------------------------------------------------------------------
+// 0x0021B640 Mtx3x4_Multiply do MM3D (folha, 1 bloco): as mesmas 57
+// instruções de 0x0036C174 do OoT3D (lá é a chamada externa manual
+// ExecuteMtx3x4Multiply). vpush {d8-d10}; out = right x left com 12 VMUL/VMLA
+// por linha (oot3d_native_mtx3x4_kernel.h, r1 = left, r2 = right);
+// vpop {d8-d10}; r1 = r0; vstmia r1!, {s0-s3}; vstmia r1, {s4-s11}; bx lr.
+// Estado final da tradução: s0-s11 = resultado, s12-s15 = right[8..11]
+// (último vldmia), s16-s21 = o que o vpop leu (o que o vpush escreveu:
+// nada escreve na pilha entre os dois), r1 = r0 + 16, r2 += 32, sp igual.
+// As leituras de r1/r2 vêm depois do vpush (veem o que ele escreveu se se
+// sobrepuserem à pilha) e as escritas de r0 depois do vpop, como na
+// tradução. A conta usa Mtx3x4MultiplyFast, que tem o mesmo valor e as
+// mesmas flags do software e carrega o FPCR guest sozinho (o MM3D roda sem
+// o escopo FP do VFP nativo).
+bool Override_0021B640(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
+                       Oot3dAotArchitecturalState& state,
+                       Oot3dWholeAotFlow& flow) noexcept {
+    constexpr size_t kIdx = kIdx0021B640;
+    auto& guest = frame.Guest;
+    auto& memory = context.Memory;
+    auto& R = state.R;
+    const uint32_t r0 = R[0], r1 = R[1], r2 = R[2], sp = R[13];
+    if (!Budget(context, 1U) || Hooked(context, 0x0021B640U, 0x0021B720U) ||
+        !VfpDefault(guest.fpscr) || !Writable(memory, sp - 24U, 24U) ||
+        !Readable(memory, sp - 24U, 24U) || !Readable(memory, r1, 48U) ||
+        !Readable(memory, r2, 48U) || !Writable(memory, r0, 48U)) {
+        return Decline(kIdx);
+    }
+    auto& v = guest.vfp;
+    // vpush {d8, d9, d10}
+    for (uint32_t i = 0; i < 6U; ++i) memory.WriteFast<uint32_t>(sp - 24U + 4U * i, v[16U + i]);
+    uint32_t left[12], right[12];
+    for (uint32_t i = 0; i < 12U; ++i) left[i] = Read32(memory, r1 + 4U * i);
+    for (uint32_t i = 0; i < 12U; ++i) right[i] = Read32(memory, r2 + 4U * i);
+    uint32_t out[12], exceptionFlags = 0U;
+    Mtx3x4MultiplyFast(left, right, guest.fpscr, out, exceptionFlags);
+    // vpop {d8, d9, d10}
+    uint32_t popped[6];
+    for (uint32_t i = 0; i < 6U; ++i) popped[i] = Read32(memory, sp - 24U + 4U * i);
+    for (uint32_t i = 0; i < 12U; ++i) memory.WriteFast<uint32_t>(r0 + 4U * i, out[i]);
+    for (uint32_t i = 0; i < 12U; ++i) v[i] = out[i];
+    for (uint32_t i = 0; i < 4U; ++i) v[12U + i] = right[8U + i];
+    for (uint32_t i = 0; i < 6U; ++i) v[16U + i] = popped[i];
+    guest.fpscr |= exceptionFlags;
+    R[1] = r0 + 16U;
+    R[2] = r2 + 32U;
+    Consume(context, 1U);
+    flow = Oot3dAotReturned(R[14]);
+    return Accept(kIdx);
+}
+
+// ---------------------------------------------------------------------------
+// 0x001FE8A0 Mtx3x4_CopyIfDistinct do MM3D (folha, 2 blocos; igual a
+// 0x00372224 do OoT3D): cmp r1, r0; bxeq lr; vldmia r1!, {s0-s5};
+// mov r2, r0; vldmia r1, {s6-s11}; vstmia r2!, {s0-s5}; vstmia r2, {s6-s11}.
+// As 12 leituras vêm antes das 12 escritas (sobreposição já resolvida).
+bool Override_001FE8A0(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
+                       Oot3dAotArchitecturalState& state,
+                       Oot3dWholeAotFlow& flow) noexcept {
+    constexpr size_t kIdx = kIdx001FE8A0;
+    auto& memory = context.Memory;
+    auto& R = state.R;
+    const uint32_t r0 = R[0], r1 = R[1];
+    const bool same = r0 == r1;
+    const uint32_t blocks = same ? 1U : 2U;
+    if (!Budget(context, blocks) || Hooked(context, 0x001FE8A0U, 0x001FE8BCU) ||
+        (!same && (!Readable(memory, r1, 48U) || !Writable(memory, r0, 48U)))) {
+        return Decline(kIdx);
+    }
+    Oot3dAotSetSubtractFlags(state.Flags, r1, r0, Mask(0xFU));
+    if (!same) {
+        auto& v = frame.Guest.vfp;
+        uint32_t words[12];
+        for (uint32_t i = 0; i < 12U; ++i) words[i] = Read32(memory, r1 + 4U * i);
+        for (uint32_t i = 0; i < 12U; ++i) memory.WriteFast<uint32_t>(r0 + 4U * i, words[i]);
+        for (uint32_t i = 0; i < 12U; ++i) v[i] = words[i];
+        R[1] = r1 + 24U;
+        R[2] = r0 + 24U;
+    }
+    Consume(context, blocks);
+    flow = Oot3dAotReturned(R[14]);
+    return Accept(kIdx);
+}
+
 // ---------------------------------------------------------------------------
 // 0x002DCEF4 Mtx3x3_Multiply (folha, 2 blocos): r3 = 0; r1 += r3; r2 += r3;
 // r3 = 12; cmp r3, #12 (sempre igual: o caminho genérico 0x002DCFB4 não roda
@@ -2916,6 +3020,67 @@ bool Override_003563E0(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
     R[4] = r4;
     R[5] = r5;
     R[6] = r6;
+    state.Flags = flags;
+    if (limitPc != 0U) {
+        flow = Oot3dAotBlockLimit(context, limitPc);
+        resumePc = 0U;
+    } else {
+        resumePc = exitPc;
+    }
+    return Accept(kIdx);
+}
+
+// ---------------------------------------------------------------------------
+// 0x0012DDC0 Heap_Free do MM3D (0x0012DD70, devolve o bloco à lista livre
+// ordenada por endereço): o percurso da lista até o vizinho, só leituras.
+//   12DDC0: cmp r2, r1; bls 12DDDC          (r2 = cabeçalho do bloco solto)
+//   12DDC8: r0 = r1; r1 = [r1 + 0xC]; cmp r1, #0; bne 12DDC0
+//   12DDD8: b 12DE10                        (fim da lista)
+// Retoma em 0x0012DDDC ou 0x0012DE10. Como nada é escrito, o fim do
+// orçamento no meio do percurso é reproduzido (fluxo de limite no bloco que
+// não pôde entrar), como em 0x003563E0; uma lista em ciclo termina pelo
+// orçamento, igual à tradução.
+bool Override_0012DDC0(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
+                       Oot3dAotArchitecturalState& state, Oot3dWholeAotFlow& flow,
+                       uint32_t& resumePc) noexcept {
+    constexpr size_t kIdx = kIdx0012DDC0;
+    static_cast<void>(frame);
+    auto& memory = context.Memory;
+    auto& R = state.R;
+    if (Hooked(context, 0x0012DDC0U, 0x0012DDD8U)) return Decline(kIdx);
+    Oot3dAotLazyFlags flags = state.Flags;
+    uint32_t r0 = R[0], r1 = R[1];
+    const uint32_t r2 = R[2];
+    const uint32_t remaining = context.BlocksRemaining;
+    uint32_t blocks = 0U, limitPc = 0U, exitPc = 0U;
+    const auto enter = [&](uint32_t pc) {
+        if (blocks == remaining) {
+            limitPc = pc;
+            return false;
+        }
+        ++blocks;
+        return true;
+    };
+    while (true) {
+        if (!enter(0x0012DDC0U)) break;
+        Oot3dAotSetSubtractFlags(flags, r2, r1, Mask(0x6U));
+        if (!flags.C() || flags.Z()) {
+            exitPc = 0x0012DDDCU;
+            break;
+        }
+        if (!enter(0x0012DDC8U)) break;
+        r0 = r1;
+        if (!Readable(memory, r1 + 0xCU, 4U)) return Decline(kIdx);
+        r1 = Read32(memory, r1 + 0xCU);
+        Oot3dAotSetSubtractFlags(flags, r1, 0U, Mask(0x4U));
+        if (!flags.Z()) continue;
+        if (!enter(0x0012DDD8U)) break;
+        exitPc = 0x0012DE10U;
+        break;
+    }
+    Consume(context, blocks);
+    R[0] = r0;
+    R[1] = r1;
     state.Flags = flags;
     if (limitPc != 0U) {
         flow = Oot3dAotBlockLimit(context, limitPc);
