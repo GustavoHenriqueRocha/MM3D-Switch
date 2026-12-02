@@ -1745,6 +1745,13 @@ GUARDS = [
           r'if \(gExclusiveGranule\[processor\] != granule\) \{.*?ClearExclusiveGranule\(granule\);\s+'
           r'if \(!AtomicCompareExchangeGuest\(bytes, size, token, value\)\)',
           test="oot3d_native_a32_process_tests (TestExclusiveMonitorSingleCore, TestMemoryStoreCards)"),
+    # --- 02/12: LTO do GCC nos shards do MM3D (pacote LTO + inline + natives) ---
+    # O link LTO recompila os shards: sem -fno-fast-math ali o -ffast-math global volta para o VFP
+    # gerado (mesmo motivo da guarda "Código gerado com -ffast-math"). docs/pesquisas/2026-12-02-mm3d-lto.md.
+    Guard("LTO do GCC: o link que recompila os shards repete -fno-fast-math -ffp-contract=off",
+          "CMake/oot3d/native_runtime.cmake",
+          r'target_link_options\(oot3d_native_whole_aot INTERFACE\s+"-flto=\$\{OOT3D_WHOLE_AOT_GCC_LTO_JOBS\}"\s+'
+          r'-fno-fast-math -ffp-contract=off'),
 ]
 
 # Substituições nativas com VFP que custam mais que a tradução: precisam continuar
