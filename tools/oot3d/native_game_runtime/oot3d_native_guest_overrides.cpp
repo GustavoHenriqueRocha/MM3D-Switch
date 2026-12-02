@@ -1905,16 +1905,16 @@ bool Override_004A0338(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
 // bytes, so disjoint guest ranges are disjoint on the host) and everything
 // in fast pages; the rest (head and tail) uses the same
 // ReadWordsFast/WriteWordsFast/ReadFast/WriteFast calls as the translation.
-bool Override_00371738(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
-                       Oot3dAotArchitecturalState& state,
-                       Oot3dWholeAotFlow& flow) noexcept {
-    constexpr size_t kIdx = kIdx00371738;
-    static_cast<void>(frame);
+// O MM3D tem a mesma rotina, instrução por instrução, em 0x001F26D8 (só os
+// alvos de desvio mudam): as duas chamam RuntimeMemcpy com a própria entrada.
+namespace {
+bool RuntimeMemcpy(size_t kIdx, uint32_t entry, Oot3dWholeAotContext& context,
+                   Oot3dAotArchitecturalState& state, Oot3dWholeAotFlow& flow) noexcept {
     auto& memory = context.Memory;
     auto& R = state.R;
     auto& flags = state.Flags;
     const uint32_t dst = R[0], src = R[1], len = R[2], sp = R[13];
-    if (Hooked(context, 0x00371738U, 0x003717A8U)) return Decline(kIdx);
+    if (Hooked(context, entry, entry + 0x70U)) return Decline(kIdx);
     const uint32_t loops = len >> 5U;
     // 0x00371738 [+ 0x00371744 + voltas em 0x00371750] + 0x0037176C [+ 0x00371794]
     const uint32_t blocks = 2U + (loops != 0U ? 1U + loops : 0U) + ((len & 3U) != 0U ? 1U : 0U);
@@ -2046,6 +2046,14 @@ bool Override_00371738(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
     }
     flow = Oot3dAotReturned(R[14]);
     return Accept(kIdx);
+}
+} // namespace
+
+bool Override_00371738(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
+                       Oot3dAotArchitecturalState& state,
+                       Oot3dWholeAotFlow& flow) noexcept {
+    static_cast<void>(frame);
+    return RuntimeMemcpy(kIdx00371738, 0x00371738U, context, state, flow);
 }
 
 // ---------------------------------------------------------------------------
