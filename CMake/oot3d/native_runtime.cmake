@@ -509,10 +509,15 @@ if (EXISTS "${_oot3d_whole_aot_generated_header}" AND
             # No link só o código LTO (estes shards) é recompilado: as opções
             # de ponto flutuante repetem as da compilação, e -g0 tira a
             # depuração do programa inteiro da memória do WPA (os símbolos
-            # continuam na tabela do ELF).
+            # continuam na tabela do ELF). O WPA do MM3D ocupa ~2,4 GB e, por
+            # padrão, grava as partições com um fork dele por job: com
+            # -flto=4 os 4 lto1-wpa-stream passaram de 6 GB (02/12, OOM no
+            # cgroup). Gravar em série tira as cópias; as partições seguem
+            # compilando em paralelo.
             target_link_options(oot3d_native_whole_aot INTERFACE
                 "-flto=${OOT3D_WHOLE_AOT_GCC_LTO_JOBS}"
-                -fno-fast-math -ffp-contract=off -fomit-frame-pointer -g0)
+                -fno-fast-math -ffp-contract=off -fomit-frame-pointer -g0
+                --param=lto-max-streaming-parallelism=1)
         endif()
         set(_oot3d_whole_aot_gcc_profile OFF)
         if (OOT3D_WHOLE_AOT_THINLTO OR
