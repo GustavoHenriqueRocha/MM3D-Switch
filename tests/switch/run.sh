@@ -102,6 +102,9 @@ result test_romfs_mod "$code"
 python3 -I "$repo/tools/oot3d/test_mm3d_switch_release.py" > /tmp/switch-mm3d-release.$$ 2>&1; code=$?
 grep -E '^(FAIL|ERROR)' /tmp/switch-mm3d-release.$$ | sed 's/^/  /'; rm -f /tmp/switch-mm3d-release.$$
 result test_mm3d_switch_release "$code"
+python3 -I "$here/test_lto_em_etapas.py" > /tmp/switch-lto-etapas.$$ 2>&1; code=$?
+grep -E '^(FAIL|ERROR)' /tmp/switch-lto-etapas.$$ | sed 's/^/  /'; rm -f /tmp/switch-lto-etapas.$$
+result test_lto_em_etapas "$code"
 [[ "${1:-}" == "--quick" ]] && { echo "passaram $pass, falharam $fail"; exit $((fail > 0)); }
 
 echo "== testes de unidade (host: $HOST_BUILD)"

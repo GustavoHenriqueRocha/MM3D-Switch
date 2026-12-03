@@ -115,6 +115,8 @@ option(OOT3D_WHOLE_AOT_GCC_LTO
     "GCC: compila os shards do whole-AOT com -flto e otimiza no link (WHOPR)" OFF)
 set(OOT3D_WHOLE_AOT_GCC_LTO_JOBS "2" CACHE STRING
     "GCC LTO: partições compiladas em paralelo no link (-flto=N); cada uma pesa como um shard")
+set(OOT3D_WHOLE_AOT_GCC_LTO_GROUPS "0" CACHE STRING
+    "GCC LTO em etapas: N grupos de shards, um LTO parcial por vez (scripts/switch/lto-em-etapas.sh); 0 = programa inteiro no link")
 set(OOT3D_WHOLE_AOT_PROFILE_MODE "none" CACHE STRING
     "Whole-AOT profile mode: none, generate, use, or sample-use (LLVM); none, generate or use (GCC)")
 set_property(CACHE OOT3D_WHOLE_AOT_PROFILE_MODE PROPERTY STRINGS
@@ -514,10 +516,17 @@ if (EXISTS "${_oot3d_whole_aot_generated_header}" AND
             # -flto=4 os 4 lto1-wpa-stream passaram de 6 GB (02/12, OOM no
             # cgroup). Gravar em série tira as cópias; as partições seguem
             # compilando em paralelo.
-            target_link_options(oot3d_native_whole_aot INTERFACE
+            set(_oot3d_gcc_lto_link_flags
                 "-flto=${OOT3D_WHOLE_AOT_GCC_LTO_JOBS}"
                 -fno-fast-math -ffp-contract=off -fomit-frame-pointer -g0
                 --param=lto-max-streaming-parallelism=1)
+            # Em etapas (03/12: o link inteiro do MM3D passa de 5 GB mesmo com
+            # -flto=1), as mesmas opções vão para o LTO parcial de cada grupo,
+            # no fim do arquivo, e o link final não faz LTO.
+            if (NOT OOT3D_WHOLE_AOT_GCC_LTO_GROUPS GREATER 0)
+                target_link_options(oot3d_native_whole_aot INTERFACE
+                    ${_oot3d_gcc_lto_link_flags})
+            endif()
         endif()
         set(_oot3d_whole_aot_gcc_profile OFF)
         if (OOT3D_WHOLE_AOT_THINLTO OR
@@ -601,9 +610,14 @@ if (EXISTS "${_oot3d_whole_aot_generated_header}" AND
                     --param=inline-unit-growth=12)
                 if (OOT3D_WHOLE_AOT_GCC_LTO)
                     # Com LTO o inline entre shards acontece no link.
-                    target_link_options(oot3d_native_whole_aot INTERFACE
+                    list(APPEND _oot3d_gcc_lto_link_flags
                         --param=max-inline-insns-auto=64
                         --param=inline-unit-growth=12)
+                    if (NOT OOT3D_WHOLE_AOT_GCC_LTO_GROUPS GREATER 0)
+                        target_link_options(oot3d_native_whole_aot INTERFACE
+                            --param=max-inline-insns-auto=64
+                            --param=inline-unit-growth=12)
+                    endif()
                 endif()
                 # ccache refuses -fprofile-partial-training; the launcher
                 # hides it from ccache and hashes each shard's .gcda.
@@ -713,6 +727,26 @@ if (EXISTS "${_oot3d_whole_aot_generated_header}" AND
                 DEPENDS "${_oot3d_whole_aot_generation_stamp}")
             add_dependencies(oot3d_native_whole_aot
                 oot3d_generate_whole_aot_cpp)
+        endif()
+        if (OOT3D_WHOLE_AOT_GCC_LTO AND OOT3D_WHOLE_AOT_GCC_LTO_GROUPS GREATER 0)
+            # Regrava o arquivo dos shards como N objetos já otimizados (LTO
+            # parcial por grupo, um de cada vez); falha deixa o arquivo como
+            # estava e o ninja refaz o passo.
+            string(TOUPPER "${CMAKE_BUILD_TYPE}" _oot3d_build_type)
+            separate_arguments(_oot3d_gcc_lto_base_flags UNIX_COMMAND
+                "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${_oot3d_build_type}}")
+            # O -fPIE do NRO vem nas flags de link (o resto delas, como o
+            # -specs, não serve para um link parcial -r).
+            separate_arguments(_oot3d_gcc_lto_pie UNIX_COMMAND "${CMAKE_EXE_LINKER_FLAGS}")
+            list(FILTER _oot3d_gcc_lto_pie INCLUDE REGEX "^-f(PIE|pie|PIC|pic)$")
+            list(APPEND _oot3d_gcc_lto_base_flags ${_oot3d_gcc_lto_pie})
+            add_custom_command(TARGET oot3d_native_whole_aot POST_BUILD
+                COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/switch/lto-em-etapas.sh"
+                    "$<TARGET_FILE:oot3d_native_whole_aot>"
+                    "${OOT3D_WHOLE_AOT_GCC_LTO_GROUPS}"
+                    "${CMAKE_CXX_COMPILER}" "${CMAKE_CXX_COMPILER_AR}" --
+                    ${_oot3d_gcc_lto_base_flags} ${_oot3d_gcc_lto_link_flags}
+                VERBATIM)
         endif()
         set_property(TARGET oot3d_native_whole_aot PROPERTY FOLDER Tools)
     elseif (EXISTS "${OOT3D_WHOLE_AOT_PREBUILT_LIBRARY}")

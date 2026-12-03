@@ -1750,8 +1750,16 @@ GUARDS = [
     # gerado (mesmo motivo da guarda "Código gerado com -ffast-math"). docs/pesquisas/2026-12-02-mm3d-lto.md.
     Guard("LTO do GCC: o link que recompila os shards repete -fno-fast-math -ffp-contract=off",
           "CMake/oot3d/native_runtime.cmake",
-          r'target_link_options\(oot3d_native_whole_aot INTERFACE\s+"-flto=\$\{OOT3D_WHOLE_AOT_GCC_LTO_JOBS\}"\s+'
-          r'-fno-fast-math -ffp-contract=off'),
+          r'set\(_oot3d_gcc_lto_link_flags\s+"-flto=\$\{OOT3D_WHOLE_AOT_GCC_LTO_JOBS\}"\s+'
+          r'-fno-fast-math -ffp-contract=off.*?target_link_options\(oot3d_native_whole_aot INTERFACE\s+'
+          r'\$\{_oot3d_gcc_lto_link_flags\}\)'),
+    # 03/12: LTO em etapas (o link inteiro do MM3D passa de 5 GB mesmo com -flto=1). O LTO parcial de
+    # cada grupo recompila os shards igual ao link: as flags do link LTO vêm depois das flags base
+    # (que podem trazer -O/-ffast-math), para o -fno-fast-math valer.
+    Guard("LTO em etapas: o LTO parcial de cada grupo recebe as flags do link LTO depois das flags base",
+          "CMake/oot3d/native_runtime.cmake",
+          r'lto-em-etapas\.sh".*?\$\{_oot3d_gcc_lto_base_flags\} \$\{_oot3d_gcc_lto_link_flags\}',
+          test="tests/switch/test_lto_em_etapas.py"),
 ]
 
 # Substituições nativas com VFP que custam mais que a tradução: precisam continuar
