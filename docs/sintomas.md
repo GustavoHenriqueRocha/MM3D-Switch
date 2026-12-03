@@ -52,6 +52,6 @@ Outros índices, que continuam valendo:
 
 ## Build
 
-- **`aarch64-none-elf-g++: fatal error: Killed signal terminated program lto1` no link LTO do MM3D** → o WPA do LTO ocupa ~2,4–3 GB e cada job grava as partições num fork → commit 811643a2 (branch mm3d-lto, `docs/pesquisas/2026-12-02-mm3d-lto.md` lá)
+- **`aarch64-none-elf-g++: fatal error: Killed signal terminated program lto1` no link LTO do MM3D** → o `/tmp` do WSL é tmpfs na RAM e as partições do LTO contam como memória (antes disso, um fork de ~2,4 GB por job: commit 811643a2) → `TMPDIR` no disco, [CLAUDE.md](../CLAUDE.md#armadilhas-conhecidas); commit 1df709f0 (branch mm3d-lto, `docs/pesquisas/2026-12-02-mm3d-lto.md` lá)
 - **`environment variable 'DEVKITPRO' not defined` só no link** → ninja chamado por ssh sem o ambiente do script de build → [CLAUDE.md](../CLAUDE.md#armadilhas-conhecidas)
 - **Build "rápido" virou centenas de etapas** → `.ninja_log`/`.ninja_deps` apagados, ou `rsync -a` levando o mtime do checkout → [CLAUDE.md](../CLAUDE.md#armadilhas-conhecidas)

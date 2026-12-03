@@ -104,6 +104,12 @@ Relatório de agente/workflow também vai para lá, depois de verificado.
 
 Formato: sintoma → causa → o que fazer. Detalhe em `docs/pesquisas/` e nos commits citados.
 
+- **Link LTO morre com `Killed signal terminated program lto1` no WSL do Ryzen, mesmo com `-flto=1`** → o Ubuntu
+  26.04 monta o `/tmp` como tmpfs (`tmp.mount` do systemd, metade da RAM do WSL); as partições do LTO (4,6 GB no
+  MM3D) ficam ali e contam como memória do cgroup → build com `TMPDIR` no disco: o `trava.sh rodar` do
+  ryzen-config já faz isso (`/var/tmp/trava`, f043256). Com isso o link inteiro do MM3D passou em 5 GB com
+  `-flto=3` (03/12, `docs/pesquisas/2026-12-02-mm3d-lto.md` no branch mm3d-lto, commit 1df709f0).
+
 - **Build do Switch falha só no link, depois de compilar tudo** ("environment variable 'DEVKITPRO' not defined") → o ninja foi chamado direto (ssh/WSL) sem o ambiente que o `scripts/switch/build-mm3d.sh` exporta → exporte `DEVKITPRO=/opt/devkitpro` antes do ninja ou use o script; os objetos ficam, o link refaz em segundos (25/11, PGO do MM3D).
 
 - **Limpar `.claude/worktrees` em massa leva junto o deko3d** → os worktrees vivos (`deko3d`, `mk7`,
