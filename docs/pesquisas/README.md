@@ -5,6 +5,9 @@ o código não conta). Um arquivo por assunto: `AAAA-MM-DD-<assunto>.md`.
 
 Antes de pesquisar algo: `grep -ril <palavra> docs/pesquisas/`.
 
+Pesquisa de defeito ganha uma linha em `docs/sintomas.md`: o texto do log ou o que aparece na tela,
+a causa em poucas palavras e o link para cá.
+
 ## Modelo
 
 ```markdown

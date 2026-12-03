@@ -16,6 +16,7 @@ começar uma investigação nova, gaste 2 minutos procurando se ela já existe:
 |---|---|---|
 | `git log` | toda correção tem mensagem explicando causa e número medido | `git log --oneline -i --grep=<palavra>`; `git log -S<símbolo> --oneline` (quando o símbolo entrou/saiu) |
 | `docs/` | relatórios, estratégias, handoffs, auditorias | `grep -ril <palavra> docs/`; pontos de entrada: `docs/OOT3D_CURRENT.md`, `docs/DEKO3D_PROGRESSO.md`, `docs/GUIA_PORT_3DS_SWITCH.md` (técnicas reutilizáveis para outros jogos) |
+| `docs/sintomas.md` | do texto do log ou do que aparece na tela até a pesquisa, armadilha ou commit | `grep -i '<texto>' docs/sintomas.md` |
 | `tests/switch/test_bug_guards.py --list` | cada bug já corrigido, com arquivo e teste | `python3 tests/switch/test_bug_guards.py --list \| grep -i <palavra>` |
 | testes de regressão | `tests/switch/`, `tools/**/test_*.py`, `*_tests.cpp` | o nome/docstring do teste descreve o bug original |
 | `~/oot3d-work/bench/` | resultados de tours/benchmarks no Switch (frame time por área) | uma pasta por versão (p6z, p7e, ...) |
@@ -23,7 +24,8 @@ começar uma investigação nova, gaste 2 minutos procurando se ela já existe:
 | memória do Claude (`~/.claude/projects/-home-gustavo/memory/`) | decisões, estado de cada frente, preferências | `grep -ril <palavra>` lá |
 
 Registre o que descobrir no mesmo lugar: mensagem de commit com causa e número,
-guarda/teste de regressão, e técnica nova em `docs/GUIA_PORT_3DS_SWITCH.md`.
+guarda/teste de regressão, sintoma novo em `docs/sintomas.md` e técnica nova em
+`docs/GUIA_PORT_3DS_SWITCH.md`.
 
 ## Escreva tudo o que não virou código
 
