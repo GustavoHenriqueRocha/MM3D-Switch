@@ -148,12 +148,71 @@ StallTracker::Result StallTracker::Observe(const Observation& observation) noexc
     return result;
 }
 
+ShortStallTracker::Action ShortStallTracker::Observe(uint64_t now, bool active, bool watched,
+                                                     uint64_t progress) noexcept {
+    const bool gap = mStarted && (now < mLastObservation || now - mLastObservation > mPolicy.GapMilliseconds);
+    mLastObservation = now;
+    if (!mStarted || gap || !active) {
+        mStarted = true;
+        mLastProgress = progress;
+        mLastChange = now;
+        mSamples = 0U;
+        return Action::None;
+    }
+    if (progress != mLastProgress) {
+        // Andou: uma travada com amostras acabou (mesmo que a thread fique
+        // ociosa logo depois: o último comando da render thread terminou).
+        const bool sampled = mSamples != 0U;
+        mStallMilliseconds = now - mLastChange;
+        mLastProgress = progress;
+        mLastChange = now;
+        mSamples = 0U;
+        return sampled ? Action::Ended : Action::None;
+    }
+    if (!watched) {
+        mLastChange = now;
+        mSamples = 0U;
+        return Action::None;
+    }
+    const uint64_t stalled = now - mLastChange;
+    if (stalled < mPolicy.SampleAfterMilliseconds || mSamples >= mPolicy.SamplesMax ||
+        (mSamples != 0U && now - mLastSample < mPolicy.SampleEveryMilliseconds)) {
+        return Action::None;
+    }
+    mStallMilliseconds = stalled;
+    mStallProgress = progress;
+    mLastSample = now;
+    ++mSamples;
+    return Action::Sample;
+}
+
+ShortStallPolicy ShortStallPolicyFromConfig(std::string_view text) noexcept {
+    ShortStallPolicy policy;
+    policy.SampleAfterMilliseconds = kStallSamplesDefaultMilliseconds;
+    policy.SampleEveryMilliseconds = 10U;
+    policy.ObserveEveryMilliseconds = 10U;
+    policy.SamplesMax = kShortStallSamplesMax;
+    policy.GapMilliseconds = 1000U;
+    const auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (!text.empty() && blank(text.front())) text.remove_prefix(1);
+    while (!text.empty() && blank(text.back())) text.remove_suffix(1);
+    if (text.empty() || text.size() > 4U) return policy;
+    uint64_t value = 0U;
+    for (const char c : text) {
+        if (c < '0' || c > '9') return policy;
+        value = value * 10U + static_cast<uint64_t>(c - '0');
+    }
+    if (value >= 20U && value <= 1000U) policy.SampleAfterMilliseconds = value;
+    return policy;
+}
+
 #if !defined(__SWITCH__)
 
 void Start(ExtraReporter, void*) noexcept {}
 void Stop() noexcept {}
 bool Running() noexcept { return false; }
 uint32_t ReportsWritten() noexcept { return 0U; }
+uint32_t StallReportsWritten() noexcept { return 0U; }
 void ReportEvent(const char*, const char*) noexcept {}
 
 #else
@@ -280,29 +339,42 @@ void AppendFrame(Text& text, const FaultFrame& frame, const FrameTrace& trace) {
 }
 
 
+// Pausa `handle` por um instante e lê os registradores e a cadeia de retorno
+// (John, f548fec1). false: o NPDM não permite ou uma chamada falhou (`rc`
+// preenchido quando foi chamada que falhou).
+bool CaptureThread(Handle handle, ThreadContext& context, FrameTrace& trace, Result* rc) {
+    if (rc != nullptr) *rc = 0;
+    if (!envIsSyscallHinted(0x32) || !envIsSyscallHinted(0x33)) return false;
+    Result result = svcSetThreadActivity(handle, ThreadActivity_Paused);
+    if (R_FAILED(result)) {
+        if (rc != nullptr) *rc = result;
+        return false;
+    }
+    result = svcGetThreadContext3(&context, handle);
+    // Lido com a thread parada; ela volta a rodar logo depois.
+    if (R_SUCCEEDED(result)) trace.Collect(context.fp, context.sp);
+    svcSetThreadActivity(handle, ThreadActivity_Runnable);
+    if (R_FAILED(result)) {
+        if (rc != nullptr) *rc = result;
+        return false;
+    }
+    return true;
+}
+
 void AppendThreadContext(Text& text, Handle handle) {
     const Handle self = threadGetCurHandle();
     if (handle == self) {
         text.Str("  ctx: (thread que grava o relatório)\n");
         return;
     }
-    if (!envIsSyscallHinted(0x32) || !envIsSyscallHinted(0x33)) {
-        text.Str("  ctx: svcSetThreadActivity/svcGetThreadContext3 não permitidos pelo NPDM\n");
-        return;
-    }
-    Result result = svcSetThreadActivity(handle, ThreadActivity_Paused);
-    if (R_FAILED(result)) {
-        text.Str("  ctx: pausa falhou rc=").Hex(result).Char('\n');
-        return;
-    }
     ThreadContext context{};
-    result = svcGetThreadContext3(&context, handle);
-    // Lido com a thread parada; ela volta a rodar logo depois.
     FrameTrace trace;
-    if (R_SUCCEEDED(result)) trace.Collect(context.fp, context.sp);
-    svcSetThreadActivity(handle, ThreadActivity_Runnable);
-    if (R_FAILED(result)) {
-        text.Str("  ctx: svcGetThreadContext3 rc=").Hex(result).Char('\n');
+    Result result = 0;
+    if (!CaptureThread(handle, context, trace, &result)) {
+        if (result == 0)
+            text.Str("  ctx: svcSetThreadActivity/svcGetThreadContext3 não permitidos pelo NPDM\n");
+        else
+            text.Str("  ctx: pausa ou svcGetThreadContext3 falhou rc=").Hex(result).Char('\n');
         return;
     }
     FaultFrame frame;
@@ -393,11 +465,11 @@ void AppendHeader(Text& text, const char* title) {
         .Str(" (addr2line -e oot3d_native_game.elf <offset entre parênteses>)\n");
 }
 
-bool AppendToFile(const char* data, size_t size) noexcept {
+bool AppendToFile(const char* sdPath, const char* data, size_t size) noexcept {
     if (gSdmc == nullptr || size == 0U) return false;
     char path[FS_MAX_PATH] = {};
-    for (size_t index = 0; kHangPath[index] != '\0' && index + 1U < sizeof(path); ++index) {
-        path[index] = kHangPath[index];
+    for (size_t index = 0; sdPath[index] != '\0' && index + 1U < sizeof(path); ++index) {
+        path[index] = sdPath[index];
     }
     fsFsCreateFile(gSdmc, path, 0, 0);  // já existe: erro ignorado
     FsFile file;
@@ -436,7 +508,7 @@ void WriteHang(const StallTracker::Result& verdict) {
     AppendCommon(text);
     AppendThreads(text, &verdict);
     text.Char('\n');
-    if (AppendToFile(text.Data(), text.Size())) {
+    if (AppendToFile(kHangPath, text.Data(), text.Size())) {
         gReports.store(gReports.load(std::memory_order_relaxed) + 1U, std::memory_order_relaxed);
     }
     ReleaseWriter();
@@ -448,8 +520,131 @@ void WriteRecovered(const StallTracker::Result& verdict) {
     Text text(buffer, sizeof(buffer));
     text.Str("--- recuperou após ").Dec(verdict.Milliseconds).Str(" ms (uptime_ms=")
         .Dec(UptimeMilliseconds()).Str(")\n\n");
-    AppendToFile(text.Data(), text.Size());
+    AppendToFile(kHangPath, text.Data(), text.Size());
     ReleaseWriter();
+}
+
+// ---- travadas curtas (logs/stalls.txt; John, f548fec1) ----------------------------
+
+constexpr const char* kStallSamplesPath = TRIAEVUM_SWITCH_SD_ROOT "/config/stall_samples";
+constexpr const char* kStallsPath = TRIAEVUM_SWITCH_SD_DIR "/logs/stalls.txt";  // no sdmc
+// Um bloco tem ~5 KiB (12 amostras com a cadeia): 256 dão ~1,3 MiB no pior
+// caso, o bastante para um tour pelas áreas pesadas (o John usava 32).
+constexpr uint32_t kMaximumStallReports = 256U;
+
+// Lidos no Start, antes de a thread do watchdog nascer.
+bool gShortStallsOn = false;
+ShortStallPolicy gShortStallPolicy{};
+std::atomic<uint32_t> gStallReports{0};
+
+struct StallSample {
+    uint64_t AtMilliseconds = 0U;  // dentro da travada
+    uint8_t Stage = 0U;
+    uint64_t Pc = 0U;
+    uint64_t Lr = 0U;
+    FrameTrace Trace;
+};
+
+// A do jogo e a da render thread (só a thread do watchdog mexe).
+struct ShortStallWatch {
+    ShortStallTracker Tracker;
+    StallSample Samples[kShortStallSamplesMax];
+    uint32_t Count = 0U;
+};
+ShortStallWatch gShortStalls[2];
+char gStallBuffer[24 * 1024];
+
+// Mesmo relógio do t= do hitches.txt (steady_clock), em segundos com 3 casas.
+void AppendSteadySeconds(Text& text) {
+    const uint64_t ms = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+    const uint64_t fraction = ms % 1000U;
+    text.Dec(ms / 1000U).Char('.');
+    if (fraction < 100U) text.Char('0');
+    if (fraction < 10U) text.Char('0');
+    text.Dec(fraction);
+}
+
+void WriteShortStall(Thread thread, const ShortStallWatch& watch) {
+    if (gStallReports.load(std::memory_order_relaxed) >= kMaximumStallReports || watch.Count == 0U) return;
+    Text text(gStallBuffer, sizeof(gStallBuffer));
+    text.Str("=== stall thread=").Str(kThreadNames[static_cast<size_t>(thread)])
+        .Str(" ms=").Dec(watch.Tracker.StallMilliseconds())
+        .Str(" progress=").Dec(watch.Tracker.StallProgress())
+        .Str(" t=");
+    AppendSteadySeconds(text);
+    text.Str(" uptime_ms=").Dec(UptimeMilliseconds())
+        .Str(" nro_text=").Hex(gTextBegin)
+        .Str(" (addr2line -e <elf do NRO> <offset entre parênteses>)\n");
+    for (uint32_t index = 0; index < watch.Count; ++index) {
+        const StallSample& sample = watch.Samples[index];
+        text.Str("  at_ms=").Dec(sample.AtMilliseconds).Str(" stage=").Str(StageName(sample.Stage))
+            .Str(" pc=");
+        AppendCode(text, sample.Pc);
+        text.Str(" lr=");
+        AppendCode(text, sample.Lr);
+        text.Str(" chain:");
+        for (size_t frame = 0; frame < sample.Trace.ChainCount; ++frame) {
+            text.Char(' ');
+            AppendCode(text, sample.Trace.Chain[frame]);
+        }
+        text.Char('\n');
+    }
+    if (AppendToFile(kStallsPath, text.Data(), text.Size())) {
+        gStallReports.store(gStallReports.load(std::memory_order_relaxed) + 1U,
+                            std::memory_order_relaxed);
+    }
+}
+
+// Uma olhada no jogo e na render thread (a cada ObserveEveryMilliseconds).
+void ObserveShortStalls(uint64_t nowMilliseconds, bool active) {
+    constexpr Thread kThreads[] = {Thread::Game, Thread::Render};
+    for (size_t index = 0; index < 2U; ++index) {
+        const Thread thread = kThreads[index];
+        const Slot& slot = gSlots[static_cast<size_t>(thread)];
+        ShortStallWatch& watch = gShortStalls[index];
+        const bool bound = slot.Bound.load(std::memory_order_acquire) != 0U;
+        const uint8_t stage = slot.CurrentStage.load(std::memory_order_relaxed);
+        const bool watched = bound && !(thread == Thread::Render &&
+                                        stage == static_cast<uint8_t>(Stage::RenderIdle));
+        const auto action = watch.Tracker.Observe(nowMilliseconds, active, watched,
+                                                  slot.Progress.load(std::memory_order_relaxed));
+        if (action == ShortStallTracker::Action::Ended) {
+            WriteShortStall(thread, watch);
+            watch.Count = 0U;
+        } else if (action == ShortStallTracker::Action::Sample) {
+            if (watch.Count >= kShortStallSamplesMax) continue;
+            StallSample& sample = watch.Samples[watch.Count];
+            sample = {};
+            ThreadContext context{};
+            const auto handle = static_cast<Handle>(slot.NativeHandle.load(std::memory_order_relaxed));
+            if (!CaptureThread(handle, context, sample.Trace, nullptr)) continue;
+            sample.AtMilliseconds = watch.Tracker.StallMilliseconds();
+            sample.Stage = stage;
+            sample.Pc = context.pc.x;
+            sample.Lr = context.lr;
+            ++watch.Count;
+        } else if (watch.Tracker.Samples() == 0U) {
+            watch.Count = 0U;
+        }
+    }
+}
+
+// config/stall_samples: presente liga as travadas curtas (conteúdo opcional:
+// ms antes da 1ª amostra). Sem malloc além do fopen.
+void ReadShortStallConfig() noexcept {
+    gShortStallsOn = false;
+    FILE* file = std::fopen(kStallSamplesPath, "rb");
+    if (file == nullptr) return;
+    char buffer[32] = {};
+    const size_t size = std::fread(buffer, 1, sizeof(buffer) - 1U, file);
+    std::fclose(file);
+    gShortStallPolicy = ShortStallPolicyFromConfig(std::string_view(buffer, size));
+    for (ShortStallWatch& watch : gShortStalls) {
+        watch.Tracker = ShortStallTracker(gShortStallPolicy);
+        watch.Count = 0U;
+    }
+    gShortStallsOn = true;
 }
 
 bool InFocus() noexcept {
@@ -459,9 +654,15 @@ bool InFocus() noexcept {
 void WatchdogLoop() {
     StallTracker tracker;
     while (!gStop.load(std::memory_order_acquire)) {
-        // ~1 s, em fatias, para o Stop não esperar.
-        for (int slice = 0; slice < 10 && !gStop.load(std::memory_order_acquire); ++slice) {
-            svcSleepThread(100'000'000LL);
+        // ~1 s, em fatias, para o Stop não esperar. Com config/stall_samples
+        // as fatias encurtam e as travadas curtas são olhadas em cada uma;
+        // sem ele, 100 ms como sempre.
+        const uint64_t sliceMs =
+            gShortStallsOn ? gShortStallPolicy.ObserveEveryMilliseconds : 100U;
+        for (uint64_t elapsed = 0; elapsed < 1000U && !gStop.load(std::memory_order_acquire);
+             elapsed += sliceMs) {
+            svcSleepThread(static_cast<int64_t>(sliceMs) * 1'000'000LL);
+            if (gShortStallsOn) ObserveShortStalls(UptimeMilliseconds(), InFocus());
         }
         if (gStop.load(std::memory_order_acquire)) break;
         StallTracker::Observation observation;
@@ -514,6 +715,7 @@ void Start(ExtraReporter extra, void* user) noexcept {
     if (gSdmc == nullptr) return;
     gStartTicks = NowTicks();
     FindText();
+    ReadShortStallConfig();
     gExtra = extra;
     gExtraUser = user;
     gStop.store(false, std::memory_order_release);
@@ -542,6 +744,10 @@ uint32_t ReportsWritten() noexcept {
     return gReports.load(std::memory_order_relaxed);
 }
 
+uint32_t StallReportsWritten() noexcept {
+    return gStallReports.load(std::memory_order_relaxed);
+}
+
 void ReportEvent(const char* title, const char* details) noexcept {
     if (gSdmc == nullptr || gReports.load(std::memory_order_relaxed) >= kMaximumReports ||
         !AcquireWriter()) {
@@ -553,7 +759,7 @@ void ReportEvent(const char* title, const char* details) noexcept {
     AppendCommon(text);
     AppendThreads(text, nullptr);
     text.Char('\n');
-    if (AppendToFile(text.Data(), text.Size())) {
+    if (AppendToFile(kHangPath, text.Data(), text.Size())) {
         gReports.store(gReports.load(std::memory_order_relaxed) + 1U, std::memory_order_relaxed);
     }
     ReleaseWriter();
@@ -578,7 +784,7 @@ void ReportFault(const char* title, const char* details, const FaultFrame& frame
     AppendCommon(text);
     AppendThreads(text, nullptr);
     text.Char('\n');
-    if (AppendToFile(text.Data(), text.Size())) {
+    if (AppendToFile(kHangPath, text.Data(), text.Size())) {
         gReports.store(gReports.load(std::memory_order_relaxed) + 1U, std::memory_order_relaxed);
     }
     ReleaseWriter();

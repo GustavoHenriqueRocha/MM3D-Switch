@@ -1439,7 +1439,9 @@ bool NativeA32WindowSession::RunFrame() {
              << ' ' << Oot3dNativeGame::SwitchThreadPerfSummary()
              // Hang watchdog (logs/hang.txt): on, and reports written.
              << " hang_wd=" << (Oot3dNativeGame::HangWatch::Running() ? 1 : 0)
-             << " hang_reports=" << Oot3dNativeGame::HangWatch::ReportsWritten();
+             << " hang_reports=" << Oot3dNativeGame::HangWatch::ReportsWritten()
+             // Blocos em logs/stalls.txt (config/stall_samples; John, f548fec1).
+             << " stall_reports=" << Oot3dNativeGame::HangWatch::StallReportsWritten();
 #if defined(__SWITCH__)
         // Guard pages (config/guard_alloc): blocks made, live, quarantined.
         if (const auto guard = Oot3dNativeGame::GuardAlloc::CurrentStats(); guard.Enabled) {
