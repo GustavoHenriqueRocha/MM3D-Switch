@@ -74,9 +74,60 @@ int main() {
     const PicaPredecodeKey late{0x9999, 8, 8, 0, 1};
     Require(!cache.Take(late), "take sem worker erra");
     Require(!cache.Claim(late), "worker não refaz o que já subiu");
+    // A cópia de GPU saiu (eviction): o próximo plano que a desenha decodifica
+    // de novo adiantado, não a render thread no draw (John, 7e0d1c56/e5ae18ae).
+    cache.Hold(late);
+    cache.Release(late);
+    Require(cache.Claim(late) && !cache.Claim(late), "esquecido após a eviction: claim de novo, uma vez");
     const auto stats = cache.Snapshot();
     Require(stats.Hits == 1U && stats.Misses == 2U && stats.Entries == 0U && stats.Bytes == 0U,
             "estatísticas");
+  }
+  {
+    // Hold/Release contam as texturas de GPU feitas de um conteúdo, com
+    // qualquer chave (a nativa, a imagem do pack resolvida da decodificação
+    // dela, outro endereço ou sampler). Só quando sai a última o conteúdo é
+    // esquecido e volta a ser decodificado adiantado; enquanto uma ainda está
+    // na GPU, não (John, e5ae18ae: o pack com a chave salgada nunca esquecia).
+    PicaPredecodeCache cache(1U << 20U);
+    const PicaPredecodeKey content{0x7177, 64, 64, 12, 4};
+    Require(!cache.Take(content), "decodificado na render thread");
+    cache.Hold(content); // a textura nativa
+    cache.Hold(content); // a imagem do pack, resolvida daquela decodificação
+    Require(cache.Held(content) == 2U, "duas texturas de GPU seguram o conteúdo");
+    cache.Release(content); // a nativa saiu (idle) depois que o pack subiu
+    Require(!cache.Claim(content), "ainda na GPU (a imagem do pack): não decodifica adiantado");
+    cache.Release(content); // a imagem do pack saiu
+    Require(cache.Held(content) == 0U, "nenhuma sobrou");
+    Require(cache.Claim(content), "desenhado de novo: decodificado adiantado pelo worker");
+    cache.Put(content, DecodePicaTextureMips(0, 8, 8, 0, Pattern(256, 9)));
+    Require(cache.Take(content) != nullptr, "e tomado pela render thread");
+    // Release sem Hold não muda nada.
+    cache.Release({0x1, 8, 8, 0, 1});
+    Require(cache.Held({0x1, 8, 8, 0, 1}) == 0U, "release sem hold ignorado");
+    Require(!cache.Claim(content), "tomado: visto de novo");
+  }
+  {
+    // Decodificações recentes da render thread: outra textura do mesmo
+    // conteúdo (outro endereço ou sampler) neste quadro ou no seguinte reusa
+    // os mips (o cache entrega cada entrada uma vez só); as mais velhas saem
+    // e o teto em bytes vale (John, e5ae18ae).
+    PicaRecentDecodes recent(512U);
+    const PicaPredecodeKey a{0xA, 8, 8, 0, 1}, b{0xB, 8, 8, 0, 1}, c{0xC, 8, 8, 0, 1};
+    recent.NewFrame(10);
+    recent.Remember(a, DecodePicaTextureMips(0, 8, 8, 0, Pattern(256, 1)));
+    Require(recent.Find(a) != nullptr && recent.Find(b) == nullptr, "mesmo quadro: reusado");
+    recent.Remember(b, DecodePicaTextureMips(0, 8, 8, 0, Pattern(256, 2)));
+    recent.Remember(c, DecodePicaTextureMips(0, 8, 8, 0, Pattern(256, 3)));
+    Require(recent.Entries() == 2U && recent.Bytes() == 512U && recent.Find(c) == nullptr, "teto");
+    recent.NewFrame(11);
+    Require(recent.Find(b) != nullptr, "o quadro seguinte: ainda lá");
+    recent.NewFrame(12);
+    Require(recent.Find(b) != nullptr && recent.Find(a) == nullptr, "achado no 11 fica; a (quadro 10) saiu");
+    recent.NewFrame(14);
+    Require(recent.Entries() == 0U && recent.Bytes() == 0U, "tudo saiu");
+    recent.Remember(a, nullptr);
+    Require(recent.Entries() == 0U, "nulo não entra");
   }
   {
     // Teto de memória: os mais antigos saem primeiro e a conta fecha.

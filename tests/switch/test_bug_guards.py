@@ -1761,6 +1761,24 @@ GUARDS = [
           "CMake/oot3d/native_runtime.cmake",
           r'target_link_options\(oot3d_native_whole_aot INTERFACE\s+"-flto=\$\{OOT3D_WHOLE_AOT_GCC_LTO_JOBS\}"\s+'
           r'-fno-fast-math -ffp-contract=off'),
+    # --- 04/12: memória e pré-decodificação de textura do deko3d (John, 7e0d1c56/e5ae18ae, sem a tela dividida) ---
+    # Um dkMemBlockCreate por textura custava ~0,9 ms no console (54 num quadro = 46 ms); a eviction não
+    # esquecia o conteúdo no cache de pré-decodificação, então textura que saiu e voltou era decodificada
+    # na render thread (~6 ms cada).
+    Guard("deko3d: imagens de até 4 MiB vão para os blocos de 16 MiB compartilhados (PicaTextureArena), não um bloco cada",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_resources.cpp",
+          r'if \(size <= kArenaMaxImageBytes\) \{\s+auto place = mArena\.Allocate\(.*?'
+          r'mDevice->MakeBlock\(kArenaChunkBytes, DkMemBlockFlags_GpuCached \| DkMemBlockFlags_Image,',
+          "oot3d_deko3d_backend_tests (TestTextureArena)"),
+    Guard("deko3d: a eviction solta o conteúdo no cache de pré-decodificação (Release), que volta a ser decodificado adiantado",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_resources.cpp",
+          r'void PicaResources::Evict\(\) \{.*?ReleaseContent\(found->second\);\s+Destroy\(found->second\);',
+          "oot3d_pica_texture_predecode_tests (Hold/Release)"),
+    Guard("deko3d: a segunda textura do mesmo conteúdo no quadro reusa os mips (PicaRecentDecodes) antes do cache e da decodificação",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_resources.cpp",
+          r'auto decoded = mRecentDecodes\.Find\(content\);.*?SharedPicaPredecodeCache\(\);\s+'
+          r'decoded = predecoded\.Take\(content\);.*?mRecentDecodes\.Remember\(content, decoded\);',
+          "oot3d_pica_texture_predecode_tests (decodificações recentes)"),
 ]
 
 # Substituições nativas com VFP que custam mais que a tradução: precisam continuar
