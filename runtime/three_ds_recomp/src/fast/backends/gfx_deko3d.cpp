@@ -453,6 +453,17 @@ void GfxRenderingAPIDeko3d::LogPicaProgramCounters(const char* when) {
                 static_cast<unsigned long long>(resources.UniformBytes >> 10),
                 static_cast<unsigned long long>(resources.UniformReuses),
                 static_cast<unsigned long long>(resources.StreamFailures));
+    // Where texture images live (PicaTextureArena) and where their mips came from besides the plan worker
+    // (predecoded above). John, e5ae18ae.
+    Deko3d::Log("texture memory (%s): chunks=%llu (%llu MiB, %llu MiB used), own blocks=%llu; mips decoded on this "
+                "thread=%llu (content on the GPU under another key %llu), reused=%llu",
+                when, static_cast<unsigned long long>(resources.ArenaChunks),
+                static_cast<unsigned long long>(resources.ArenaChunkBytes >> 20),
+                static_cast<unsigned long long>(resources.ArenaUsedBytes >> 20),
+                static_cast<unsigned long long>(resources.OwnBlockImages),
+                static_cast<unsigned long long>(resources.TexturesDecoded),
+                static_cast<unsigned long long>(resources.TexturesDecodedHeld),
+                static_cast<unsigned long long>(resources.TexturesDecodeReused));
     const auto& targets = mTargets.Stats();
     Deko3d::Log("pica calls (%s): draws=%llu transfers=%llu presents=%llu fills=%llu clears=%llu resets=%llu "
                 "completions queued=%llu taken=%llu",
