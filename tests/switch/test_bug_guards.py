@@ -28,6 +28,28 @@ class Guard:
 
 
 GUARDS = [
+    # --- 04/12: onde a thread do jogo do MM3D está nos picos de lógica (> 33,3 ms) ---
+    # Port do diagnóstico de travadas do John (f548fec1): o watchdog amostra PC/LR/cadeia/etapa da
+    # thread do jogo (e da render ocupada) parada e grava um bloco por travada em logs/stalls.txt.
+    # No MM3D os picos são de 50 a 150 ms (hitches.txt, cause=logica), abaixo dos 150 ms da política
+    # do John: a política dos picos (olha e amostra a cada 10 ms a partir de 40 ms) só existe com
+    # config/stall_samples. Sem o arquivo o watchdog segue acordando a cada 100 ms como antes, e
+    # nada roda no quadro normal. A parte de "host stall" do John (game log, SariaUI, uiSplit) não
+    # existe neste código e ficou fora.
+    Guard("MM3D picos: travadas curtas só com config/stall_samples; sem ele o watchdog segue em fatias de 100 ms",
+          "tools/oot3d/native_game_runtime/oot3d_hang_watchdog.cpp",
+          r'kStallSamplesPath = TRIAEVUM_SWITCH_SD_ROOT "/config/stall_samples";.*?'
+          r'const uint64_t sliceMs =\s*gShortStallsOn \? gShortStallPolicy\.ObserveEveryMilliseconds : 100U;.*?'
+          r'if \(gShortStallsOn\) ObserveShortStalls\(',
+          "oot3d_hang_watchdog_tests (TestShortStallConfig, TestShortStallsCatchMm3dSpikes)"),
+    Guard("MM3D picos: logs/stalls.txt na pasta do produto, com teto de blocos por execução",
+          "tools/oot3d/native_game_runtime/oot3d_hang_watchdog.cpp",
+          r'kStallsPath = TRIAEVUM_SWITCH_SD_DIR "/logs/stalls\.txt";.*?'
+          r'gStallReports\.load\(std::memory_order_relaxed\) >= kMaximumStallReports',
+          "oot3d_hang_watchdog_tests (TestShortStalls)"),
+    Guard("MM3D picos: o perf.txt diz quantos blocos foram para o stalls.txt",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_frame.cpp",
+          r'" stall_reports=" << Oot3dNativeGame::HangWatch::StallReportsWritten\(\)'),
     # --- 27/11: minimapa do MM3D pequeno no console ---
     # O minimapa da tela única (dekui: minimap_scale 0,36 x escala do HUD 1,21) é do mesmo tamanho do
     # Moonfall Curse do upstream (mesmo código); nos prints ele "sumia" porque o save não tinha o mapa.
