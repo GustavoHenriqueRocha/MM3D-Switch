@@ -15,10 +15,13 @@ runtime/three_ds_recomp/include/fast/backends/gfx_deko3d_shader_pack.h.
 
   tools/oot3d/deko3d_shader_pack.py --src shadercache --glsl logs/deko3d_shaders \\
       --pack deko3d.pack -o deko3d.pack [--uam /opt/devkitpro/tools/bin/uam] [-j 8]
+--sem-luz-morta: fragment com iluminação que nenhum estágio do combinador lê é compilado sem ela (a chave
+continua a do texto original, a que o jogo procura) e substitui a entrada que já estava no pacote.
 """
 import argparse
 import concurrent.futures
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -41,6 +44,38 @@ def shader_text_key(stage: int, text: bytes) -> int:
         value ^= byte
         value = (value * 1099511628211) & 0xFFFFFFFFFFFFFFFF
     return value
+
+
+# Iluminação por fragmento do gerador (oot3d_native_pica_fragment_lighting_gen.cpp): o trecho vai da soma
+# difusa até o ponto de extensão; depois dele, o combinador só a vê por primary/secondary_fragment_color.
+LIGHTING_START = b"    precise vec4 pica_diffuse_sum"
+LIGHTING_END = b"    // OOT3D_PICA_LIGHTING_EXTENSION_POINT"
+LIGHTING_LOOP = b"for (uint slot = 0u; slot < lp.control.x"
+# Nomes declarados no trecho: se a cauda usar algum, o trecho fica.
+LIGHTING_NAMES = (b"primary_fragment_color", b"secondary_fragment_color", b"pica_diffuse_sum",
+                  b"pica_specular_sum", b"pica_surface_normal", b"pica_surface_tangent", b"pica_shadow_factor",
+                  b"pica_normal_quaternion", b"pica_lighting_normal", b"pica_lighting_tangent",
+                  b"pica_normalized_view", b"lp.")
+
+
+def strip_dead_lighting(text: bytes) -> bytes:
+    """O texto sem a iluminação quando o resto do shader não a lê; senão, o próprio texto.
+    O uam não corta esse trecho sozinho (07/12, MM3D)."""
+    start = text.find(LIGHTING_START)
+    end = text.find(LIGHTING_END)
+    if start < 0 or end < start or LIGHTING_LOOP not in text[start:end]:
+        return text
+    tail = text[end + len(LIGHTING_END):]
+    if any(name in tail for name in LIGHTING_NAMES):
+        return text
+    if re.search(rb"\b(normal|tangent)\b", tail):
+        return text
+    return text[:start] + text[end:]
+
+
+def fragment_entry(text: bytes, strip: bool):
+    """(chave do texto original, texto que o uam compila)."""
+    return shader_text_key(FRAGMENT, text), strip_dead_lighting(text) if strip else text
 
 
 def read_pgs1(path: Path):
@@ -105,6 +140,8 @@ def main() -> int:
     parser.add_argument("-o", "--output", type=Path)
     parser.add_argument("--uam", default="/opt/devkitpro/tools/bin/uam")
     parser.add_argument("-j", "--jobs", type=int, default=min(8, os.cpu_count() or 1))
+    parser.add_argument("--sem-luz-morta", action="store_true",
+                        help="compila os fragment sem a iluminação que o combinador não lê")
     parser.add_argument("--selftest", action="store_true", help="confere a chave com o valor do teste C++")
     args = parser.parse_args()
 
@@ -141,6 +178,16 @@ def main() -> int:
                 print(f"aviso: {path}: chave do nome difere do texto ({key:016x})", file=sys.stderr)
             texts[key] = (stage, text)
     pending = {key: value for key, value in texts.items() if key not in entries}
+    if args.sem_luz_morta:
+        stripped = 0
+        for key, (stage, text) in texts.items():
+            if stage != FRAGMENT:
+                continue
+            _, compiled = fragment_entry(text, strip=True)
+            if compiled is not text:
+                pending[key] = (stage, compiled)
+                stripped += 1
+        print(f"sem luz morta: {stripped} fragment recompilados sem a iluminação")
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
         futures = {pool.submit(compile_stage, args.uam, stage, text): (key, stage)
