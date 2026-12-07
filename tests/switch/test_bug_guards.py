@@ -65,6 +65,12 @@ GUARDS = [
           r'"--mm3d-single-screen is MM3D-only"\);\s+mm3dSingleScreen = std::make_shared<Oot3dNativeGame::Mm3dWindowSession>\(.*?'
           r'ReadMm3dMinimapSize\(\)\}\);',
           "oot3d_mm3d_window_session_tests"),
+    Guard("MM3D: o limitador (begin/decisão/commit, upstream b8e9006c) é gancho e passa pela política a 30",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'if \(dispatch\.Pacing != nullptr\) dispatch\.Pacing->Observe\(pc, state, memory\);.*?'
+          r'Mm3dWindowSession::PacingHookPcs\(\);\s+blockEntryHooks\.insert\(.*?'
+          r'&mm3dSingleScreen->FramePacing\(\)\}\);',
+          "oot3d_mm3d_window_session_tests"),
     Guard("MM3D: sem config/minimap_scale o minimapa fica 1,5x o do dekui/upstream (pedido do Gustavo, 27/11)",
           "titles/mm3d/adapter/mm3d_minimap_size.h",
           r'inline constexpr float kMm3dDefaultMinimapSize = 1\.5f;',

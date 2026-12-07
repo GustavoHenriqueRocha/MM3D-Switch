@@ -10,6 +10,7 @@
 // sem iluminação, câmera de foto, gameplay e ferramentas de desenvolvedor.
 #pragma once
 
+#include "mm3d_frame_pacing.h"
 #include "mm3d_guest_calls.h"
 #include "mm3d_guest_patches.h"
 #include "mm3d_minimap_size.h"
@@ -17,6 +18,7 @@
 #include "mm3d_single_screen.h"
 #include "mm3d_ui_composition.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -53,6 +55,7 @@ class Mm3dWindowSession {
         std::size_t DataPatches = 0;
         bool SettingsLoaded = true;  // false: o arquivo dado não leu, valem os padrões
         bool FrustumBuilder = false; // a primeira palavra do 0x00122FE8 confere
+        bool FramePacing = false;    // guardas e provas do limitador (mm3d_frame_pacing.h) conferem
     };
     // Instala o callback de função nativa do processo (NativeA32Process::SetNativeFunctionCallback).
     using InstallCallback = std::function<void(oot3d::recomp::a32::NativeFunctionCallback, void*,
@@ -71,6 +74,11 @@ class Mm3dWindowSession {
     // Sentinelas de host (fora do código do guest), ordenadas: com os sítios
     // compilados nos blocos (apply_title_sites.py), só elas ficam no despachante.
     std::vector<std::uint32_t> HostPcs() const;
+    // Limitador do jogo (begin, decisão, commit): ganchos de entrada de bloco da janela,
+    // que os repassa a FramePacing().Observe. Já são início de bloco no whole-AOT.
+    static constexpr std::array<std::uint32_t, 3> PacingHookPcs() noexcept {
+        return {Mm3dTiming::Sites[2].Pc, Mm3dTiming::Sites[3].Pc, Mm3dTiming::Sites[4].Pc};
+    }
     // Depois de montar a imagem. registry nulo = sem conferência de bloco (teste).
     MountReport ImageMounted(oot3d::recomp::a32::MemoryBus& memory,
                              const oot3d::recomp::a32::Registry* registry,
@@ -87,6 +95,9 @@ class Mm3dWindowSession {
     // GlobalContext que o Restoration viu no último quadro em Play (0 fora).
     std::uint32_t PlayState() const noexcept { return mRestoration.PlayState(); }
     bool FileSelectSeen() const noexcept { return mRestoration.FileSelectSeen(); }
+    // Limitador nativo a 30 pela política compartilhada (upstream b8e9006c); só observa e
+    // limita depois de ImageMounted conferir as guardas.
+    Mm3dTiming::FramePacing& FramePacing() noexcept { return mFramePacing; }
 
   private:
     bool mSettingsLoaded = true;
@@ -96,6 +107,7 @@ class Mm3dWindowSession {
     Mm3dRestorationPort mRestoration;
     Mm3dGuestPatches mPatches;
     Mm3dUiCompositionTracker mUiComposition;
+    Mm3dTiming::FramePacing mFramePacing;
 };
 
 } // namespace Oot3dNativeGame

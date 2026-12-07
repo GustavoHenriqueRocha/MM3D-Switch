@@ -167,6 +167,7 @@ struct Mm3dBlockEntryDispatch {
   Oot3dNativeGame::FrameBoundaryProvider *FrameBoundary = nullptr;
   Oot3dNativeGame::Mm3dUiCompositionTracker *Ui = nullptr;
   NativeWidescreenProjectionState *Projection = nullptr;
+  Oot3dNativeGame::Mm3dTiming::FramePacing *Pacing = nullptr;
 };
 
 namespace {
@@ -211,6 +212,7 @@ void ObserveMm3dSingleScreenBlock(uint32_t pc,
   if (dispatch.FrameBoundary != nullptr)
     dispatch.FrameBoundary->ObserveGuestBlock(pc);
   dispatch.Ui->ObserveBlockEntry(pc, state, memory);
+  if (dispatch.Pacing != nullptr) dispatch.Pacing->Observe(pc, state, memory);
   if (pc == dispatch.Projection->Projection.PerspectiveFrustumEntry)
     ObservePerspectiveFrustumEntry(pc, state, *dispatch.Projection);
   // Sítio do dekui/Restoration dentro de uma função compilada: o whole-AOT
@@ -1058,6 +1060,9 @@ void NativeA32WindowSession::Setup() {
     const auto uiHooks = Oot3dNativeGame::Mm3dUiCompositionTracker::HookPcs();
     blockEntryHooks.insert(blockEntryHooks.end(), uiHooks.begin(), uiHooks.end());
     blockEntryHooks.push_back(Oot3dNativeGame::kMm3dMtx44Frustum);
+    // Limitador (begin/decisão/commit, upstream b8e9006c): início de bloco no whole-AOT.
+    const auto pacingHooks = Oot3dNativeGame::Mm3dWindowSession::PacingHookPcs();
+    blockEntryHooks.insert(blockEntryHooks.end(), pacingHooks.begin(), pacingHooks.end());
     std::sort(blockEntryHooks.begin(), blockEntryHooks.end());
     blockEntryHooks.erase(std::unique(blockEntryHooks.begin(), blockEntryHooks.end()),
                           blockEntryHooks.end());
@@ -1141,7 +1146,8 @@ void NativeA32WindowSession::Setup() {
     mm3dBlockDispatch = std::make_shared<Mm3dBlockEntryDispatch>(
         Mm3dBlockEntryDispatch{frameBoundaryProvider.get(),
                                &mm3dSingleScreen->UiComposition(),
-                               &widescreenProjection});
+                               &widescreenProjection,
+                               &mm3dSingleScreen->FramePacing()});
     blockEntryPolicy = &ObserveMm3dSingleScreenBlock;
     blockEntryPolicyUser = mm3dBlockDispatch.get();
   }

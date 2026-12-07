@@ -72,6 +72,10 @@ Mm3dWindowSession::MountReport Mm3dWindowSession::ImageMounted(
         else if (!site.Prepared) ++report.PreparedOff;
     }
     install(&Mm3dGuestPatches::Execute, &mPatches, mPatches.EnabledPcs());
+    // Registro vazio (whole-AOT): os blocos estão no C++ gerado, como nos sítios.
+    report.FramePacing = mFramePacing.Verify(memory, [registry](std::uint32_t pc) {
+        return registry == nullptr || oot3d::recomp::a32::FindBlock(*registry, pc) != nullptr;
+    });
     std::uint32_t frustumWord = 0;
     report.FrustumBuilder = memory.Read32(kMm3dMtx44Frustum, &frustumWord) &&
                             frustumWord == kMm3dMtx44FrustumFirstWord;
@@ -82,16 +86,17 @@ void Mm3dWindowSession::StateRestored() {
     mSingleScreen.ResetHostState();
     mPatches.ResetPending();
     mUiComposition.Reset();
+    mFramePacing.Reset();
 }
 
 std::string Mm3dWindowSession::Describe(const MountReport& report) {
-    char line[256];
+    char line[320];
     std::snprintf(line, sizeof(line),
                   "TRIAEVUM_MM3D_SINGLE_SCREEN sitios=%zu ligados=%zu guarda_diferente=%zu sem_bloco=%zu "
-                  "sem_troca=%zu data_patches=%zu configuracoes=%s frustum=%s",
+                  "sem_troca=%zu data_patches=%zu configuracoes=%s frustum=%s limitador=%s",
                   report.Sites, report.Enabled, report.GuardMismatch, report.MissingBlock, report.PreparedOff,
                   report.DataPatches, report.SettingsLoaded ? "ok" : "ilegiveis(padroes)",
-                  report.FrustumBuilder ? "ok" : "ausente");
+                  report.FrustumBuilder ? "ok" : "ausente", report.FramePacing ? "ok" : "desligado");
     return line;
 }
 

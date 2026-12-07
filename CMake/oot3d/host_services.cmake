@@ -353,8 +353,9 @@ add_library(oot3d_mm3d_single_screen STATIC EXCLUDE_FROM_ALL
     titles/mm3d/adapter/mm3d_single_screen.cpp
     titles/mm3d/adapter/mm3d_ui_composition.cpp
     titles/mm3d/adapter/mm3d_window_session.cpp)
+# oot3d_native_game_runtime: a política de frame rate do limitador (mm3d_frame_pacing.h).
 target_link_libraries(oot3d_mm3d_single_screen PUBLIC oot3d_mm3d_restoration
-    oot3d_native_pica_frontend)
+    oot3d_native_pica_frontend oot3d_native_game_runtime)
 oot3d_target_defaults(oot3d_mm3d_single_screen FOLDER Tools)
 add_executable(oot3d_mm3d_single_screen_tests EXCLUDE_FROM_ALL
     titles/mm3d/adapter/mm3d_single_screen_tests.cpp)

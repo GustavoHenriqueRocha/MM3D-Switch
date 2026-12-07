@@ -26,9 +26,9 @@
 #include "fast/switch_sd_root.h"
 #if defined(TRIAEVUM_DEVELOPER_TOOLS) && defined(TRIAEVUM_SWITCH_PRODUCT_MM3D)
 #include "mm3d_dev_warp.h"
+#endif
 #if defined(TRIAEVUM_MM3D_SINGLE_SCREEN)
 #include "mm3d_window_session.h"
-#endif
 #endif
 #if defined(__SWITCH__)
 namespace Fast {
@@ -1442,6 +1442,23 @@ bool NativeA32WindowSession::RunFrame() {
              << " hang_reports=" << Oot3dNativeGame::HangWatch::ReportsWritten()
              // Blocos em logs/stalls.txt (config/stall_samples; John, f548fec1).
              << " stall_reports=" << Oot3dNativeGame::HangWatch::StallReportsWritten();
+#if defined(TRIAEVUM_MM3D_SINGLE_SCREEN) && !defined(OOT3D_WHOLE_AOT_PRODUCT_MODE)
+        // Limitador do MM3D (upstream b8e9006c), acumulado na sessão: quadros, decisões e
+        // commits vistos, escritas, recusas, sem par, e saídas fora do 30 (deve ficar 0).
+        if (mm3dSingleScreen != nullptr) {
+          const auto &pacing = mm3dSingleScreen->FramePacing();
+          const auto &stats = pacing.Stats();
+          perf << " mm3d_pacing=" << (pacing.Verified() ? 1 : 0)
+               << " pacing_frames=" << stats.FramePacingFramesObserved
+               << " pacing_decisions=" << stats.FramePacingDecisionsObserved
+               << " pacing_commits=" << stats.FramePacingCommitsObserved
+               << " pacing_writes=" << stats.FramePacingWrites + stats.FramePacingDeadlineWrites
+               << " pacing_rejected=" << pacing.Rejected
+               << " pacing_unpaired=" << pacing.Unpaired
+               << " pacing_out=" << pacing.OutputSamples
+               << " pacing_violations=" << pacing.OutputViolations;
+        }
+#endif
 #if defined(__SWITCH__)
         // Guard pages (config/guard_alloc): blocks made, live, quarantined.
         if (const auto guard = Oot3dNativeGame::GuardAlloc::CurrentStats(); guard.Enabled) {
