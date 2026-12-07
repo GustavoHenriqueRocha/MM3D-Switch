@@ -98,6 +98,17 @@ Pergunta do Gustavo: o OoT3D é muito mais leve; tem algo que não estamos vendo
 - **Próximo:** achar quais programas de fragmento pesam (custo por programa × pixels) e o que a iluminação gera
   no GLSL do pack. É lá que está o corte, não no número de draws.
 
+### Iluminação morta: sem ganho (07/12, 16:36)
+
+- 92% dos fragments do MM3D têm iluminação por fragmento (OoT3D: 6%); em 9097 deles nenhum estágio do combinador lê
+  a luz, e o uam não corta o trecho (amostra de 60: 4945 → 2365 bytes de Maxwell).
+- Pacote v10 (`deko3d_shader_pack.py --sem-luz-morta`, f0db96c3; `~/oot3d-work/conv/mm3d-pack-v10`, 213 MB, 0
+  falhas), tour em 3x fixo com `gpu_timing` (`bench/mm3d-luz-pesadas`): **GPU 24,23 ms contra 24,28**, áreas
+  dentro de ±2–4 ms do diag. O pacote foi usado (42134 estágios, `missing=0`). Esses shaders cobrem poucos pixels.
+- O pacote v10 fica no SD (não piora e tira trabalho inútil); o v9 está como `deko3d.v9.pack`.
+- Próximo: experimento só de medida com o laço de luzes removido de todos os fragments iluminados
+  (`~/oot3d-work/luz-zero/luz_zero.py`), para saber quanto da GPU é iluminação.
+
 ## Decisão
 
 - Limitador: fica (branch mm3d-pacing). Antes de dar a etapa 1 por passada, explicar a violação da abertura.
