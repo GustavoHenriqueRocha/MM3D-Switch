@@ -109,6 +109,27 @@ Pergunta do Gustavo: o OoT3D é muito mais leve; tem algo que não estamos vendo
 - Próximo: experimento só de medida com o laço de luzes removido de todos os fragments iluminados
   (`~/oot3d-work/luz-zero/luz_zero.py`), para saber quanto da GPU é iluminação.
 
+### Quanto da GPU é o laço de luzes (07/12, 16:54; experimento, imagem errada de propósito)
+
+- Pacote v10 com o laço `for (uint slot ...)` removido dos 38642 fragments iluminados (`~/oot3d-work/luz-zero/`,
+  compilado no Ryzen, 0 falhas; a luz vira só o ambiente). Tour a 3x fixo com `gpu_timing`
+  (`bench/mm3d-luzzero-pesadas`, 51/51, `missing=0`). Depois o SD voltou ao v10, com DRS ligada.
+
+| área | GPU v10 | sem o laço |
+|---|---|---|
+| Ancient Castle of Ikana | 29,22 | 17,76 |
+| Snowhead Temple | 21,14 | 11,62 |
+| Romani Ranch | 23,63 | 15,64 |
+| Pinnacle Rock | 34,44 | 28,27 |
+| média das 12 | 24,23 | 17,76 (−6,5 ms, 27%) |
+
+- **O laço de luzes custa 6,5 ms em média (até 11,5 em Ancient Castle).** É o maior pedaço isolado, mas não o
+  todo: sem ele o MM3D ainda gasta 17,8 ms contra 8,7 do OoT3D. Pinnacle Rock cai pouco (−6,2): lá o peso é
+  outro (água e cópias de framebuffer).
+- Guest 22,61 ms, perdidas 7,5 (o guest não muda: o ganho é só de GPU).
+- Próximo corte real: iluminação especializada no gerador (laço desenrolado pelo número de luzes, flags e
+  LUTs resolvidas na geração, sem `precise` onde o PICA não exige). Teto de ganho: os 6,5 ms acima.
+
 ## Decisão
 
 - Limitador: fica (branch mm3d-pacing). Antes de dar a etapa 1 por passada, explicar a violação da abertura.
