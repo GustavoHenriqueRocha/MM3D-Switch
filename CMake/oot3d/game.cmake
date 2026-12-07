@@ -40,6 +40,7 @@ add_executable(oot3d_native_game_runtime_tests EXCLUDE_FROM_ALL
     tools/oot3d/native_game_runtime/oot3d_native_skel_anime_tests.cpp
 )
 target_link_libraries(oot3d_native_game_runtime_tests PRIVATE oot3d_native_game_runtime)
+target_include_directories(oot3d_native_game_runtime_tests PRIVATE runtime/three_ds_recomp/include)
 oot3d_target_defaults(oot3d_native_game_runtime_tests FOLDER Tests)
 
 # Clock verification must also work without the optional legacy cutscene host.
