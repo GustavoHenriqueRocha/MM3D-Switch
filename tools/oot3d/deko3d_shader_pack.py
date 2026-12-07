@@ -17,6 +17,8 @@ runtime/three_ds_recomp/include/fast/backends/gfx_deko3d_shader_pack.h.
       --pack deko3d.pack -o deko3d.pack [--uam /opt/devkitpro/tools/bin/uam] [-j 8]
 --sem-luz-morta: fragment com iluminação que nenhum estágio do combinador lê é compilado sem ela (a chave
 continua a do texto original, a que o jogo procura) e substitui a entrada que já estava no pacote.
+--luz-desenrolada: o laço de luzes do programa especializado vira uma cópia por luz, com `slot` constante; as
+mesmas operações `precise`, na mesma ordem, então o resultado não muda. Também substitui a entrada antiga.
 """
 import argparse
 import concurrent.futures
@@ -58,6 +60,29 @@ LIGHTING_NAMES = (b"primary_fragment_color", b"secondary_fragment_color", b"pica
                   b"pica_normalized_view", b"lp.")
 
 
+LIGHTING_LOOP_LINE = b"    for (uint slot = 0u; slot < lp.control.x; ++slot) {\n"
+LIGHTING_LOOP_CLOSE = b"\n    }\n"
+CONSTANT_PROGRAM = re.compile(rb"const PicaLightingProgram pica_lighting_constant_program = "
+                              rb"PicaLightingProgram\(uvec4\((\d+)u")
+
+
+def unroll_lighting(text: bytes) -> bytes:
+    """O laço de luzes do programa constante desenrolado; senão, o próprio texto.
+    O uam não desenrola sozinho, e o laço custa 6,5 ms de GPU por passo no MM3D (07/12)."""
+    count = CONSTANT_PROGRAM.search(text)
+    start = text.find(LIGHTING_LOOP_LINE)
+    if count is None or start < 0 or b"lp = pica_lighting_constant_program;" not in text[:start]:
+        return text
+    body_start = start + len(LIGHTING_LOOP_LINE)
+    end = text.find(LIGHTING_LOOP_CLOSE, body_start)
+    if end < 0:
+        return text
+    body = text[body_start:end + 1]
+    copies = b"".join(b"    {\n        const uint slot = %du;\n" % slot + body + b"    }\n"
+                      for slot in range(int(count.group(1))))
+    return text[:start] + copies + text[end + len(LIGHTING_LOOP_CLOSE):]
+
+
 def strip_dead_lighting(text: bytes) -> bytes:
     """O texto sem a iluminação quando o resto do shader não a lê; senão, o próprio texto.
     O uam não corta esse trecho sozinho (07/12, MM3D)."""
@@ -73,9 +98,12 @@ def strip_dead_lighting(text: bytes) -> bytes:
     return text[:start] + text[end:]
 
 
-def fragment_entry(text: bytes, strip: bool):
+def fragment_entry(text: bytes, strip: bool, unroll: bool = False):
     """(chave do texto original, texto que o uam compila)."""
-    return shader_text_key(FRAGMENT, text), strip_dead_lighting(text) if strip else text
+    compiled = strip_dead_lighting(text) if strip else text
+    if unroll and compiled is text:
+        compiled = unroll_lighting(text)
+    return shader_text_key(FRAGMENT, text), compiled
 
 
 def read_pgs1(path: Path):
@@ -142,6 +170,8 @@ def main() -> int:
     parser.add_argument("-j", "--jobs", type=int, default=min(8, os.cpu_count() or 1))
     parser.add_argument("--sem-luz-morta", action="store_true",
                         help="compila os fragment sem a iluminação que o combinador não lê")
+    parser.add_argument("--luz-desenrolada", action="store_true",
+                        help="compila os fragment com o laço de luzes desenrolado")
     parser.add_argument("--selftest", action="store_true", help="confere a chave com o valor do teste C++")
     args = parser.parse_args()
 
@@ -178,16 +208,17 @@ def main() -> int:
                 print(f"aviso: {path}: chave do nome difere do texto ({key:016x})", file=sys.stderr)
             texts[key] = (stage, text)
     pending = {key: value for key, value in texts.items() if key not in entries}
-    if args.sem_luz_morta:
-        stripped = 0
+    if args.sem_luz_morta or args.luz_desenrolada:
+        changed = 0
         for key, (stage, text) in texts.items():
             if stage != FRAGMENT:
                 continue
-            _, compiled = fragment_entry(text, strip=True)
+            _, compiled = fragment_entry(text, strip=args.sem_luz_morta, unroll=args.luz_desenrolada)
             if compiled is not text:
                 pending[key] = (stage, compiled)
-                stripped += 1
-        print(f"sem luz morta: {stripped} fragment recompilados sem a iluminação")
+                changed += 1
+        print(f"iluminação: {changed} fragment recompilados (sem luz morta={args.sem_luz_morta}, "
+              f"desenrolada={args.luz_desenrolada})")
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
         futures = {pool.submit(compile_stage, args.uam, stage, text): (key, stage)
