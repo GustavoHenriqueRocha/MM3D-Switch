@@ -24,6 +24,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace Oot3dNativeGame::HangWatch {
 
@@ -241,6 +242,63 @@ class StallTracker {
     uint64_t mProgressAtReport[static_cast<size_t>(Thread::Count)] = {};
 };
 
+// ---- travadas curtas (logs/stalls.txt; política pura, testada no host) ------
+//
+// Port do diagnóstico do John (f548fec1). Quadros presos por uma fração de
+// segundo ficam abaixo dos 3 s do hang.txt. Com config/stall_samples no SD o
+// watchdog também olha a cada ObserveEveryMilliseconds; uma thread vigiada
+// (jogo, ou render fora do ocioso) sem progresso há SampleAfterMilliseconds é
+// amostrada (PC, LR, cadeia de retorno, etapa) a cada SampleEveryMilliseconds
+// enquanto não anda, SamplesMax no máximo. Quando ela volta a andar, as
+// amostras vão para logs/stalls.txt num bloco (offsets "+0x" com addr2line).
+// Sem o arquivo nada disso roda (o watchdog segue em fatias de 100 ms).
+struct ShortStallPolicy {
+    uint64_t SampleAfterMilliseconds = 150U;
+    uint64_t SampleEveryMilliseconds = 100U;
+    uint32_t SamplesMax = 12U;
+    // Uma observação tão longe da anterior (sleep do console, watchdog sem
+    // CPU): o que foi juntado cai.
+    uint64_t GapMilliseconds = 1000U;
+    // Período das olhadas do watchdog.
+    uint64_t ObserveEveryMilliseconds = 50U;
+};
+inline constexpr uint32_t kShortStallSamplesMax = 12U;
+
+// config/stall_samples: a política dos picos do MM3D (quadro de 33,3 ms; os
+// de lógica dão 50 a 150 ms no hitches.txt, abaixo dos 150 ms acima). Olha e
+// amostra a cada 10 ms a partir de 40 ms sem progresso; um número no arquivo
+// (20 a 1000) troca os 40 ms, qualquer outra coisa fica no padrão.
+inline constexpr uint64_t kStallSamplesDefaultMilliseconds = 40U;
+ShortStallPolicy ShortStallPolicyFromConfig(std::string_view text) noexcept;
+
+class ShortStallTracker {
+  public:
+    enum class Action : uint8_t { None, Sample, Ended };
+
+    explicit ShortStallTracker(ShortStallPolicy policy = {}) noexcept : mPolicy(policy) {}
+    // Uma olhada numa thread: `watched` falso (sem slot, render ociosa) ou
+    // `active` falso (fora de foco) não encerra nada e descarta as amostras.
+    // Sample: tire uma agora. Ended: as amostras tiradas são de uma travada
+    // de StallMilliseconds que acabou (o progresso andou).
+    Action Observe(uint64_t nowMilliseconds, bool active, bool watched, uint64_t progress) noexcept;
+    [[nodiscard]] uint64_t StallMilliseconds() const noexcept { return mStallMilliseconds; }
+    [[nodiscard]] uint32_t Samples() const noexcept { return mSamples; }
+    // Progresso da thread durante a travada amostrada (thread do jogo: o
+    // quadro de host, ~host_frames do perf.txt).
+    [[nodiscard]] uint64_t StallProgress() const noexcept { return mStallProgress; }
+
+  private:
+    ShortStallPolicy mPolicy;
+    bool mStarted = false;
+    uint64_t mLastObservation = 0U;
+    uint64_t mLastProgress = 0U;
+    uint64_t mLastChange = 0U;
+    uint64_t mLastSample = 0U;
+    uint64_t mStallMilliseconds = 0U;
+    uint64_t mStallProgress = 0U;
+    uint32_t mSamples = 0U;
+};
+
 // ---- ciclo de vida (Switch; no host não faz nada) ---------------------------
 
 // Informação extra no relatório (contadores de sync da sessão). Chamada pela
@@ -254,6 +312,9 @@ void Stop() noexcept;
 [[nodiscard]] bool Running() noexcept;
 // Relatórios gravados nesta execução (travamentos + eventos).
 [[nodiscard]] uint32_t ReportsWritten() noexcept;
+// Blocos de travada curta gravados em logs/stalls.txt nesta execução
+// (0 sem config/stall_samples).
+[[nodiscard]] uint32_t StallReportsWritten() noexcept;
 // Grava já um relatório com `title`, `details` e o estado de todas as
 // threads (heap corrompido achado pela varredura, por exemplo). Pode ser
 // chamado de qualquer thread; a que chama não é pausada.

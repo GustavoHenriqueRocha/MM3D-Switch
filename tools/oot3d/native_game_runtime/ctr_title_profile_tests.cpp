@@ -69,10 +69,13 @@ void TestSelection() {
                 mm3d.GuestFrameBoundary->Pacing[2].Pc == 0x00124F7CU,
             "PCs do MM3D: GameState_Update 0x106750, limitador 0x124EC0/0x124F6C/0x124F7C");
     // Nada preso a endereço do OoT3D no MM3D.
-    Require(!mm3d.ManualCompiledFunctions && !mm3d.GuestOverrides &&
+    Require(!mm3d.ManualCompiledFunctions &&
                 !mm3d.MasterQuestUnlock && !mm3d.Oot3dGuestHooks &&
                 !mm3d.TopScreenUi && !mm3d.SwitchConsoleMotion,
-            "MM3D herda do genérico: sem ganchos, núcleos, overrides, MQ, TopScreen nem giroscópio");
+            "MM3D herda do genérico: sem ganchos, núcleos, MQ, TopScreen nem giroscópio");
+    // As substituições nativas do MM3D (guest_overrides_mm3d.json) ficam
+    // ligadas: o C++ dele só tem os prólogos dos PCs do MM3D.
+    Require(mm3d.GuestOverrides, "MM3D liga as substituições nativas dele");
     Require(mm3d.StubUnknownServices && mm3d.KernelWaitTimeouts,
             "MM3D herda do genérico: serviços stub e timeouts do kernel");
 

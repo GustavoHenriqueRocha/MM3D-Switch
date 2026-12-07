@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -288,6 +289,29 @@ struct NativeA32CtrHostConfig {
 // overflowing for any 64-bit tick count.
 uint64_t CtrTicksToMicroseconds(uint64_t ticks);
 
+// What the guest asked the system software keyboard for: the fields of the
+// SoftwareKeyboardConfig (Azahar applets/swkbd.h) a real keyboard shows.
+struct SoftwareKeyboardRequest {
+    uint32_t Type = 0;        // Normal, QWERTY, NumPad, Western
+    uint32_t Buttons = 1;     // 1 to 3 buttons, 0 = none
+    uint32_t ValidInput = 0;  // AnyInput, NotEmpty, NotEmptyNotBlank, NotBlank, FixedLength
+    uint16_t MaxTextLength = 0;
+    std::array<std::u16string, 3> ButtonText;  // left to right; empty = system text
+    std::u16string HintText;
+    std::u16string InitialText;
+};
+
+// The keyboard's answer: the text, or a cancel (the leftmost button).
+struct SoftwareKeyboardAnswer {
+    bool Confirmed = true;
+    std::u16string Text;
+};
+
+// Shows a keyboard; nullopt when none can open (the host then confirms its
+// own text, "Link" by default).
+using SoftwareKeyboardFrontend =
+    std::function<std::optional<SoftwareKeyboardAnswer>(const SoftwareKeyboardRequest&)>;
+
 class NativeA32CtrHostServices final : public NativeA32HostServices {
   public:
     static constexpr uint64_t DspAudioFrameTicks = 160ULL * 4096ULL * 2ULL;
@@ -340,6 +364,9 @@ class NativeA32CtrHostServices final : public NativeA32HostServices {
     void SetIrExtraHidAttached(bool attached) noexcept;
     // The text the system software keyboard returns (a new file's name).
     void SetSoftwareKeyboardText(std::u16string text);
+    // A real keyboard for that name (the console's); without one, or when it
+    // cannot open, the keyboard confirms the text above.
+    void SetSoftwareKeyboardFrontend(SoftwareKeyboardFrontend frontend);
     // Puts the Circle Pad Pro input reports due by the current tick into the
     // ir:USER receive buffer; true when the receive event was signalled.
     bool AdvanceIrToCurrentTick(NativeA32Memory& memory,
@@ -689,6 +716,7 @@ class NativeA32CtrHostServices final : public NativeA32HostServices {
     // Texto que o teclado de software do sistema devolve (nome do arquivo novo
     // no MM3D); "Link" por padrão, TRIAEVUM_SWKBD_TEXT na janela.
     std::u16string mSoftwareKeyboardText = u"Link";
+    SoftwareKeyboardFrontend mSoftwareKeyboardFrontend;
     uint32_t mAptScreenCapPostPermission = 0;
     std::vector<uint8_t> mDspComponent;
     uint16_t mDspProgramMask = 0;

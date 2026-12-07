@@ -1,0 +1,10 @@
+{
+  "format": "oot3d_guest_overrides_v1",
+  "description": "Substituicoes nativas do MM3D (code.bin EUR v1.1, program id 0x0004000000125600): mesmo contrato de guest_overrides.json (oot3d_native_guest_overrides.h), ligadas no C++ do MM3D com apply_guest_overrides.py --manifest guest_overrides_mm3d.json e provadas com run_guest_override_equivalence.py --title mm3d. Amostras: perfil guest do tour de 25/11 (bench/mm3d-perfil-tour/guest_profile.txt, 4726 quadros medidos, 1785 MHz); ms_por_quadro e o tempo bruto do perfil (inclui a sobrecarga de ~80-180 ns por entrada de bloco). Cada funcao foi conferida na desmontagem do code.bin (docs/pesquisas/2026-12-02-mm3d-natives.md).",
+  "overrides": [
+    {"entry": "0x0021B640", "name": "Mtx3x4_Multiply", "ms_por_quadro": "0.614", "igual_a_oot3d": "0x0036C174", "inline": true},
+    {"entry": "0x001F26D8", "name": "Runtime_Memcpy", "ms_por_quadro": "0.665", "igual_a_oot3d": "0x00371738", "inline": true},
+    {"entry": "0x001FE8A0", "name": "Mtx3x4_CopyIfDistinct", "ms_por_quadro": "0.353", "igual_a_oot3d": "0x00372224", "inline": true},
+    {"entry": "0x0012DDC0", "function": "0x0012DD70", "resume": ["0x0012DDDC", "0x0012DE10"], "name": "Heap_Free:lista_livre", "ms_por_quadro": "0.855", "inline": true}
+  ]
+}

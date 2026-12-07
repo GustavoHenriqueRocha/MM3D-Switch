@@ -404,6 +404,14 @@ GfxRenderingAPIDeko3d::PicaProgram GfxRenderingAPIDeko3d::ResolvePicaProgram(con
     }
     program.Pick = Deko3d::PickPicaProgram(program.Vertex != nullptr, specialized != nullptr, uber != nullptr);
     program.Fragment = specialized != nullptr ? specialized : uber;
+    if (program.Fragment != nullptr && mDevice.Zcull()) {
+        auto [entry, added] = mFragmentWritesDepth.try_emplace(program.Fragment, false);
+        if (added) {
+            entry->second = Deko3d::FragmentWritesDepth(specialized != nullptr ? draw.FragmentShaderSource
+                                                                               : draw.UberFragmentShaderSource);
+        }
+        program.WritesDepth = entry->second;
+    }
     mCounters.Programs.Count(program.Pick);
     return program;
 }
@@ -445,6 +453,17 @@ void GfxRenderingAPIDeko3d::LogPicaProgramCounters(const char* when) {
                 static_cast<unsigned long long>(resources.UniformBytes >> 10),
                 static_cast<unsigned long long>(resources.UniformReuses),
                 static_cast<unsigned long long>(resources.StreamFailures));
+    // Where texture images live (PicaTextureArena) and where their mips came from besides the plan worker
+    // (predecoded above). John, e5ae18ae.
+    Deko3d::Log("texture memory (%s): chunks=%llu (%llu MiB, %llu MiB used), own blocks=%llu; mips decoded on this "
+                "thread=%llu (content on the GPU under another key %llu), reused=%llu",
+                when, static_cast<unsigned long long>(resources.ArenaChunks),
+                static_cast<unsigned long long>(resources.ArenaChunkBytes >> 20),
+                static_cast<unsigned long long>(resources.ArenaUsedBytes >> 20),
+                static_cast<unsigned long long>(resources.OwnBlockImages),
+                static_cast<unsigned long long>(resources.TexturesDecoded),
+                static_cast<unsigned long long>(resources.TexturesDecodedHeld),
+                static_cast<unsigned long long>(resources.TexturesDecodeReused));
     const auto& targets = mTargets.Stats();
     Deko3d::Log("pica calls (%s): draws=%llu transfers=%llu presents=%llu fills=%llu clears=%llu resets=%llu "
                 "completions queued=%llu taken=%llu",
@@ -454,7 +473,7 @@ void GfxRenderingAPIDeko3d::LogPicaProgramCounters(const char* when) {
                 static_cast<unsigned long long>(mCalls.CompletionsQueued),
                 static_cast<unsigned long long>(mCalls.CompletionsTaken));
     Deko3d::Log("pica (%s): draws issued=%llu skipped=%llu shadow_producers=%llu no_effect=%llu; transfers=%llu "
-                "repeated=%llu rejected=%llu scanouts=%llu fills=%llu clears=%llu; feedback bound=%llu "
+                "repeated=%llu rejected=%llu scanouts=%llu fills=%llu clears=%llu zcull_invalidates=%llu; feedback bound=%llu "
                 "copies=%llu black=%llu; targets=%llu (%llu MiB) displays=%llu failures=%llu",
                 when, static_cast<unsigned long long>(mCounters.PicaDrawsIssued),
                 static_cast<unsigned long long>(mCounters.PicaDrawsSkipped),
@@ -466,6 +485,7 @@ void GfxRenderingAPIDeko3d::LogPicaProgramCounters(const char* when) {
                 static_cast<unsigned long long>(mCounters.PicaScanouts),
                 static_cast<unsigned long long>(mCounters.PicaFills),
                 static_cast<unsigned long long>(mCounters.PicaClears),
+                static_cast<unsigned long long>(mCounters.ZcullInvalidates),
                 static_cast<unsigned long long>(mCounters.PicaFeedbackBound),
                 static_cast<unsigned long long>(mCounters.PicaFeedbackCopies),
                 static_cast<unsigned long long>(mCounters.PicaFeedbackCleared),

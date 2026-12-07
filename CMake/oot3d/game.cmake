@@ -548,6 +548,8 @@ if (CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
         tools/oot3d/native_game_runtime/oot3d_switch_threads.cpp
         # Clocks for logs/perf.txt (sys-clk IPC, read only).
         tools/oot3d/native_game_runtime/oot3d_switch_clocks.cpp
+        # O teclado do console para o nome do arquivo novo (swkbd do libnx).
+        tools/oot3d/native_game_runtime/oot3d_switch_keyboard.cpp
         # Display vsync clock (config/pacer_vsync, config/frame_spikes).
         tools/oot3d/native_game_runtime/oot3d_switch_vsync_clock.cpp
         # Os sensores de seis eixos do console como movimento de controle (mira por giroscópio).

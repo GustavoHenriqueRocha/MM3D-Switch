@@ -160,6 +160,25 @@ void TestProgramPick() {
   Require(counters.Uber == 2 && counters.NoVertex == 1 && counters.Specialized == 0, "contadores por escolha");
 }
 
+// config/deko3d_zcull: o ZCULL guarda a faixa de profundidade por bloco pela
+// profundidade interpolada; um fragment que escreve gl_FragDepth (depth
+// offset/w-buffer do PICA) a contradiz, como o depth bias nos decalques do
+// SwitchWakerHD (PR #78). Invalida na entrada e na saída de cada sequência.
+void TestZcullDepthRuns() {
+  using namespace Fast::Deko3d;
+  Require(FragmentWritesDepth("void main() {\n    gl_FragDepth = pica_depth;\n}"),
+          "fragment com gl_FragDepth escreve profundidade");
+  Require(!FragmentWritesDepth("void main() {\n    color = vec4(gl_FragCoord.z);\n}"),
+          "gl_FragCoord.z só lê");
+  ZcullDepthRuns runs;
+  Require(!runs.Next(false) && !runs.Next(false), "sem escrita de profundidade: nada a invalidar");
+  Require(runs.Next(true), "entrada na sequência: invalida");
+  Require(!runs.Next(true), "dentro da sequência: nada");
+  Require(runs.Next(false), "saída da sequência: invalida");
+  Require(!runs.Next(false), "depois da saída: nada");
+  Require(runs.Next(true), "nova sequência: invalida de novo");
+}
+
 // Regressão de desenho: cada texto é traduzido/procurado no pacote uma vez só
 // por identidade, inclusive quando falta (senão cada draw sem DKSH refaria a
 // tradução de ~31 KB na thread de render).
@@ -246,6 +265,42 @@ void TestMipPlanAndSlots() {
   Require(slots.Live() == 3 && slots.Allocate() == 2, "slot livre reaproveitado");
   slots.Free(9);
   Require(slots.Live() == 4, "slot fora da faixa ignorado");
+}
+
+// Memória de textura em blocos compartilhados (John, e5ae18ae: 54
+// dkMemBlockCreate num quadro custaram 46 ms no console): first fit,
+// alinhado, vizinhos livres juntados, bloco esvaziado devolvido só enquanto
+// outro vazio fica.
+void TestTextureArena() {
+  using namespace Fast::Deko3d;
+  PicaTextureArena arena(64U << 10);
+  Require(arena.Allocate(4096, 512).Chunk == PicaTextureArena::kNoChunk, "sem bloco ainda: quem chama cria");
+  Require(arena.AddChunk() == 0U && arena.Chunks() == 1U, "primeiro bloco");
+  const auto a = arena.Allocate(1000, 512);
+  Require(a.Chunk == 0U && a.Offset == 0U && a.Bytes == 1000U, "primeira em 0");
+  const auto b = arena.Allocate(4096, 4096);
+  Require(b.Chunk == 0U && b.Offset == 4096U, "alinhada depois da primeira (o vão fica livre)");
+  const auto c = arena.Allocate(512, 512);
+  Require(c.Chunk == 0U && c.Offset == 1024U, "first fit: no vão antes de b");
+  Require(arena.UsedBytes() == 1000U + 4096U + 512U, "bytes em uso");
+  Require(arena.Allocate((64U << 10) + 1U, 512).Chunk == PicaTextureArena::kNoChunk, "maior que um bloco");
+  Require(arena.Allocate(60U << 10, 512).Chunk == PicaTextureArena::kNoChunk, "sem espaço para 60 KiB");
+  Require(arena.AddChunk() == 1U, "segundo bloco");
+  const auto d = arena.Allocate(60U << 10, 512);
+  Require(d.Chunk == 1U && d.Offset == 0U, "no bloco novo");
+  Require(!arena.Free(c) && !arena.Free(a), "o bloco 0 ainda tem b");
+  Require(arena.FreeRanges(0) == 2U, "os livres antes de b juntaram; a cauda depois dele");
+  Require(!arena.Free(b), "bloco 0 vazio, mas é o único vazio: fica");
+  Require(arena.FreeRanges(0) == 1U && arena.Allocate(64U << 10, 4096).Chunk == 0U,
+          "juntou inteiro: cabe uma imagem do tamanho do bloco");
+  const auto whole = PicaTextureArena::Allocation{0U, 0U, 64U << 10};
+  Require(!arena.Free(whole), "vazio de novo, ainda o único vazio");
+  Require(arena.Free(d), "bloco 1 vazio com o 0 também vazio: devolve um");
+  arena.ReleaseChunk(1U);
+  Require(arena.Chunks() == 1U && arena.UsedBytes() == 0U, "sobra um bloco de reserva");
+  Require(arena.AddChunk() == 1U, "índice devolvido é reaproveitado");
+  Require(!arena.Free({}) && !arena.Free({7U, 0U, 16U}), "nada ou faixa de outro bloco: ignorado");
+  Require(arena.Allocate(16, 3).Chunk == PicaTextureArena::kNoChunk, "alinhamento tem de ser potência de 2");
 }
 
 void TestVertexPlan() {
@@ -788,9 +843,11 @@ int main() {
   TestDkshScratch();
   TestCommandGuard();
   TestProgramPick();
+  TestZcullDepthRuns();
   TestStageCacheResolvesOnce();
   TestSamplerAndTextureKeys();
   TestMipPlanAndSlots();
+  TestTextureArena();
   TestVertexPlan();
   TestPipelineEnums();
   TestCullPlan();

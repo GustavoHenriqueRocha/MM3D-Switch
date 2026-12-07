@@ -69,6 +69,10 @@ enum OverrideIndex : size_t {
     kIdx0046700C,
     kIdx003563E0,
     kIdx002DCEF4,
+    kIdx001F26D8,
+    kIdx0021B640,
+    kIdx001FE8A0,
+    kIdx0012DDC0,
     kOverrideCount,
 };
 
@@ -97,6 +101,10 @@ Oot3dGuestOverrideInfo gOverrides[kOverrideCount] = {
     {0x0046700CU, "MeshCommandPacket_PatchBoneUniforms:copia"},
     {0x003563E0U, "FUN_003562c0:percurso"},
     {0x002DCEF4U, "Mtx3x3_Multiply"},
+    {0x001F26D8U, "mm3d:Runtime_Memcpy"},
+    {0x0021B640U, "mm3d:Mtx3x4_Multiply"},
+    {0x001FE8A0U, "mm3d:Mtx3x4_CopyIfDistinct"},
+    {0x0012DDC0U, "mm3d:Heap_Free:lista_livre"},
 };
 
 constexpr uint32_t kFpscrTrapMask = 0x00379F00U; // LEN/STRIDE e habilitação de exceções
@@ -323,25 +331,21 @@ struct LocalGuest {
     }
 };
 
-// Acesso à tabela de páginas rápidas de NativeA32Memory sem mudar o cabeçalho
-// (que é incluído por todos os shards: mudá-lo recompilaria os 256). Usa a
-// regra padrão de que instanciações explícitas podem nomear membros privados.
-// As constantes abaixo espelham as de oot3d_native_a32_memory.h e
-// FastPageOf/ResolveCursor reproduzem FastPageFor + o teste do caminho rápido
-// de ReadFast/WriteFast; CommitSamples, CopyRun e afins reproduzem a
-// contabilidade de WriteFast.
+// Access to the NativeA32Memory fast page table without widening the
+// header's public interface. Uses the standard rule that explicit
+// instantiations may name private members. The constants below mirror those
+// in oot3d_native_a32_memory.h and FastPageOf/ResolveCursor reproduce
+// FastPageFor and the page-table test of the slow paths (a fast entry points
+// at the same bytes as the window); the writes through these pointers then
+// take WriteFast's bookkeeping with NativeA32Memory::NoteWrite (the cards of
+// the written pages), so the end state is the translation's whatever the
+// store order.
 template <class Tag, auto Member> struct ExposeMember {
     friend constexpr auto MemberOf(Tag) noexcept { return Member; }
 };
 struct FastGroupsTag { friend constexpr auto MemberOf(FastGroupsTag) noexcept; };
-// mRangeGeneration = geração arquitetural + viés de certificado, num só
-// contador: WriteFast faz ++ e carimba a página com o novo valor.
-struct RangeGenerationTag { friend constexpr auto MemberOf(RangeGenerationTag) noexcept; };
-struct RangeVersionsTag { friend constexpr auto MemberOf(RangeVersionsTag) noexcept; };
 struct TraceTag { friend constexpr auto MemberOf(TraceTag) noexcept; };
 template struct ExposeMember<FastGroupsTag, &NativeA32Memory::mFastPageGroups>;
-template struct ExposeMember<RangeGenerationTag, &NativeA32Memory::mRangeGeneration>;
-template struct ExposeMember<RangeVersionsTag, &NativeA32Memory::mRangeVersionsValid>;
 template struct ExposeMember<TraceTag, &NativeA32Memory::mTraceWriteFingerprint>;
 
 constexpr uint32_t kMemPageShift = 12U;     // NativeA32Memory::PageShift
@@ -353,21 +357,21 @@ constexpr uint32_t kMemPageSize = 0x1000U;
 // Página rápida de [address, address + size) (nula se cruza página).
 inline auto* FastPageOf(NativeA32Memory& memory, uint32_t address, uint32_t size) noexcept {
     auto& groups = memory.*MemberOf(FastGroupsTag{});
-    using Page = std::remove_reference_t<decltype(groups[0][0])>;
+    using Page = std::remove_reference_t<decltype(groups[0]->Pages[0])>;
     const uint32_t offset = address & kMemPageMask;
     if (size == 0U || size > kMemPageSize - offset) return static_cast<Page*>(nullptr);
     auto& group = groups[address >> kMemGroupShift];
-    return group ? &group[(address >> kMemPageShift) & kMemGroupPageMask]
+    return group ? &group->Pages[(address >> kMemPageShift) & kMemGroupPageMask]
                  : static_cast<Page*>(nullptr);
 }
 
-// Trecho de palavras guest dentro de uma página rápida de leitura e escrita
-// (os laços de áudio): até `Words` palavras a partir de Bytes, com o carimbo
-// da página. Os laços acessam as palavras por esse ponteiro e reproduzem a
-// contabilidade de WriteFast no fim de cada trecho (CommitSamples).
+// Run of guest words inside a read-write fast page (the audio loops): up to
+// `Words` words starting at Bytes (guest address Address). The loops access
+// the words through this pointer and do the WriteFast bookkeeping at the end
+// of each run (CommitSamples).
 struct Cursor {
     uint8_t* Bytes = nullptr;
-    uint64_t* Stamp = nullptr;
+    uint32_t Address = 0U;
     uint32_t Words = 0U;
 };
 
@@ -385,7 +389,7 @@ inline bool ResolveCursor(NativeA32Memory& memory, uint32_t address, uint32_t wo
         page->Read != page->Write) {
         return false;
     }
-    cursor = {page->Write + (address & kMemPageMask), &page->WriteGeneration, take};
+    cursor = {page->Write + (address & kMemPageMask), address, take};
     return true;
 }
 
@@ -397,40 +401,24 @@ inline void CursorStore(const Cursor& cursor, uint32_t index, uint32_t value) no
     StoreGuestValue<uint32_t>(cursor.Bytes + 4U * index, value);
 }
 
-// Contabilidade de `samples` amostras de um laço com `slots` WriteFast por
-// amostra, sempre na mesma ordem (stamps[j] = página da j-ésima escrita): a
-// geração anda slots * samples e cada página fica carimbada com a geração da
-// sua última escrita, que é da última amostra (todas as páginas do trecho
-// são escritas em toda amostra); páginas repetidas ficam com o maior j.
-// Pré-condição: GenerationRoom(slots * samples) e samples > 0.
-inline void CommitSamples(NativeA32Memory& memory, uint64_t* const* stamps, uint32_t slots,
-                          uint32_t samples) noexcept {
-    auto& generation = memory.*MemberOf(RangeGenerationTag{});
-    const uint64_t last = generation + uint64_t{slots} * (samples - 1U);
-    for (uint32_t j = 0; j < slots; ++j) *stamps[j] = last + j + 1U;
-    generation += uint64_t{slots} * samples;
+// Bookkeeping for a run of samples (at least one) in which every cursor was
+// written: the card of each cursor's page, as the translation's WriteFast
+// calls leave it.
+inline void CommitSamples(NativeA32Memory& memory,
+                          std::initializer_list<const Cursor*> written) noexcept {
+    for (const Cursor* cursor : written) memory.NoteWrite(cursor->Address, 4U);
 }
 
 inline Oot3dAotFlagMask Mask(uint8_t bits) noexcept {
     return static_cast<Oot3dAotFlagMask>(bits);
 }
 
-// A geração de escrita aguenta `writes` incrementos sem dar a volta (na volta
-// a tradução invalidaria as versões de intervalo; aí a substituição recusa).
-inline bool GenerationRoom(NativeA32Memory& memory, uint64_t writes) noexcept {
-    return memory.*MemberOf(RangeGenerationTag{}) <= UINT64_MAX - writes;
-}
-
-// Cópia de `bytes` de `from` para `to` como a sequência crescente de
-// WriteFast de `unit` bytes da tradução (cada leitura antes da escrita do
-// mesmo endereço; sem sobreposição, a ordem entre leituras e escritas não
-// importa): os mesmos bytes, a geração +1 por unidade e cada página carimbada
-// com a geração da última unidade escrita nela. Pré-condições:
-// Readable(from, bytes, unit), Writable(to, bytes, unit), intervalos
-// disjuntos e GenerationRoom(bytes / unit).
-void CopyRun(NativeA32Memory& memory, uint32_t to, uint32_t from, uint32_t bytes,
-             uint32_t unit) noexcept {
-    auto& generation = memory.*MemberOf(RangeGenerationTag{});
+// Copy of `bytes` from `from` to `to` like the translation's ascending
+// sequence of `unit`-byte WriteFast (each read before the write to the same
+// address; with no overlap, the order between reads and writes does not
+// matter): the same bytes and the same written pages. Preconditions:
+// Readable(from, bytes, unit), Writable(to, bytes, unit), disjoint ranges.
+void CopyRun(NativeA32Memory& memory, uint32_t to, uint32_t from, uint32_t bytes) noexcept {
     uint32_t done = 0U;
     while (done < bytes) {
         const uint32_t source = from + done, target = to + done;
@@ -440,8 +428,7 @@ void CopyRun(NativeA32Memory& memory, uint32_t to, uint32_t from, uint32_t bytes
         auto* writePage = FastPageOf(memory, target, chunk);
         std::memcpy(writePage->Write + (target & kMemPageMask),
                     readPage->Bytes + (source & kMemPageMask), chunk);
-        generation += chunk / unit;
-        writePage->WriteGeneration = generation;
+        memory.NoteWrite(target, chunk);
         done += chunk;
     }
 }
@@ -462,30 +449,26 @@ inline bool SinglePageWritable(const NativeA32Memory& memory, uint32_t address,
     return memory.SpanOnFastWritePage(address, size);
 }
 
-// `writes` escritas seguidas da mesma palavra (contador em memória num laço):
-// fica o último valor, a geração anda `writes` e a página é carimbada com ela.
-// Pré-condições: SinglePageWritable(address, 4) e GenerationRoom(writes).
+// `writes` consecutive writes of the same word (in-memory counter in a loop):
+// the last value remains and the page is marked written once at least one
+// write happened. Precondition: SinglePageWritable(address, 4).
 inline void RepeatStore32(NativeA32Memory& memory, uint32_t address, uint32_t value,
                           uint32_t writes) noexcept {
     if (writes == 0U) return;
-    auto& generation = memory.*MemberOf(RangeGenerationTag{});
     auto* page = FastPageOf(memory, address, 4U);
     std::memcpy(page->Write + (address & kMemPageMask), &value, 4U);
-    generation += writes;
-    page->WriteGeneration = generation;
+    memory.NoteWrite(address, 4U);
 }
 
 // O mesmo para `bytes` escritas de um byte com o mesmo valor (STRB em laço).
 void FillBytes(NativeA32Memory& memory, uint32_t to, uint8_t value, uint32_t bytes) noexcept {
-    auto& generation = memory.*MemberOf(RangeGenerationTag{});
     uint32_t done = 0U;
     while (done < bytes) {
         const uint32_t target = to + done;
         const uint32_t chunk = std::min(bytes - done, kMemPageSize - (target & kMemPageMask));
         auto* writePage = FastPageOf(memory, target, chunk);
         std::memset(writePage->Write + (target & kMemPageMask), value, chunk);
-        generation += chunk;
-        writePage->WriteGeneration = generation;
+        memory.NoteWrite(target, chunk);
         done += chunk;
     }
 }
@@ -1407,8 +1390,7 @@ bool Override_004A022C(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
             // 0x004A02BC ou 0x004A02A4, 0x004A02C8) e só entra com cota >= 3,
             // como no laço por amostra.
             Cursor stateCell;
-            bool fast = GenerationRoom(memory, 3U * 160U) &&
-                        ResolveCursor(memory, R[6], 1U, stateCell);
+            bool fast = ResolveCursor(memory, R[6], 1U, stateCell);
             const uint32_t gain = fast ? Read32(memory, R[0] + 0x44U) : 0U;
             const uint32_t mix = fast ? Read32(memory, R[0] + 0x48U) : 0U;
             const uint32_t feedback = fast ? Read32(memory, R[0] + 0x4CU) : 0U;
@@ -1442,8 +1424,7 @@ bool Override_004A022C(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
                         CursorStore(io, i, r3);
                     }
                     CursorStore(stateCell, 0U, state);
-                    uint64_t* const stamps[3] = {stateCell.Stamp, delay.Stamp, io.Stamp};
-                    CommitSamples(memory, stamps, 3U, samples);
+                    CommitSamples(memory, {&stateCell, &delay, &io});
                     Consume(context, 3U * samples);
                     R[1] += samples;
                     R[2] += samples;
@@ -1636,8 +1617,7 @@ bool Override_004A0338(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
         // no fim do trecho; cada amostra são 7 a 9 blocos e só entra com
         // cota >= 9, como no laço por amostra.
         Cursor stack0, stack4, filterCell;
-        bool fast = GenerationRoom(memory, 9U * 160U) &&
-                    ResolveCursor(memory, R[13], 1U, stack0) &&
+        bool fast = ResolveCursor(memory, R[13], 1U, stack0) &&
                     ResolveCursor(memory, R[13] + 4U, 1U, stack4) &&
                     ResolveCursor(memory, R[9] + 0xCCU, 1U, filterCell);
         uint32_t pointerA = 0U, pointerB = 0U, pointerC = 0U, pointerD = 0U, pointerE = 0U;
@@ -1750,9 +1730,7 @@ bool Override_004A0338(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
                 CursorStore(stack4, 0U, st4);
                 CursorStore(stack0, 0U, st0);
                 CursorStore(filterCell, 0U, filter);
-                uint64_t* const stamps[9] = {a.Stamp, b.Stamp, stack4.Stamp, c.Stamp, stack0.Stamp,
-                                             d.Stamp, e.Stamp, filterCell.Stamp, io.Stamp};
-                CommitSamples(memory, stamps, 9U, n);
+                CommitSamples(memory, {&a, &b, &stack4, &c, &stack0, &d, &e, &filterCell, &io});
                 context.BlocksRemaining = remaining;
                 R[1] = r1 + n;
                 R[2] = r2;
@@ -1924,28 +1902,27 @@ bool Override_004A0338(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
 }
 
 // ---------------------------------------------------------------------------
-// 0x00371738 Runtime_Memcpy (folha; cópia de palavras com src/dst alinhados
-// pelo chamador): push {r4-r10, lr}; voltas de 32 bytes (ldm/ldm/stm/stm,
-// 1 bloco por volta); depois 16 e 8 bytes conforme os bits 4 e 3 de r2, pop,
-// 4 bytes (bit 2) e, se sobrar, 2 e 1 bytes no bloco 0x00371794.
-// O laço vira cópias por trecho de página: a tradução escreve palavra a
-// palavra em ordem crescente de endereço (geração +1 por palavra, página
-// carimbada com a geração da última palavra escrita nela), e isso é
-// reproduzido trecho a trecho. Exige src e dst alinhados a 4, sem
-// sobreposição entre origem e destino (cada região do mapa tem bytes
-// próprios, então intervalos guest disjuntos são disjuntos no host) e tudo
-// em páginas rápidas; o resto (cabeçalho e cauda) usa as mesmas chamadas
-// ReadWordsFast/WriteWordsFast/ReadFast/WriteFast da tradução.
-bool Override_00371738(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
-                       Oot3dAotArchitecturalState& state,
-                       Oot3dWholeAotFlow& flow) noexcept {
-    constexpr size_t kIdx = kIdx00371738;
-    static_cast<void>(frame);
+// 0x00371738 Runtime_Memcpy (leaf; word copy with src/dst aligned
+// by the caller): push {r4-r10, lr}; 32-byte iterations (ldm/ldm/stm/stm,
+// 1 block per iteration); then 16 and 8 bytes per bits 4 and 3 of r2, pop,
+// 4 bytes (bit 2) and, if any remain, 2 and 1 bytes in block 0x00371794.
+// The loop becomes per-page-chunk copies: the translation writes word by
+// word in ascending address order, and the same bytes and written pages are
+// reproduced chunk by chunk. Requires src and dst aligned to 4, no
+// overlap between source and destination (each map region has its own
+// bytes, so disjoint guest ranges are disjoint on the host) and everything
+// in fast pages; the rest (head and tail) uses the same
+// ReadWordsFast/WriteWordsFast/ReadFast/WriteFast calls as the translation.
+// O MM3D tem a mesma rotina, instrução por instrução, em 0x001F26D8 (só os
+// alvos de desvio mudam): as duas chamam RuntimeMemcpy com a própria entrada.
+namespace {
+bool RuntimeMemcpy(size_t kIdx, uint32_t entry, Oot3dWholeAotContext& context,
+                   Oot3dAotArchitecturalState& state, Oot3dWholeAotFlow& flow) noexcept {
     auto& memory = context.Memory;
     auto& R = state.R;
     auto& flags = state.Flags;
     const uint32_t dst = R[0], src = R[1], len = R[2], sp = R[13];
-    if (Hooked(context, 0x00371738U, 0x003717A8U)) return Decline(kIdx);
+    if (Hooked(context, entry, entry + 0x70U)) return Decline(kIdx);
     const uint32_t loops = len >> 5U;
     // 0x00371738 [+ 0x00371744 + voltas em 0x00371750] + 0x0037176C [+ 0x00371794]
     const uint32_t blocks = 2U + (loops != 0U ? 1U + loops : 0U) + ((len & 3U) != 0U ? 1U : 0U);
@@ -1955,9 +1932,6 @@ bool Override_00371738(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
         Overlaps(src, len, dst, len)) {
         return Decline(kIdx);
     }
-    auto& generation = memory.*MemberOf(RangeGenerationTag{});
-    // Nenhum carimbo pode dar a volta (a tradução invalidaria as versões).
-    if (generation > UINT64_MAX - 64U - len) return Decline(kIdx);
     Consume(context, blocks);
     // 0x00371738: push {r4-r10, lr}; subs r2, r2, #0x20
     {
@@ -1982,8 +1956,7 @@ bool Override_00371738(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
             auto* writePage = FastPageOf(memory, to, chunk);
             std::memcpy(writePage->Write + (to & kMemPageMask),
                         readPage->Bytes + (from & kMemPageMask), chunk);
-            generation += chunk >> 2U;
-            writePage->WriteGeneration = generation;
+            memory.NoteWrite(to, chunk);
             done += chunk;
         }
         // Registradores da última volta (r3-r10 = as 8 palavras finais).
@@ -2079,6 +2052,110 @@ bool Override_00371738(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
         memory.WriteFast<uint8_t>(R[0], static_cast<uint8_t>(R[2]));
         R[0] += 1U;
     }
+    flow = Oot3dAotReturned(R[14]);
+    return Accept(kIdx);
+}
+} // namespace
+
+bool Override_00371738(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
+                       Oot3dAotArchitecturalState& state,
+                       Oot3dWholeAotFlow& flow) noexcept {
+    static_cast<void>(frame);
+    return RuntimeMemcpy(kIdx00371738, 0x00371738U, context, state, flow);
+}
+
+// ===========================================================================
+// MM3D (program id 0x0004000000125600, code.bin EUR v1.1): ligadas por
+// guest_overrides_mm3d.json; os PCs abaixo só existem no C++ do MM3D.
+
+// 0x001F26D8 Runtime_Memcpy do MM3D: a mesma rotina de 0x00371738.
+bool Override_001F26D8(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
+                       Oot3dAotArchitecturalState& state,
+                       Oot3dWholeAotFlow& flow) noexcept {
+    static_cast<void>(frame);
+    return RuntimeMemcpy(kIdx001F26D8, 0x001F26D8U, context, state, flow);
+}
+
+// ---------------------------------------------------------------------------
+// 0x0021B640 Mtx3x4_Multiply do MM3D (folha, 1 bloco): as mesmas 57
+// instruções de 0x0036C174 do OoT3D (lá é a chamada externa manual
+// ExecuteMtx3x4Multiply). vpush {d8-d10}; out = right x left com 12 VMUL/VMLA
+// por linha (oot3d_native_mtx3x4_kernel.h, r1 = left, r2 = right);
+// vpop {d8-d10}; r1 = r0; vstmia r1!, {s0-s3}; vstmia r1, {s4-s11}; bx lr.
+// Estado final da tradução: s0-s11 = resultado, s12-s15 = right[8..11]
+// (último vldmia), s16-s21 = o que o vpop leu (o que o vpush escreveu:
+// nada escreve na pilha entre os dois), r1 = r0 + 16, r2 += 32, sp igual.
+// As leituras de r1/r2 vêm depois do vpush (veem o que ele escreveu se se
+// sobrepuserem à pilha) e as escritas de r0 depois do vpop, como na
+// tradução. A conta usa Mtx3x4MultiplyFast, que tem o mesmo valor e as
+// mesmas flags do software e carrega o FPCR guest sozinho (o MM3D roda sem
+// o escopo FP do VFP nativo).
+bool Override_0021B640(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
+                       Oot3dAotArchitecturalState& state,
+                       Oot3dWholeAotFlow& flow) noexcept {
+    constexpr size_t kIdx = kIdx0021B640;
+    auto& guest = frame.Guest;
+    auto& memory = context.Memory;
+    auto& R = state.R;
+    const uint32_t r0 = R[0], r1 = R[1], r2 = R[2], sp = R[13];
+    if (!Budget(context, 1U) || Hooked(context, 0x0021B640U, 0x0021B720U) ||
+        !VfpDefault(guest.fpscr) || !Writable(memory, sp - 24U, 24U) ||
+        !Readable(memory, sp - 24U, 24U) || !Readable(memory, r1, 48U) ||
+        !Readable(memory, r2, 48U) || !Writable(memory, r0, 48U)) {
+        return Decline(kIdx);
+    }
+    auto& v = guest.vfp;
+    // vpush {d8, d9, d10}
+    for (uint32_t i = 0; i < 6U; ++i) memory.WriteFast<uint32_t>(sp - 24U + 4U * i, v[16U + i]);
+    uint32_t left[12], right[12];
+    for (uint32_t i = 0; i < 12U; ++i) left[i] = Read32(memory, r1 + 4U * i);
+    for (uint32_t i = 0; i < 12U; ++i) right[i] = Read32(memory, r2 + 4U * i);
+    uint32_t out[12], exceptionFlags = 0U;
+    Mtx3x4MultiplyFast(left, right, guest.fpscr, out, exceptionFlags);
+    // vpop {d8, d9, d10}
+    uint32_t popped[6];
+    for (uint32_t i = 0; i < 6U; ++i) popped[i] = Read32(memory, sp - 24U + 4U * i);
+    for (uint32_t i = 0; i < 12U; ++i) memory.WriteFast<uint32_t>(r0 + 4U * i, out[i]);
+    for (uint32_t i = 0; i < 12U; ++i) v[i] = out[i];
+    for (uint32_t i = 0; i < 4U; ++i) v[12U + i] = right[8U + i];
+    for (uint32_t i = 0; i < 6U; ++i) v[16U + i] = popped[i];
+    guest.fpscr |= exceptionFlags;
+    R[1] = r0 + 16U;
+    R[2] = r2 + 32U;
+    Consume(context, 1U);
+    flow = Oot3dAotReturned(R[14]);
+    return Accept(kIdx);
+}
+
+// ---------------------------------------------------------------------------
+// 0x001FE8A0 Mtx3x4_CopyIfDistinct do MM3D (folha, 2 blocos; igual a
+// 0x00372224 do OoT3D): cmp r1, r0; bxeq lr; vldmia r1!, {s0-s5};
+// mov r2, r0; vldmia r1, {s6-s11}; vstmia r2!, {s0-s5}; vstmia r2, {s6-s11}.
+// As 12 leituras vêm antes das 12 escritas (sobreposição já resolvida).
+bool Override_001FE8A0(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
+                       Oot3dAotArchitecturalState& state,
+                       Oot3dWholeAotFlow& flow) noexcept {
+    constexpr size_t kIdx = kIdx001FE8A0;
+    auto& memory = context.Memory;
+    auto& R = state.R;
+    const uint32_t r0 = R[0], r1 = R[1];
+    const bool same = r0 == r1;
+    const uint32_t blocks = same ? 1U : 2U;
+    if (!Budget(context, blocks) || Hooked(context, 0x001FE8A0U, 0x001FE8BCU) ||
+        (!same && (!Readable(memory, r1, 48U) || !Writable(memory, r0, 48U)))) {
+        return Decline(kIdx);
+    }
+    Oot3dAotSetSubtractFlags(state.Flags, r1, r0, Mask(0xFU));
+    if (!same) {
+        auto& v = frame.Guest.vfp;
+        uint32_t words[12];
+        for (uint32_t i = 0; i < 12U; ++i) words[i] = Read32(memory, r1 + 4U * i);
+        for (uint32_t i = 0; i < 12U; ++i) memory.WriteFast<uint32_t>(r0 + 4U * i, words[i]);
+        for (uint32_t i = 0; i < 12U; ++i) v[i] = words[i];
+        R[1] = r1 + 24U;
+        R[2] = r0 + 24U;
+    }
+    Consume(context, blocks);
     flow = Oot3dAotReturned(R[14]);
     return Accept(kIdx);
 }
@@ -2187,11 +2264,11 @@ bool Override_00466E68(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
     const uint32_t dst = Read32(memory, sp);
     const uint32_t bytes = 8U * count;
     if (!Readable(memory, src, bytes + 4U) || !Writable(memory, dst, bytes) ||
-        Overlaps(src, bytes + 4U, dst, bytes) || !GenerationRoom(memory, 2U * count)) {
+        Overlaps(src, bytes + 4U, dst, bytes)) {
         return Decline(kIdx);
     }
     Consume(context, 1U + count);
-    CopyRun(memory, dst, src, bytes, 4U);
+    CopyRun(memory, dst, src, bytes);
     R[0] = src - 4U + bytes;
     R[1] = dst - 4U + bytes;
     R[2] = 0U;
@@ -2230,8 +2307,7 @@ bool Override_003247B0(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
     // recusa aqui se repetiria a cada volta traduzida).
     const uint32_t done = std::min(count, context.BlocksRemaining);
     if (count > 0x00100000U || done == 0U ||
-        !Writable(memory, start, done, 1U) || Overlaps(start, done, baseAddress, 4U) ||
-        !GenerationRoom(memory, done)) {
+        !Writable(memory, start, done, 1U) || Overlaps(start, done, baseAddress, 4U)) {
         return Decline(kIdx);
     }
     Consume(context, done);
@@ -2559,7 +2635,6 @@ bool Override_002FA674(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
         ++writes;
         if (flags.Z()) break;
     }
-    if (!GenerationRoom(memory, writes)) return Decline(kIdx);
     Consume(context, blocks);
     RepeatStore32(memory, counter, initial + writes, writes);
     R[4] = r4;
@@ -2945,6 +3020,67 @@ bool Override_003563E0(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
     R[4] = r4;
     R[5] = r5;
     R[6] = r6;
+    state.Flags = flags;
+    if (limitPc != 0U) {
+        flow = Oot3dAotBlockLimit(context, limitPc);
+        resumePc = 0U;
+    } else {
+        resumePc = exitPc;
+    }
+    return Accept(kIdx);
+}
+
+// ---------------------------------------------------------------------------
+// 0x0012DDC0 Heap_Free do MM3D (0x0012DD70, devolve o bloco à lista livre
+// ordenada por endereço): o percurso da lista até o vizinho, só leituras.
+//   12DDC0: cmp r2, r1; bls 12DDDC          (r2 = cabeçalho do bloco solto)
+//   12DDC8: r0 = r1; r1 = [r1 + 0xC]; cmp r1, #0; bne 12DDC0
+//   12DDD8: b 12DE10                        (fim da lista)
+// Retoma em 0x0012DDDC ou 0x0012DE10. Como nada é escrito, o fim do
+// orçamento no meio do percurso é reproduzido (fluxo de limite no bloco que
+// não pôde entrar), como em 0x003563E0; uma lista em ciclo termina pelo
+// orçamento, igual à tradução.
+bool Override_0012DDC0(Oot3dWholeAotFrame& frame, Oot3dWholeAotContext& context,
+                       Oot3dAotArchitecturalState& state, Oot3dWholeAotFlow& flow,
+                       uint32_t& resumePc) noexcept {
+    constexpr size_t kIdx = kIdx0012DDC0;
+    static_cast<void>(frame);
+    auto& memory = context.Memory;
+    auto& R = state.R;
+    if (Hooked(context, 0x0012DDC0U, 0x0012DDD8U)) return Decline(kIdx);
+    Oot3dAotLazyFlags flags = state.Flags;
+    uint32_t r0 = R[0], r1 = R[1];
+    const uint32_t r2 = R[2];
+    const uint32_t remaining = context.BlocksRemaining;
+    uint32_t blocks = 0U, limitPc = 0U, exitPc = 0U;
+    const auto enter = [&](uint32_t pc) {
+        if (blocks == remaining) {
+            limitPc = pc;
+            return false;
+        }
+        ++blocks;
+        return true;
+    };
+    while (true) {
+        if (!enter(0x0012DDC0U)) break;
+        Oot3dAotSetSubtractFlags(flags, r2, r1, Mask(0x6U));
+        if (!flags.C() || flags.Z()) {
+            exitPc = 0x0012DDDCU;
+            break;
+        }
+        if (!enter(0x0012DDC8U)) break;
+        r0 = r1;
+        if (!Readable(memory, r1 + 0xCU, 4U)) return Decline(kIdx);
+        r1 = Read32(memory, r1 + 0xCU);
+        Oot3dAotSetSubtractFlags(flags, r1, 0U, Mask(0x4U));
+        if (!flags.Z()) continue;
+        if (!enter(0x0012DDD8U)) break;
+        exitPc = 0x0012DE10U;
+        break;
+    }
+    Consume(context, blocks);
+    R[0] = r0;
+    R[1] = r1;
     state.Flags = flags;
     if (limitPc != 0U) {
         flow = Oot3dAotBlockLimit(context, limitPc);

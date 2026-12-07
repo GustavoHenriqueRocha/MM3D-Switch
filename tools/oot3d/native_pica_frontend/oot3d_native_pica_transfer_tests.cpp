@@ -3,6 +3,7 @@
 #include "fast/renderer3ds/pica_framebuffer_encode.h"
 
 #include <array>
+#include <optional>
 #include <utility>
 #include <vector>
 #include <cstdlib>
@@ -83,7 +84,16 @@ void TestMemoryFillInPlace() {
                     {{start, start + static_cast<uint32_t>(size)}}};
                 memory.SetRangeWatch(watched);
                 const uint64_t writesBefore = memory.WatchCounters().ByteWrites;
+                // Contrato de geração do John (oot3d_native_a32_memory.h):
+                // WriteGeneration muda entre duas chamadas exatamente quando
+                // houve escrita, e o certificado da faixa só fica igual se
+                // nada a escreveu.
                 const uint64_t generationBefore = memory.WriteGeneration();
+                const std::optional<uint64_t> certificateBefore =
+                    memory.RangeWriteGeneration(start, size);
+                Require(certificateBefore.has_value() &&
+                            memory.RangeWriteGeneration(start, size) == certificateBefore,
+                        "the fill range has no stable certificate before the fill");
                 Require(Oot3dNativeGame::ExecuteOot3dPicaMemoryFill(
                             {start, start + static_cast<uint32_t>(size), 0x44332211U, control},
                             memory, &error),
@@ -98,8 +108,10 @@ void TestMemoryFillInPlace() {
                 }
                 Require(memory.WatchCounters().ByteWrites == writesBefore + 1U,
                         "in-place fill is not counted as one byte write");
-                Require(memory.WriteGeneration() > generationBefore &&
-                            memory.RangeWriteGeneration(start, size) == memory.WriteGeneration(),
+                const std::optional<uint64_t> certificateAfter =
+                    memory.RangeWriteGeneration(start, size);
+                Require(memory.WriteGeneration() != generationBefore &&
+                            certificateAfter.has_value() && certificateAfter != certificateBefore,
                         "in-place fill did not mark its range written");
                 memory.ClearRangeWatch();
             }

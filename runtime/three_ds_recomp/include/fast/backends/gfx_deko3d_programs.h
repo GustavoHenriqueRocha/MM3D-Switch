@@ -16,6 +16,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include <unordered_map>
 
 namespace Fast::Deko3d {
@@ -37,6 +38,28 @@ enum class PicaProgramPick : uint8_t {
     }
     return uberFragment ? PicaProgramPick::Uber : PicaProgramPick::NoFragment;
 }
+
+// ZCULL (config/deko3d_zcull): the 3D engine's per-tile depth range comes
+// from the interpolated depth, which a fragment that writes gl_FragDepth (the
+// PICA depth offset/w-buffer) contradicts, as depth bias did to decals in
+// SwitchWakerHD (PR #78, tiles of 4x8 lost). The zcull is invalidated where
+// a run of such draws starts and where it ends.
+[[nodiscard]] inline bool FragmentWritesDepth(std::string_view source) noexcept {
+    return source.find("gl_FragDepth") != std::string_view::npos;
+}
+
+class ZcullDepthRuns {
+  public:
+    // True when this draw starts or ends a run of depth-writing fragments.
+    [[nodiscard]] bool Next(bool writesDepth) noexcept {
+        const bool edge = writesDepth != mInRun;
+        mInRun = writesDepth;
+        return edge;
+    }
+
+  private:
+    bool mInRun = false;
+};
 
 struct PicaProgramPickCounters {
     uint64_t Specialized = 0;

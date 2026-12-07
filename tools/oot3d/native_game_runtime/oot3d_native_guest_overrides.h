@@ -100,6 +100,10 @@ OOT3D_GUEST_OVERRIDE_DECLARE(00307B50) // PicaTev_ConvertSource
 OOT3D_GUEST_OVERRIDE_DECLARE(00307DC8) // PicaCompare_ConvertFunction
 OOT3D_GUEST_OVERRIDE_DECLARE(002BBB14) // Math3D_CirSquareVsTriSquare
 OOT3D_GUEST_OVERRIDE_DECLARE(002DCEF4) // Mtx3x3_Multiply
+// MM3D (guest_overrides_mm3d.json)
+OOT3D_GUEST_OVERRIDE_DECLARE(001F26D8) // Runtime_Memcpy (= 0x00371738)
+OOT3D_GUEST_OVERRIDE_DECLARE(0021B640) // Mtx3x4_Multiply (= 0x0036C174)
+OOT3D_GUEST_OVERRIDE_DECLARE(001FE8A0) // Mtx3x4_CopyIfDistinct (= 0x00372224)
 
 #define OOT3D_GUEST_BLOCK_OVERRIDE_DECLARE(entry)                             \
     bool Override_##entry(Oot3dWholeAotFrame& frame,                          \
@@ -116,6 +120,8 @@ OOT3D_GUEST_BLOCK_OVERRIDE_DECLARE(00308604) // CsabCurve_SampleRotation: busca
 OOT3D_GUEST_BLOCK_OVERRIDE_DECLARE(00303C78) // FUN_00303b24: cópia de 64 bytes
 OOT3D_GUEST_BLOCK_OVERRIDE_DECLARE(0046700C) // MeshCommandPacket_PatchBoneUniforms: cópia
 OOT3D_GUEST_BLOCK_OVERRIDE_DECLARE(003563E0) // FUN_003562c0: percurso da lista
+// MM3D (guest_overrides_mm3d.json)
+OOT3D_GUEST_BLOCK_OVERRIDE_DECLARE(0012DDC0) // Heap_Free: percurso da lista livre
 
 #undef OOT3D_GUEST_BLOCK_OVERRIDE_DECLARE
 #undef OOT3D_GUEST_OVERRIDE_DECLARE

@@ -15,6 +15,7 @@
 #if defined(__SWITCH__)
 #include "fast/backends/gfx_deko3d_pica_plan.h"
 #include "fast/backends/gfx_rendering_api.h"
+#include "fast/oot3d/pica_texture_predecode.h"
 #include "gfx_deko3d_device.h"
 #include "oot3d/renderer/azahar_texture_pack.h"
 
@@ -33,6 +34,17 @@ struct PicaResourceStats {
     uint64_t TextureBytes = 0;     // live
     uint64_t TextureUploadBytes = 0;
     uint64_t TexturesPredecoded = 0; // mips from the plan worker
+    uint64_t TexturesDecoded = 0;    // mips decoded on the render thread at their first draw
+    // Of those decoded: another GPU texture held the same content then (its decode had been taken).
+    uint64_t TexturesDecodedHeld = 0;
+    // Mips taken or decoded for another texture of the same content this frame or the last (PicaRecentDecodes).
+    uint64_t TexturesDecodeReused = 0;
+    // Texture images in shared chunks (PicaTextureArena): live chunks and their bytes, bytes in use; images in
+    // their own memory block (larger than kArenaMaxImageBytes).
+    uint64_t ArenaChunks = 0;
+    uint64_t ArenaChunkBytes = 0;
+    uint64_t ArenaUsedBytes = 0;
+    uint64_t OwnBlockImages = 0;
     uint64_t TextureFailures = 0;    // decode/allocation failures (fallback used)
     uint64_t ShadowFallbacks = 0;    // Shadow2D textures (not in the first version)
     uint64_t UnsupportedWraps = 0;   // clamp-to-border/asymmetric (clamp to edge used)
@@ -74,6 +86,10 @@ class PicaResources {
     static constexpr uint32_t kFallbackClearImage = 2U;
     static constexpr uint32_t kReservedImages = 3U;
     static constexpr uint32_t kNearestSampler = 0U;
+    // Texture memory (PicaTextureArena): chunks of this size; an image larger
+    // than kArenaMaxImageBytes gets its own block.
+    static constexpr uint32_t kArenaChunkBytes = 16U << 20;
+    static constexpr uint32_t kArenaMaxImageBytes = kArenaChunkBytes / 4U;
 
     bool Init(Device& device);
     void Shutdown() noexcept;
@@ -115,7 +131,8 @@ class PicaResources {
 
   private:
     struct Texture {
-        DkMemBlock Memory = nullptr;
+        DkMemBlock Memory = nullptr;          // its own block (large images), or
+        PicaTextureArena::Allocation Arena{}; // its place in a shared chunk
         DkImage Image{};
         uint32_t ImageSlot = 0;
         uint32_t SamplerSlot = 0;
@@ -123,6 +140,9 @@ class PicaResources {
         uint64_t LastUsedFrame = 0;
         uint64_t PackHash = 0;          // texture pack identity while its image is still being decoded
         bool PackPending = false;
+        // The decoded content it was made from (native, or a pack image resolved from it; MipLevels 0: none):
+        // held in the predecode cache while this texture lives.
+        Oot3d::PicaPredecodeKey Content{};
     };
 
     struct LastUniforms {
@@ -133,13 +153,21 @@ class PicaResources {
 
     DkResHandle TextureHandle(const Renderer3ds::PicaTextureView& texture);
     DkResHandle LightingLutHandle(const Renderer3ds::PicaLightingLutView& lut);
-    // A sampled 2D image with its own memory block, its descriptor in `slot`.
+    // A sampled 2D image in a shared chunk (or its own memory block when
+    // large), its descriptor slot allocated.
     bool CreateImage(Texture& texture, DkImageFormat format, uint32_t width, uint32_t height, uint32_t levels);
     void UploadLevel(const Texture& texture, uint32_t level, uint32_t width, uint32_t height, DkGpuAddr source);
     void Destroy(Texture& texture) noexcept;
+    // mStats' arena counts after a change.
+    void UpdateArenaStats() noexcept;
+    // The texture leaves for good: its content's hold in the predecode cache goes (the last one makes the
+    // content decoded ahead again when drawn again).
+    static void ReleaseContent(const Texture& texture);
     // The texture pack image (larger than the native one) under the replacement key; 0 when not now.
+    // `content`: the native content it replaces (PicaPredecodeCache::Hold).
     DkResHandle UploadReplacement(const Renderer3ds::PicaTextureView& view, const PicaTextureKey& key,
-                                  const ::Oot3d::Renderer::AzaharTextureReplacement& replacement);
+                                  const ::Oot3d::Renderer::AzaharTextureReplacement& replacement,
+                                  const Oot3d::PicaPredecodeKey& content);
     void Evict();
 
     Device* mDevice = nullptr;
@@ -172,6 +200,10 @@ class PicaResources {
     LastUniforms mLastVertexUniforms;
     LastUniforms mLastFragmentUniforms;
     PicaResourceStats mStats{};
+    // Texture memory: chunks of kArenaChunkBytes (their blocks by chunk index).
+    PicaTextureArena mArena{kArenaChunkBytes};
+    std::vector<DkMemBlock> mArenaBlocks;
+    Oot3d::PicaRecentDecodes mRecentDecodes;
 };
 
 } // namespace Fast::Deko3d

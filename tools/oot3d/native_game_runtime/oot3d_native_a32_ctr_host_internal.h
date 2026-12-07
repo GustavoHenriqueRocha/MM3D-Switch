@@ -146,8 +146,17 @@ constexpr uint32_t kAptReplySleepNotificationCompleteRequest = 0x003F0040U;
 constexpr uint32_t kAptReplySleepNotificationCompleteResponse = 0x003F0040U;
 // The system software keyboard and its 0x400-byte configuration.
 constexpr uint32_t kSoftwareKeyboardConfigSize = 0x400U;
+constexpr size_t kSoftwareKeyboardTypeOffset = 0x00U;
 constexpr size_t kSoftwareKeyboardButtonsOffset = 0x04U;
+constexpr size_t kSoftwareKeyboardValidInputOffset = 0x08U;
 constexpr size_t kSoftwareKeyboardMaxTextLengthOffset = 0x20U;
+// button_text: 3 x (16 + 1) UTF-16; hint_text: 64 + 1 UTF-16.
+constexpr size_t kSoftwareKeyboardButtonTextOffset = 0x26U;
+constexpr size_t kSoftwareKeyboardButtonTextUnits = 17U;
+constexpr size_t kSoftwareKeyboardHintTextOffset = 0x90U;
+constexpr size_t kSoftwareKeyboardHintTextUnits = 65U;
+// Where the initial text is in the text block; -1 = none.
+constexpr size_t kSoftwareKeyboardInitialTextOffsetOffset = 0x120U;
 constexpr size_t kSoftwareKeyboardReturnCodeOffset = 0x138U;
 constexpr size_t kSoftwareKeyboardTextOffsetOffset = 0x144U;
 constexpr size_t kSoftwareKeyboardTextLengthOffset = 0x148U;

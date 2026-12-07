@@ -283,10 +283,17 @@ bool Device::Create(uint32_t width, uint32_t height, std::string* error) {
     }
     dkSwapchainSetSwapInterval(mSwapchain, 1);
 
-    // One queue; zcull off (it lost tiles of decals in Aurora's renderer).
+    // One queue; zcull off (it lost tiles of decals in Aurora's renderer)
+    // unless config/deko3d_zcull: then on, invalidated around the draws whose
+    // fragment writes gl_FragDepth (gfx_deko3d_programs.h, ZcullDepthRuns).
+    if (std::FILE* file = std::fopen(TRIAEVUM_SWITCH_SD_ROOT "/config/deko3d_zcull", "rb")) {
+        std::fclose(file);
+        mZcull = true;
+    }
     DkQueueMaker queueMaker;
     dkQueueMakerDefaults(&queueMaker, mDevice);
-    queueMaker.flags = DkQueueFlags_Graphics | DkQueueFlags_MediumPrio | DkQueueFlags_DisableZcull;
+    queueMaker.flags = DkQueueFlags_Graphics | DkQueueFlags_MediumPrio |
+                       (mZcull ? 0U : static_cast<uint32_t>(DkQueueFlags_DisableZcull));
     queueMaker.commandMemorySize = 1U << 20;
     queueMaker.flushThreshold = 128U << 10;
     // Shaders that spill need more than the default 2 KiB per warp
@@ -338,6 +345,9 @@ bool Device::Create(uint32_t width, uint32_t height, std::string* error) {
         StartPresentThread();
         Log("present thread on (config/deko3d_present_thread)%s",
             mMailbox ? ", mailbox (config/deko3d_present_mailbox)" : "");
+    }
+    if (mZcull) {
+        Log("zcull on (config/deko3d_zcull), invalidated around depth-writing fragments");
     }
     gPerfSyncCheck.store(mSyncCheck, std::memory_order_relaxed);
     gPerfLive.store(true, std::memory_order_release);

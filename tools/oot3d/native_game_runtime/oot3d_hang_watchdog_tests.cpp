@@ -107,6 +107,128 @@ void TestTrackerIgnoresFocusLossAndSuspend() {
     }
 }
 
+// Travadas curtas (logs/stalls.txt; port do John, f548fec1): na política
+// padrão, amostra a partir de 150 ms, a cada 100 ms, 12 no máximo; um bloco
+// quando a thread anda; nada para quadros em dia, ociosos ou fora de foco.
+void TestShortStalls() {
+    using Action = HangWatch::ShortStallTracker::Action;
+    HangWatch::ShortStallTracker tracker;
+    uint64_t progress = 1;
+    // Quadros a cada ~33 ms: nunca amostrados.
+    for (uint64_t now = 0; now <= 2000; now += 50) {
+        progress += 2;
+        Require(tracker.Observe(now, true, true, progress) == Action::None, "frames on time sampled");
+    }
+    // Um quadro de 1,2 s: amostras em 150, 250, ... 1150 ms, depois o fim.
+    uint32_t samples = 0;
+    uint64_t now = 2000;
+    for (now = 2050; now < 3200; now += 50) {
+        const Action action = tracker.Observe(now, true, true, progress);
+        Require(action != Action::Ended, "ended while stalled");
+        if (action == Action::Sample) {
+            Require(tracker.StallMilliseconds() == now - 2000, "sample time into the stall");
+            Require(tracker.StallProgress() == progress, "progress of the stalled frame");
+            ++samples;
+        }
+    }
+    Require(samples == 11 && tracker.Samples() == 11, "samples every 100 ms from 150 ms");
+    const uint64_t stalledAt = progress;
+    Require(tracker.Observe(3200, true, true, ++progress) == Action::Ended, "stall end");
+    Require(tracker.StallMilliseconds() == 1200 && tracker.Samples() == 0, "stall length");
+    Require(tracker.StallProgress() == stalledAt, "the block names the stalled frame, not the next");
+    Require(tracker.Observe(3250, true, true, ++progress) == Action::None, "rearmed");
+    // Uma travada longa: 12 amostras no máximo.
+    samples = 0;
+    for (now = 3300; now < 6000; now += 50)
+        samples += tracker.Observe(now, true, true, progress) == Action::Sample ? 1U : 0U;
+    Require(samples == 12, "samples capped");
+    Require(tracker.Observe(6000, true, true, ++progress) == Action::Ended, "long stall end");
+    // Não vigiada (render ociosa) ou fora de foco: nada, e as amostras caem.
+    for (now = 6050; now < 7000; now += 50)
+        Require(tracker.Observe(now, true, false, progress) == Action::None, "idle sampled");
+    for (now = 7000; now < 7300; now += 50) (void)tracker.Observe(now, true, true, progress);
+    Require(tracker.Samples() != 0U, "stall after idle not sampled");
+    Require(tracker.Observe(7300, false, true, progress) == Action::None && tracker.Samples() == 0U,
+            "focus loss keeps samples");
+    Require(tracker.Observe(7350, true, true, ++progress) == Action::None, "dropped stall reported");
+    // Um buraco (sleep): o que foi juntado cai.
+    for (now = 7400; now < 7700; now += 50) (void)tracker.Observe(now, true, true, progress);
+    Require(tracker.Samples() != 0U, "stall not sampled");
+    Require(tracker.Observe(9000, true, true, ++progress) == Action::None, "stall across a gap reported");
+}
+
+// config/stall_samples: a política dos picos do MM3D (quadro de 33,3 ms).
+// Sem número válido no arquivo: olha a cada 10 ms e amostra a cada 10 ms a
+// partir de 40 ms sem progresso; o número (20 a 1000) troca só os 40 ms.
+void TestShortStallConfig() {
+    const auto check = [](const char* text, uint64_t after, const char* message) {
+        const HangWatch::ShortStallPolicy policy = HangWatch::ShortStallPolicyFromConfig(text);
+        Require(policy.SampleAfterMilliseconds == after, message);
+        Require(policy.SampleEveryMilliseconds == 10U && policy.ObserveEveryMilliseconds == 10U &&
+                    policy.SamplesMax == 12U && policy.GapMilliseconds == 1000U,
+                "config policy: 10 ms cadence, 12 samples, 1 s gap");
+    };
+    check("", 40U, "empty file: 40 ms");
+    check("60\n", 60U, "number in the file");
+    check("  25 \r\n", 25U, "number with blanks");
+    check("20", 20U, "lower bound");
+    check("1000", 1000U, "upper bound");
+    check("5", 40U, "below range: default");
+    check("5000", 40U, "above range: default");
+    check("abc", 40U, "not a number: default");
+    check("7x", 40U, "trailing junk: default");
+    check("99999999999999999999999", 40U, "overflow: default");
+    // A política padrão (a do John no OoT3D) segue a mesma.
+    const HangWatch::ShortStallPolicy john{};
+    Require(john.SampleAfterMilliseconds == 150U && john.SampleEveryMilliseconds == 100U &&
+                john.ObserveEveryMilliseconds == 50U && john.SamplesMax == 12U,
+            "default policy changed");
+}
+
+// Os picos de lógica do MM3D (Pinnacle Rock, Snowhead, Stone Tower, Ikana:
+// 50 a 150 ms no hitches.txt) ficam abaixo dos 150 ms da política padrão; a
+// de config/stall_samples os pega e deixa em paz os quadros de 33,3 ms.
+void TestShortStallsCatchMm3dSpikes() {
+    using Action = HangWatch::ShortStallTracker::Action;
+    // Fronteiras de quadro (tempo real): a cada 33 ms até 330, um quadro de
+    // 95 ms, depois de novo 33 ms. O watchdog olha a cada 10 ms.
+    std::vector<uint64_t> boundaries;
+    for (uint64_t t = 0; t <= 330; t += 33) boundaries.push_back(t);
+    boundaries.push_back(425);
+    boundaries.push_back(458);
+    boundaries.push_back(491);
+    const auto progressAt = [&](uint64_t now) {
+        uint64_t count = 0;
+        for (const uint64_t boundary : boundaries) count += boundary <= now ? 1U : 0U;
+        return count;
+    };
+    const auto run = [&](HangWatch::ShortStallPolicy policy, uint32_t& samples, uint32_t& ended,
+                         uint64_t& endedMs, uint32_t& samplesBefore330) {
+        HangWatch::ShortStallTracker tracker(policy);
+        samples = ended = samplesBefore330 = 0U;
+        endedMs = 0U;
+        for (uint64_t now = 0; now <= 500; now += 10) {
+            const Action action = tracker.Observe(now, true, true, progressAt(now));
+            if (action == Action::Sample) {
+                ++samples;
+                if (now <= 330) ++samplesBefore330;
+            }
+            if (action == Action::Ended) {
+                ++ended;
+                endedMs = tracker.StallMilliseconds();
+            }
+        }
+    };
+    uint32_t samples = 0, ended = 0, before = 0;
+    uint64_t endedMs = 0;
+    run(HangWatch::ShortStallPolicyFromConfig(""), samples, ended, endedMs, before);
+    Require(before == 0U, "33 ms frames sampled with config/stall_samples");
+    Require(samples == 6U, "95 ms frame: samples at 40, 50, ... 90 ms");
+    Require(ended == 1U && endedMs == 100U, "one block for the 95 ms frame");
+    run(HangWatch::ShortStallPolicy{}, samples, ended, endedMs, before);
+    Require(samples == 0U && ended == 0U, "default policy now samples a 95 ms frame");
+}
+
 void TestText() {
     char buffer[64];
     HangWatch::Text text(buffer, sizeof(buffer));
@@ -297,6 +419,9 @@ void TestHeapWalkFuzz() {
 int main() {
     TestTrackerReportsOnceAndRecovers();
     TestTrackerIgnoresFocusLossAndSuspend();
+    TestShortStalls();
+    TestShortStallConfig();
+    TestShortStallsCatchMm3dSpikes();
     TestText();
     TestStageScope();
     TestHeapWalkMatchesMallinfo();

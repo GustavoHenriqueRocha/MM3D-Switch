@@ -111,6 +111,10 @@ set(OOT3D_WHOLE_AOT_GCSE_MEMORY_KB "" CACHE STRING
     "--param=max-gcse-memory para os shards (GCC); só funções gigantes pulam o PRE do RTL; vazio = padrão do GCC")
 option(OOT3D_WHOLE_AOT_THINLTO
     "Compile and link the whole-AOT archive with LLVM ThinLTO" OFF)
+option(OOT3D_WHOLE_AOT_GCC_LTO
+    "GCC: compila os shards do whole-AOT com -flto e otimiza no link (WHOPR)" OFF)
+set(OOT3D_WHOLE_AOT_GCC_LTO_JOBS "2" CACHE STRING
+    "GCC LTO: partições compiladas em paralelo no link (-flto=N); cada uma pesa como um shard")
 set(OOT3D_WHOLE_AOT_PROFILE_MODE "none" CACHE STRING
     "Whole-AOT profile mode: none, generate, use, or sample-use (LLVM); none, generate or use (GCC)")
 set_property(CACHE OOT3D_WHOLE_AOT_PROFILE_MODE PROPERTY STRINGS
@@ -321,6 +325,9 @@ oot3d_target_defaults(oot3d_gameplay_time_tests NO_WARNING_OVERRIDE FOLDER Tests
 
 add_library(oot3d_native_a32_process STATIC EXCLUDE_FROM_ALL
     tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp
+    # fastmem phase 1: guest regions at window base + address
+    # (config/fastmem_window; SWITCH_PORT.md "fastmem window").
+    tools/oot3d/native_game_runtime/oot3d_switch_guest_window.cpp
     tools/oot3d/native_game_runtime/oot3d_native_a32_process.cpp
     tools/oot3d/native_game_runtime/oot3d_native_a32_registry.cpp
     tools/oot3d/native_game_runtime/oot3d_native_owner_call_adapter.cpp
@@ -341,9 +348,24 @@ add_library(oot3d_native_a32_process STATIC EXCLUDE_FROM_ALL
 target_include_directories(oot3d_native_a32_process PUBLIC
     tools/oot3d/native_game_runtime
 )
+# fast/switch_sd_root.h: a janela fastmem lê config/fastmem_window na pasta do
+# produto (sdmc:/switch/mm3dre no MM3D).
+target_include_directories(oot3d_native_a32_process PRIVATE
+    runtime/three_ds_recomp/include
+)
 target_link_libraries(oot3d_native_a32_process PUBLIC
     oot3d_typed_gameplay
     nlohmann_json::nlohmann_json)
+
+# The fastmem window's allocator hook on the host (replaces the global
+# operator new/delete): only in test binaries that run with the window
+# (TRIAEVUM_FASTMEM_WINDOW); the console's hook is in the newlib wrappers.
+function(oot3d_guest_window_host_alloc target)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch" AND UNIX)
+        target_sources(${target} PRIVATE
+            ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../tools/oot3d/native_game_runtime/oot3d_switch_guest_window_host_alloc.cpp)
+    endif()
+endfunction()
 if(OOT3D_WHOLE_AOT_PRODUCT_MODE)
     if(OOT3D_DIRECT_AOT_PLUGIN)
         target_sources(oot3d_native_a32_process PRIVATE
@@ -464,8 +486,38 @@ if (EXISTS "${_oot3d_whole_aot_generated_header}" AND
             # The Switch release flags carry -ffast-math, which breaks the
             # exact VFP emulation of the generated code (cumulative IXC flags
             # diverge from the reference tests). Gameplay code stays exact.
+            # devkitA64's GCC keeps a frame pointer by default (mov x29, sp in
+            # every non-leaf function); the shards need none (guest faults
+            # report guest state; the guard allocator's frame walk is bounded
+            # by the thread stack, oot3d_switch_guard_alloc.cpp CaptureStack),
+            # and x29 becomes a free register. sa2-nx: frame setups
+            # 24,659 -> 24; changes no profile checksum (John, 34ca5881).
             target_compile_options(oot3d_native_whole_aot PRIVATE
-                -fno-fast-math -ffp-contract=off)
+                -fno-fast-math -ffp-contract=off -fomit-frame-pointer)
+        endif()
+        if (OOT3D_WHOLE_AOT_GCC_LTO)
+            if (NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+                message(FATAL_ERROR "OOT3D_WHOLE_AOT_GCC_LTO pede GCC; no Clang use OOT3D_WHOLE_AOT_THINLTO")
+            endif()
+            # Os shards saem como GIMPLE (sem código) e o link otimiza o
+            # programa inteiro: inline e IPA entre shards e com o runtime do
+            # whole-AOT. O perfil é lido na compilação, antes do streaming:
+            # a coleta de um build sem LTO serve para o build com LTO. O
+            # arquivo .a precisa do gcc-ar (CMAKE_AR do toolchain do Switch).
+            target_compile_options(oot3d_native_whole_aot PRIVATE
+                -flto -fno-fat-lto-objects)
+            # No link só o código LTO (estes shards) é recompilado: as opções
+            # de ponto flutuante repetem as da compilação, e -g0 tira a
+            # depuração do programa inteiro da memória do WPA (os símbolos
+            # continuam na tabela do ELF). O WPA do MM3D ocupa ~2,4 GB e, por
+            # padrão, grava as partições com um fork dele por job: com
+            # -flto=4 os 4 lto1-wpa-stream passaram de 6 GB (02/12, OOM no
+            # cgroup). Gravar em série tira as cópias; as partições seguem
+            # compilando em paralelo.
+            target_link_options(oot3d_native_whole_aot INTERFACE
+                "-flto=${OOT3D_WHOLE_AOT_GCC_LTO_JOBS}"
+                -fno-fast-math -ffp-contract=off -fomit-frame-pointer -g0
+                --param=lto-max-streaming-parallelism=1)
         endif()
         set(_oot3d_whole_aot_gcc_profile OFF)
         if (OOT3D_WHOLE_AOT_THINLTO OR
@@ -537,7 +589,22 @@ if (EXISTS "${_oot3d_whole_aot_generated_header}" AND
                     -Wno-missing-profile
                     # A function whose CFG changed since the collection run
                     # (edited runtime header) just loses its profile.
-                    -Wno-error=coverage-mismatch)
+                    -Wno-error=coverage-mismatch
+                    # Recompiled code marks no function inline, so GCC's
+                    # default limit (30) decides every call; with a profile
+                    # the inliner grows hot call sites first. sa2-nx's
+                    # measured choice: 64, with unit growth capped at 12 %
+                    # (executed calls -41 %, NRO +2 %). Inlining runs after
+                    # the profile is read: no new collection needed (John,
+                    # 34ca5881).
+                    --param=max-inline-insns-auto=64
+                    --param=inline-unit-growth=12)
+                if (OOT3D_WHOLE_AOT_GCC_LTO)
+                    # Com LTO o inline entre shards acontece no link.
+                    target_link_options(oot3d_native_whole_aot INTERFACE
+                        --param=max-inline-insns-auto=64
+                        --param=inline-unit-growth=12)
+                endif()
                 # ccache refuses -fprofile-partial-training; the launcher
                 # hides it from ccache and hashes each shard's .gcda.
                 if (CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache")

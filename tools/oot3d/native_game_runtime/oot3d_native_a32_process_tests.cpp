@@ -1,5 +1,6 @@
 #include "oot3d_native_a32_process.h"
 #include "oot3d_native_a32_memory_region.h"
+#include "oot3d_native_a32_second_core.h"
 #include "oot3d_native_compiled_functions.h"
 #include "oot3d_native_owner_call_adapter.h"
 #include "oot3d_native_true_aot_blocks.h"
@@ -762,10 +763,18 @@ void TestMemoryContract() {
     Expect(memory.LoadExclusive(0x2000U, 4, &loaded, &token, nullptr) &&
                loaded == 11U,
            "load-exclusive contract");
-    Expect(memory.Write32(0x2004U, 12U), "intervening guest write");
-    Expect(memory.StoreExclusive(0x2000U, 4, 13U, token, nullptr) ==
-               oot3d::recomp::a32::ExclusiveStoreResult::ReservationLost,
-           "intervening write must invalidate exclusive token");
+    // The global monitor's value token (single-core too): a write to another
+    // word keeps the reservation, a write that changes the reserved word
+    // loses it.
+    Expect(memory.Write32(0x2004U, 12U) &&
+               memory.StoreExclusive(0x2000U, 4, 13U, token, nullptr) ==
+                   oot3d::recomp::a32::ExclusiveStoreResult::Success,
+           "a write to another word keeps the reservation");
+    Expect(memory.LoadExclusive(0x2000U, 4, &loaded, &token, nullptr) && loaded == 13U &&
+               memory.Write32(0x2000U, 14U) &&
+               memory.StoreExclusive(0x2000U, 4, 15U, token, nullptr) ==
+                   oot3d::recomp::a32::ExclusiveStoreResult::ReservationLost,
+           "a write that changes the reserved word must invalidate the reservation");
 }
 
 void TestMemoryFastBlockEquivalence() {
@@ -934,15 +943,188 @@ void TestMemoryRangeGenerations() {
                    region.WriteFast<uint32_t>(0x2000U, 17U),
                "batched stores across a page boundary");
         Expect(!region.ReadFast<uint32_t>(0U, &word),
-               "a checked fault must commit preceding batched stores");
+               "a checked fault after batched stores");
     }
     uint16_t halfword = 0;
+    // The architectural generation steps once per observation that saw
+    // writes (the exclusive token compares for equality only).
     Expect(batched.Read16(0x2FFFU, &halfword) && halfword == 0x1234U &&
                batched.Read32(0x2000U, &word) && word == 17U &&
-               batched.WriteGeneration() == beforeBatch + 2U &&
+               batched.WriteGeneration() == beforeBatch + 1U &&
                batched.RangeWriteGeneration(0x1000U, 4U) == untouched &&
                batched.RangeWriteGeneration(0x2FFFU, 2U) != crossing,
-           "batched fault exits preserve bytes, write counts and range-local invalidation");
+           "batched fault exits preserve bytes, the written cards and range-local invalidation");
+}
+
+// Store cards: a store marks the two-bit cards of the pages it touched;
+// generations are derived when asked.
+// Núcleo único (fase 2 da fastmem): o mesmo monitor global do segundo núcleo
+// do John (TestMonitorInactive de oot3d_native_a32_second_core_tests.cpp, que
+// não veio para o MM3D). O token é o valor lido; um SWP no grânulo e a carga
+// de um savestate (reset do monitor) perdem a reserva; a nova tentativa passa.
+void TestExclusiveMonitorSingleCore() {
+    using oot3d::recomp::a32::ExclusiveStoreResult;
+    Oot3dNativeGame::NativeA32Memory memory;
+    std::string error;
+    Expect(memory.MapRegion({"data", 0x1000, 0x1000, true, false, {}}, &error), "map monitor memory");
+    Expect(!Oot3dNativeGame::SecondCore::Active(), "the second core stays off in the MM3D");
+    Oot3dNativeGame::SecondCore::ResetExclusiveMonitor();
+    uint64_t value = 0;
+    uint64_t token = 0;
+    uint32_t fault = 0;
+    Expect(memory.Write32(0x1000U, 7U) &&
+               memory.LoadExclusive(0x1000U, 4U, &value, &token, &fault) && value == 7U &&
+               token == value,
+           "single-core LDREX token is the loaded value");
+    uint32_t previous = 0;
+    Expect(memory.LoadExclusive(0x1000U, 4U, &value, &token, &fault) &&
+               memory.AtomicSwap(0x1004U, 4U, 0U, &previous, &fault) &&
+               memory.StoreExclusive(0x1000U, 4U, 10U, token, &fault) ==
+                   ExclusiveStoreResult::ReservationLost,
+           "a SWP to the granule clears the reservation");
+    Expect(memory.LoadExclusive(0x1000U, 4U, &value, &token, &fault), "LDREX");
+    Oot3dNativeGame::SecondCore::ResetExclusiveMonitor();
+    Expect(memory.StoreExclusive(0x1000U, 4U, 10U, token, &fault) ==
+               ExclusiveStoreResult::ReservationLost,
+           "a savestate load (monitor reset) costs one STREX retry");
+    Expect(memory.LoadExclusive(0x1000U, 4U, &value, &token, &fault) &&
+               memory.StoreExclusive(0x1000U, 4U, 11U, token, &fault) ==
+                   ExclusiveStoreResult::Success &&
+               memory.Read32(0x1000U, &previous) && previous == 11U,
+           "the retry succeeds");
+}
+
+void TestMemoryStoreCards() {
+    using Oot3dNativeGame::NativeA32Memory;
+    using oot3d::recomp::a32::ExclusiveStoreResult;
+    NativeA32Memory memory;
+    std::string error;
+    Expect(memory.MapRegion({"data", 0x10000U, 0x4000U, true, false, {}}, &error) &&
+               memory.MapRegion({"rom", 0x20000U, 0x1000U, false, false, {}}, &error),
+           "map card memory");
+    const auto pageA = memory.RangeWriteGeneration(0x10000U, 4U);
+    const auto pageB = memory.RangeWriteGeneration(0x11000U, 4U);
+    Expect(pageA && pageB && *pageA != 0U &&
+               memory.RangeWriteGeneration(0x10000U, 4U) == pageA,
+           "certificates are nonzero and stable without writes");
+
+    // A same-value store changes its page's certificate and no other.
+    Expect(memory.WriteFast<uint32_t>(0x11010U, 0U), "same-value store");
+    const auto pageB1 = memory.RangeWriteGeneration(0x11000U, 4U);
+    Expect(pageB1 && pageB1 != pageB && memory.RangeWriteGeneration(0x10000U, 4U) == pageA &&
+               memory.RangeWriteGeneration(0x11000U, 4U) == pageB1,
+           "a store changes only its page, once");
+    // A certificate never comes back: write the page again.
+    Expect(memory.WriteFast<uint8_t>(0x11FFFU, 1U), "second store");
+    const auto pageB2 = memory.RangeWriteGeneration(0x11000U, 4U);
+    Expect(pageB2 && pageB2 != pageB && pageB2 != pageB1, "certificates do not repeat");
+
+    // A multi-page range changes when any of its pages is written, even if
+    // another query folded that page's card first.
+    const auto both = memory.RangeWriteGeneration(0x10000U, 0x2000U);
+    Expect(memory.WriteFast<uint32_t>(0x10004U, 5U) &&
+               memory.RangeWriteGeneration(0x10000U, 4U) != pageA &&
+               memory.RangeWriteGeneration(0x10000U, 0x2000U) != both,
+           "a range sees a page folded by another query");
+
+    // A store crossing a page boundary marks both pages: each page alone
+    // and the range starting on the previous page all change.
+    const auto lowPage = memory.RangeWriteGeneration(0x11000U, 4U);
+    const auto highPage = memory.RangeWriteGeneration(0x12000U, 4U);
+    const auto spanning = memory.RangeWriteGeneration(0x11FF0U, 0x20U);
+    Expect(memory.WriteFast<uint32_t>(0x11FFEU, 0xA1B2C3D4U), "crossing store");
+    Expect(memory.RangeWriteGeneration(0x12000U, 4U) != highPage &&
+               memory.RangeWriteGeneration(0x11000U, 4U) != lowPage,
+           "a crossing store marks both pages");
+    Expect(memory.WriteBytes(0x12FFCU, std::array<uint8_t, 8>{1, 2, 3, 4, 5, 6, 7, 8}) &&
+               memory.RangeWriteGeneration(0x11FF0U, 0x20U) != spanning,
+           "a crossing byte write marks both pages");
+    const auto beforeNote = memory.RangeWriteGeneration(0x13000U, 4U);
+    const auto beforeNotePrevious = memory.RangeWriteGeneration(0x12000U, 4U);
+    memory.NoteWrite(0x12FFFU, 2U);
+    Expect(memory.RangeWriteGeneration(0x13000U, 4U) != beforeNote &&
+               memory.RangeWriteGeneration(0x12000U, 4U) != beforeNotePrevious,
+           "NoteWrite marks every page it covers");
+
+    // Span and byte fast paths mark their page. The word spans complete
+    // inline only in the fastmem window (TRIAEVUM_FASTMEM_WINDOW); outside
+    // it they decline with no effect and the caller stores word by word.
+    const uint32_t words[4] = {1U, 2U, 3U, 4U};
+    const auto beforeSpan = memory.RangeWriteGeneration(0x13000U, 4U);
+    const uint64_t contentBeforeSpan = memory.ContentFingerprint();
+    const bool spanInline = memory.WriteWordsFast(0x13100U, words, 4U);
+    Expect(spanInline == memory.InGuestWindow(), "a word span is inline exactly in the window");
+    Expect(spanInline || (memory.RangeWriteGeneration(0x13000U, 4U) == beforeSpan &&
+                          memory.ContentFingerprint() == contentBeforeSpan),
+           "a declined word span has no effect");
+    for (uint32_t index = 0; !spanInline && index < 4U; ++index)
+        Expect(memory.WriteFast<uint32_t>(0x13100U + 4U * index, words[index]), "per-word path");
+    Expect(memory.RangeWriteGeneration(0x13000U, 4U) != beforeSpan, "a word span marks its page");
+    const auto beforeBytes = memory.RangeWriteGeneration(0x13000U, 4U);
+    Expect(memory.WriteBytesFast(0x13200U, std::array<uint8_t, 3>{9, 9, 9}) &&
+               memory.RangeWriteGeneration(0x13000U, 4U) != beforeBytes,
+           "a fast byte span marks its page");
+
+    // The architectural generation changes exactly when something was
+    // written between two observations; failed writes leave it alone.
+    const uint64_t g0 = memory.WriteGeneration();
+    Expect(memory.WriteGeneration() == g0 && !memory.WriteFast<uint32_t>(0x20000U, 1U) &&
+               !memory.WriteFast<uint32_t>(0x30000U, 1U) && memory.WriteGeneration() == g0,
+           "no write, no generation change");
+    Expect(memory.WriteFast<uint16_t>(0x10100U, 7U) && memory.WriteGeneration() != g0,
+           "a store changes the generation");
+    const uint64_t g1 = memory.WriteGeneration();
+    Expect(memory.WriteGeneration() == g1 && memory.StateFingerprint() == memory.StateFingerprint(),
+           "observing the generation does not change it");
+
+    // Exclusive monitor: the global monitor with the second core on or off.
+    // The token is the loaded value and the reservation the core's granule;
+    // a store elsewhere no longer loses it (no memory-wide written mark).
+    uint64_t loaded = 0, token = 0, other = 0;
+    Expect(memory.LoadExclusive(0x10200U, 4, &loaded, &token, nullptr) && token == loaded &&
+               memory.RangeWriteGeneration(0x10000U, 4U) && memory.WriteGeneration() != 0U &&
+               memory.StoreExclusive(0x10200U, 4, 1U, token, nullptr) == ExclusiveStoreResult::Success,
+           "a reservation without intervening writes succeeds, observations included");
+    Expect(memory.LoadExclusive(0x10200U, 4, &loaded, &token, nullptr) &&
+               memory.WriteFast<uint32_t>(0x13F00U, 3U) &&
+               memory.StoreExclusive(0x10200U, 4, 2U, token, nullptr) == ExclusiveStoreResult::Success,
+           "a fast store on another page keeps the reservation");
+    Expect(memory.LoadExclusive(0x10200U, 4, &loaded, &token, nullptr) &&
+               memory.WriteFast<uint32_t>(0x10200U, 9U) &&
+               memory.StoreExclusive(0x10200U, 4, 3U, token, nullptr) ==
+                   ExclusiveStoreResult::ReservationLost,
+           "a store that changes the reserved word loses the reservation");
+    // Thread A reserves, the scheduler switches (the kernel clears the
+    // monitor), thread B reserves the same granule and stores; back on A,
+    // its reservation is gone.
+    Expect(memory.LoadExclusive(0x10200U, 4, &loaded, &token, nullptr), "A's LDREX");
+    Oot3dNativeGame::SecondCore::ClearExclusive();
+    Expect(memory.LoadExclusive(0x10204U, 4, &loaded, &other, nullptr) &&
+               memory.StoreExclusive(0x10204U, 4, 4U, other, nullptr) ==
+                   ExclusiveStoreResult::Success,
+           "B's pair succeeds");
+    Oot3dNativeGame::SecondCore::ClearExclusive();
+    Expect(memory.StoreExclusive(0x10200U, 4, 3U, token, nullptr) ==
+               ExclusiveStoreResult::ReservationLost,
+           "a context switch loses the first reservation");
+    Expect(memory.LoadExclusive(0x10204U, 4, &loaded, &other, nullptr) &&
+               memory.StoreExclusive(0x10204U, 4, 5U, other, nullptr) == ExclusiveStoreResult::Success,
+           "a fresh reservation succeeds");
+    Expect(memory.LoadExclusive(0x10200U, 4, &loaded, &token, nullptr) &&
+               memory.StoreExclusive(0x10200U, 4, 6U, token, nullptr) == ExclusiveStoreResult::Success &&
+               memory.StoreExclusive(0x10200U, 4, 7U, token, nullptr) ==
+                   ExclusiveStoreResult::ReservationLost,
+           "a STREX is itself a write");
+
+    // Copies and moves restamp: no certificate of the source repeats.
+    const auto sourceCertificate = memory.RangeWriteGeneration(0x10000U, 4U);
+    NativeA32Memory copy = memory;
+    Expect(copy.RangeWriteGeneration(0x10000U, 4U) != sourceCertificate &&
+               copy.WriteGeneration() == memory.WriteGeneration(),
+           "a copy keeps the architectural generation with new certificates");
+    Expect(copy.WriteFast<uint32_t>(0x10000U, 1U) &&
+               memory.RangeWriteGeneration(0x10000U, 4U) == sourceCertificate,
+           "a copy's store does not mark the source");
 }
 
 #if defined(OOT3D_NATIVE_A32_AOT_TESTS)
@@ -2074,6 +2256,8 @@ int main(int argc, char** argv) {
             TestMemoryContract();
             TestMemoryFastBlockEquivalence();
             TestMemoryRangeGenerations();
+            TestMemoryStoreCards();
+            TestExclusiveMonitorSingleCore();
             std::cout << "oot3d_native_a32_process_tests: memory ok\n";
             return 0;
         }
@@ -2094,6 +2278,8 @@ int main(int argc, char** argv) {
         TestMemoryRangeGenerations();
         TestStoppedThreadRunKind();
         TestFaultTrail();
+        TestMemoryStoreCards();
+        TestExclusiveMonitorSingleCore();
 #if defined(OOT3D_NATIVE_A32_AOT_TESTS)
         TestWholeAotShiftAndFlagSemantics();
 #if defined(OOT3D_NATIVE_WHOLE_AOT_TESTS)

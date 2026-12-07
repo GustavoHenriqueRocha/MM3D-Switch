@@ -5,11 +5,13 @@
 #include "ctr_code_bin_words.h"
 #include "oot3d_native_guest_overrides.h"
 #include "oot3d_switch_threads.h"
+#include "oot3d_switch_guest_window.h"
 #if defined(__SWITCH__)
 #include <EGL/egl.h>
 #include <glad/glad.h>
 #include <switch.h>
 #include "fast/backends/gfx_sdl.h"
+#include "oot3d_switch_keyboard.h"
 #include <algorithm>
 #include <fstream>
 #endif
@@ -534,6 +536,10 @@ void NativeA32WindowSession::Setup() {
     }
     hostServices.SetSoftwareKeyboardText(std::move(text));
   }
+#if defined(__SWITCH__)
+  // O nome do arquivo novo no teclado do console, com o que o jogo pediu.
+  hostServices.SetSoftwareKeyboardFrontend(Oot3dNativeGame::ShowSwitchSoftwareKeyboard);
+#endif
   frameRateContract =
       Oot3dNativeGame::ResolveNativeFrameRateContract(
           launch.GameplayTiming, launch.PresentationRateHz);
@@ -584,7 +590,8 @@ void NativeA32WindowSession::Setup() {
           std::string_view(overrides) != "0");
     }
 #endif
-    // As substituições de guest_overrides.json são PCs do OoT3D.
+    // As substituições são PCs de um título (guest_overrides.json do OoT3D,
+    // guest_overrides_mm3d.json do MM3D): o perfil de outro título as desliga.
     if (!titleProfile.GuestOverrides)
       Oot3dNativeGame::SetOot3dGuestOverridesActive(false);
     // Perfil de pico (config/guest_spike_ms; desligado por padrão): liga o
@@ -1725,6 +1732,21 @@ void NativeA32WindowSession::Setup() {
                    process.Memory().RangeWatchActive() ? 1 : 0,
                    process.Memory().WatchedRangeCount());
     }
+  }
+  // fastmem window (config/fastmem_window; SWITCH_PORT.md "fastmem window"):
+  // where the image's regions live once the image is mounted, or why they
+  // stay on the heap, and whether the guest's typed accesses take the window
+  // (access=window) or the slow path for every access (access=slow).
+  // Warning level: the release logger drops info.
+  {
+    const std::string fastmemWindow =
+        Oot3dNativeGame::GuestWindow::FormatStatus(Oot3dNativeGame::GuestWindow::CurrentStatus()) +
+        (process.Memory().InGuestWindow() ? " access=window" : " access=slow");
+#if defined(__SWITCH__)
+    SPDLOG_WARN("{}", fastmemWindow);
+#else
+    std::fprintf(stderr, "%s\n", fastmemWindow.c_str());
+#endif
   }
   if (!launch.LoadStatePath.empty()) {
 #if defined(__SWITCH__)

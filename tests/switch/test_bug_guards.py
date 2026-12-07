@@ -28,6 +28,28 @@ class Guard:
 
 
 GUARDS = [
+    # --- 04/12: onde a thread do jogo do MM3D está nos picos de lógica (> 33,3 ms) ---
+    # Port do diagnóstico de travadas do John (f548fec1): o watchdog amostra PC/LR/cadeia/etapa da
+    # thread do jogo (e da render ocupada) parada e grava um bloco por travada em logs/stalls.txt.
+    # No MM3D os picos são de 50 a 150 ms (hitches.txt, cause=logica), abaixo dos 150 ms da política
+    # do John: a política dos picos (olha e amostra a cada 10 ms a partir de 40 ms) só existe com
+    # config/stall_samples. Sem o arquivo o watchdog segue acordando a cada 100 ms como antes, e
+    # nada roda no quadro normal. A parte de "host stall" do John (game log, SariaUI, uiSplit) não
+    # existe neste código e ficou fora.
+    Guard("MM3D picos: travadas curtas só com config/stall_samples; sem ele o watchdog segue em fatias de 100 ms",
+          "tools/oot3d/native_game_runtime/oot3d_hang_watchdog.cpp",
+          r'kStallSamplesPath = TRIAEVUM_SWITCH_SD_ROOT "/config/stall_samples";.*?'
+          r'const uint64_t sliceMs =\s*gShortStallsOn \? gShortStallPolicy\.ObserveEveryMilliseconds : 100U;.*?'
+          r'if \(gShortStallsOn\) ObserveShortStalls\(',
+          "oot3d_hang_watchdog_tests (TestShortStallConfig, TestShortStallsCatchMm3dSpikes)"),
+    Guard("MM3D picos: logs/stalls.txt na pasta do produto, com teto de blocos por execução",
+          "tools/oot3d/native_game_runtime/oot3d_hang_watchdog.cpp",
+          r'kStallsPath = TRIAEVUM_SWITCH_SD_DIR "/logs/stalls\.txt";.*?'
+          r'gStallReports\.load\(std::memory_order_relaxed\) >= kMaximumStallReports',
+          "oot3d_hang_watchdog_tests (TestShortStalls)"),
+    Guard("MM3D picos: o perf.txt diz quantos blocos foram para o stalls.txt",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_frame.cpp",
+          r'" stall_reports=" << Oot3dNativeGame::HangWatch::StallReportsWritten\(\)'),
     # --- 27/11: minimapa do MM3D pequeno no console ---
     # O minimapa da tela única (dekui: minimap_scale 0,36 x escala do HUD 1,21) é do mesmo tamanho do
     # Moonfall Curse do upstream (mesmo código); nos prints ele "sumia" porque o save não tinha o mapa.
@@ -889,6 +911,7 @@ GUARDS = [
     Guard("guard_alloc: malloc() do devkitA64 manda n >= 32 para _memalign_r(32, n); sem ele nada ganha guarda",
           "tools/oot3d/native_game_runtime/oot3d_switch_guard_alloc.cpp",
           r'void\* __wrap__memalign_r\(struct _reent\* reent, size_t alignment, size_t size\) \{\s+'
+          r'(?:if \(void\* placed = Oot3dNativeGame::GuestWindow::TakePlacement\(size\)\) return placed;\s+)?'
           r'if \(gEnabled\.load\(std::memory_order_relaxed\) && alignment <= kAlignment',
           "oot3d_switch_guard_alloc_tests (TestLayout)"),
     Guard("guard_alloc: página de folga depois do objeto (cabeçalho do chunk seguinte do newlib)",
@@ -1622,6 +1645,162 @@ GUARDS = [
           r'set\(OOT3D_WHOLE_AOT_SHARD_STRATEGY "affinity" CACHE STRING',
           "test_whole_aot_cpp (AddressShardingTests.test_other_strategies_are_byte_identical)",
           forbid=r'OOT3D_WHOLE_AOT_SHARD_STRATEGY "address'),
+    # --- 30/11: janela fastmem do John portada ao MM3D (6aba1ad9: cards por página) ---
+    # docs/pesquisas/2026-11-30-mm3d-fastmem.md. Os cards substituíram o contador por store.
+    Guard("store cards must keep their own alias set (union of an enum class), not uint8_t",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'enum class GuestCardState : uint8_t \{ Clean = 0, RangeWritten = 1, Written = 2, Dirty = 3 \};\s*'
+          r'union GuestCard \{\s*GuestCardState State;',
+          test="oot3d_native_a32_process_tests (TestMemoryStoreCards)",
+          forbid=r'\+\+mRangeGeneration;'),
+    Guard("a write must mark the card of every page it covers (crossing stores mark both pages)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'void NoteWrite\(uint32_t address, size_t size\) noexcept \{\s*'
+          r'const size_t last = \(uint64_t\{address\} \+ size - 1U\) >> PageShift;\s*'
+          r'for \(size_t page = address >> PageShift; page <= last; \+\+page\)',
+          test="oot3d_native_a32_process_tests (TestMemoryStoreCards)"),
+    Guard("WriteGeneration must step whenever a write happened since the last observation (savestates)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'if \(TakeWrittenCards\(\)\) \{\s*__atomic_add_fetch\(&mWriteGeneration, 1U, __ATOMIC_RELAXED\);',
+          test="oot3d_native_a32_process_tests (TestMemoryStoreCards), oot3d_switch_guest_window_tests (TestPageFlags)"),
+    Guard("the two generations take their own card bit with an atomic and-fetch (a racing store's mark survives)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'__atomic_fetch_and\(&words\[word\], ~written, __ATOMIC_ACQ_REL\).*?'
+          r'TakeCardBit\(mCards\[page\], GuestCardState::RangeWritten\)',
+          test="oot3d_switch_guest_window_tests (TestPageFlags)"),
+    # --- 30/11: fastmem fase 1 (c80cecf1/b0ecdc5d do John) ---
+    # Absent must stay today's allocation bit for bit; phase 1 must not touch a shard-visible
+    # header (the 256 shards and the PGO profile stay valid).
+    Guard("fastmem window, switch absent: a region is allocated as before unless the window takes it",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'const bool windowOwner =\s+GuestWindow::Accepting\(\) &&.*?'
+          r'if \(windowOwner\) GuestWindow::Reserve\(region\.Bytes, config\.BaseAddress, config\.Size\);\s+'
+          r'region\.Bytes\.assign\(config\.Size, 0\);',
+          test="oot3d_switch_guest_window_tests (TestAbsent), sweep of the memory tests with the window off"),
+    Guard("fastmem window, switch absent: a copy assignment copies the regions as before",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'if \(GuestWindow::IsOwner\(this\)\) \{\s+CopyRegionsHome\(mRegions, other\.mRegions\);\s+'
+          r'\} else \{\s+mRegions = other\.mRegions;',
+          test="oot3d_switch_guest_window_tests (TestAbsent, TestRehome)"),
+    Guard("fastmem window: on by default on Switch (config/fastmem_window, na pasta do produto, só desliga ou pede verify), "
+          "and no process handle (emulator) keeps it off",
+          "tools/oot3d/native_game_runtime/oot3d_switch_guest_window.cpp",
+          r'TRIAEVUM_SWITCH_SD_ROOT "/config/fastmem_window".*?if \(file == nullptr\) \{\s+mode = Mode::On;.*?'
+          r'gProcess = envGetOwnProcessHandle\(\);\s+if \(gProcess == INVALID_HANDLE\) \{'),
+    Guard("fastmem window: a refused slab mapping stops every new placement (today's allocation from then on)",
+          "tools/oot3d/native_game_runtime/oot3d_switch_guest_window.cpp",
+          r'if \(!PlatformMapSlab\(index\)\) \{.*?gAccepting\.store\(false, std::memory_order_release\);',
+          test="oot3d_switch_guest_window_tests (TestRefusedMapping)"),
+    Guard("fastmem window: newlib's free never gets a window buffer",
+          "tools/oot3d/native_game_runtime/oot3d_switch_guard_alloc.cpp",
+          r'void __wrap__free_r\(struct _reent\* reent, void\* pointer\) \{.*?'
+          r'if \(Oot3dNativeGame::GuestWindow::Contains\(pointer\)\) \{\s+'
+          r'Oot3dNativeGame::GuestWindow::ReleaseAllocation\(pointer\);\s+return;'),
+    # --- fastmem fase 2 (e0427212/d6854daf do John), acesso checado pela janela (ABI 5) ---
+    # Um byte de flag por página guest decide se o acesso tipado termina inline em base da janela
+    # + endereço; o resto vai ao caminho lento original (faltas, observadores, escritas adiadas,
+    # watches e traço exatos). Imagem fora da janela aponta para a tabela que trapeia tudo.
+    Guard("fastmem phase 2: a typed load completes inline only where its page's flag allows it, at window base + address",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'if \(value != nullptr && \(address & PageMask\) <= PageSize - sizeof\(T\) &&\s*'
+          r'PageAllows\(address, kGuestPageLoadFast\)\) \[\[likely\]\] \{\s*'
+          r'\*value = LoadGuestValue<T>\(mWindowBase \+ address\);\s*return true;\s*\}\s*'
+          r'return ReadFastSlow<T>\(address, value, faultAddress\);',
+          test="oot3d_switch_guest_window_tests (TestPageFlags), memory_lean_diff/run_store_sequence_diff.sh"),
+    Guard("fastmem phase 2: a typed store completes inline only where its page's flag allows it, then marks its card",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'if \(\(address & PageMask\) <= PageSize - sizeof\(T\) &&\s*'
+          r'PageAllows\(address, kGuestPageStoreFast\)\) \[\[likely\]\] \{\s*'
+          r'StoreGuestValue<T>\(mWindowBase \+ address, value\);\s*MarkCard\(address >> PageShift\);\s*'
+          r'return true;\s*\}\s*return WriteFastSlow<T>\(address, value, faultAddress\);',
+          test="oot3d_switch_guest_window_tests (TestPageFlags), memory_lean_diff/run_store_sequence_diff.sh"),
+    Guard("fastmem phase 2: page flags keep their own alias set (union of an enum class), not uint8_t",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'enum class GuestPageFlags : uint8_t \{\};\s*union GuestPageFlag \{\s*GuestPageFlags Bits;'),
+    Guard("fastmem phase 2: a flag allows an access only when the page entry's own pointer is the page's window address",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'\(entry\.Read == home \? kGuestPageLoadFast : 0U\) \|\s*'
+          r'\(entry\.Write == home \? kGuestPageStoreFast : 0U\)',
+          test="oot3d_switch_guest_window_tests (TestPageFlags, TestConflicts), TRIAEVUM_FASTMEM_WINDOW=verify sweep"),
+    Guard("fastmem phase 2, window inactive: an image outside the window points at the all-trap table",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'if \(!inWindow \|\| !mOwnPageFlags\) \{\s*'
+          r'if \(mPageFlags != sNoFastPages\) mPageFlags = sNoFastPages;',
+          test="oot3d_switch_guest_window_tests (TestAbsent, TestConflicts, TestRefusedMapping), sweep with the window off"),
+    Guard("fastmem phase 2: a store marks its card only when it is not Dirty already (no memory-wide written mark)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'OOT3D_AOT_HOT void MarkCard\(size_t page\) noexcept \{\s*GuestCard& card = mCards\[page\];\s*'
+          r'if \(card\.State != GuestCardState::Dirty\) \[\[unlikely\]\] \{',
+          test="oot3d_switch_guest_window_tests (TestPageFlags), oot3d_native_a32_process_tests (TestMemoryStoreCards)",
+          forbid=r'mWritten'),
+    Guard("fastmem phase 2: the inline paths changed, so the title-module ABI is 5 (rebuild every shard)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.h",
+          r'WriteObservationAbiVersion\(\) noexcept \{ return 5U; \}'),
+    Guard("fastmem phase 2: the global exclusive monitor serves the single-core path too (value token, no write-generation token)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'bool NativeA32Memory::LoadExclusive\(uint32_t address, uint8_t size,\s*'
+          r'uint64_t\* value, uint64_t\* token,\s*uint32_t\* faultAddress\) \{\s*'
+          r'if \(token == nullptr \|\| value == nullptr\) \{',
+          test="oot3d_native_a32_process_tests (TestExclusiveMonitorSingleCore, TestMemoryStoreCards)",
+          forbid=r'if \(!SecondCore::Active\(\)\)|token != WriteGeneration\(\)'),
+    # No MM3D o RestoreState não tem a parte do segundo núcleo do John: o reset vem antes do return.
+    Guard("fastmem phase 2: every guest context switch drops the reservation, every savestate load resets the monitor",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_process.cpp",
+          r'if \(selectedId != mCurrentThreadId\) \{\s*SecondCore::ClearExclusive\(\);\s*\}.*?'
+          r'SecondCore::ResetExclusiveMonitor\(\);\s*return true;',
+          test="oot3d_native_a32_process_tests (TestExclusiveMonitorSingleCore, TestMemoryStoreCards)"),
+    Guard("fastmem no MM3D: a cópia da imagem para a janela mantém o estado do kernel de cada região (svcQueryMemory)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'void CopyRegionsHome\(Regions& target, const Regions& source\) \{.*?'
+          r'copy\.KernelState = region\.KernelState;',
+          test="oot3d_switch_guest_window_tests (TestMm3dLayout)"),
+    Guard("fastmem phase 2: the fastmem_window log line says whether the game's image takes the window (access=window|slow)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_window_setup.cpp",
+          r'process\.Memory\(\)\.InGuestWindow\(\) \? " access=window" : " access=slow"'),
+    Guard("fastmem phase 2: the store-sequence diff under qemu has no guarded static (its condition variable aborts there)",
+          "tools/oot3d/native_a32_runtime/memory_lean_diff/store_sequence_side.cpp",
+          r'static bool active = false;\s*if \(!active\) \{\s*SEQ_MONITOR::SetActive\(true\);',
+          test="memory_lean_diff/run_store_sequence_diff.sh (TARGET=switch)",
+          forbid=r'static const bool active = \['),
+    Guard("global exclusive monitor: STREX is a compare-and-swap under the monitor (reservation per host core)",
+          "tools/oot3d/native_game_runtime/oot3d_native_a32_memory.cpp",
+          r'if \(gExclusiveGranule\[processor\] != granule\) \{.*?ClearExclusiveGranule\(granule\);\s+'
+          r'if \(!AtomicCompareExchangeGuest\(bytes, size, token, value\)\)',
+          test="oot3d_native_a32_process_tests (TestExclusiveMonitorSingleCore, TestMemoryStoreCards)"),
+    Guard("MM3D: as substituições nativas dele (guest_overrides_mm3d.json) só rodam com o perfil Mm3d ligando-as; o genérico segue desligado",
+          "tools/oot3d/native_game_runtime/ctr_title_profile.h",
+          r'inline CtrTitleProfile GenericTitleProfile\([^}]*?profile\.GuestOverrides = false;'
+          r'.*?inline CtrTitleProfile Mm3dTitleProfile\([^}]*?profile\.GuestOverrides = true;',
+          test="ctr_title_profile_tests; run_guest_override_equivalence.py --title mm3d (x86 e --qemu-aarch64)"),
+    Guard("MM3D: o teste diferencial no AArch64 roda sem o Oot3dGuestFpScope (o C++ do MM3D não tem --native-vfp-aarch64)",
+          "tools/oot3d/native_a32_runtime/run_guest_override_equivalence.py",
+          r'"-DOOT3D_GUEST_OVERRIDE_NO_FP_SCOPE"',
+          test="run_guest_override_equivalence.py --title mm3d --qemu-aarch64"),
+    # --- 02/12: LTO do GCC nos shards do MM3D (pacote LTO + inline + natives) ---
+    # O link LTO recompila os shards: sem -fno-fast-math ali o -ffast-math global volta para o VFP
+    # gerado (mesmo motivo da guarda "Código gerado com -ffast-math"). docs/pesquisas/2026-12-02-mm3d-lto.md.
+    Guard("LTO do GCC: o link que recompila os shards repete -fno-fast-math -ffp-contract=off",
+          "CMake/oot3d/native_runtime.cmake",
+          r'target_link_options\(oot3d_native_whole_aot INTERFACE\s+"-flto=\$\{OOT3D_WHOLE_AOT_GCC_LTO_JOBS\}"\s+'
+          r'-fno-fast-math -ffp-contract=off'),
+    # --- 04/12: memória e pré-decodificação de textura do deko3d (John, 7e0d1c56/e5ae18ae, sem a tela dividida) ---
+    # Um dkMemBlockCreate por textura custava ~0,9 ms no console (54 num quadro = 46 ms); a eviction não
+    # esquecia o conteúdo no cache de pré-decodificação, então textura que saiu e voltou era decodificada
+    # na render thread (~6 ms cada).
+    Guard("deko3d: imagens de até 4 MiB vão para os blocos de 16 MiB compartilhados (PicaTextureArena), não um bloco cada",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_resources.cpp",
+          r'if \(size <= kArenaMaxImageBytes\) \{\s+auto place = mArena\.Allocate\(.*?'
+          r'mDevice->MakeBlock\(kArenaChunkBytes, DkMemBlockFlags_GpuCached \| DkMemBlockFlags_Image,',
+          "oot3d_deko3d_backend_tests (TestTextureArena)"),
+    Guard("deko3d: a eviction solta o conteúdo no cache de pré-decodificação (Release), que volta a ser decodificado adiantado",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_resources.cpp",
+          r'void PicaResources::Evict\(\) \{.*?ReleaseContent\(found->second\);\s+Destroy\(found->second\);',
+          "oot3d_pica_texture_predecode_tests (Hold/Release)"),
+    Guard("deko3d: a segunda textura do mesmo conteúdo no quadro reusa os mips (PicaRecentDecodes) antes do cache e da decodificação",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_resources.cpp",
+          r'auto decoded = mRecentDecodes\.Find\(content\);.*?SharedPicaPredecodeCache\(\);\s+'
+          r'decoded = predecoded\.Take\(content\);.*?mRecentDecodes\.Remember\(content, decoded\);',
+          "oot3d_pica_texture_predecode_tests (decodificações recentes)"),
 ]
 
 # Substituições nativas com VFP que custam mais que a tradução: precisam continuar
