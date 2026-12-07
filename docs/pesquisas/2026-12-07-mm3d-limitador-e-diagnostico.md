@@ -68,6 +68,36 @@ Zora Hall 21,19 · Great Bay Coast 19,45 · Snowhead Temple 17,17. Média das 12
     captura (`CaptureGeometryResource`).
 - Antes de 60 s (abertura): 41, das quais 24 (3303 ms) também no romfs.
 
+## Por que a GPU do MM3D custa 2,4x a do OoT3D (07/12, tarde)
+
+Pergunta do Gustavo: o OoT3D é muito mais leve; tem algo que não estamos vendo?
+
+- **Mesma escala e quase os mesmos draws.** OoT3D (`bench/oot3d-1.0.2-ref`, GPU 614): 109 draws por quadro,
+  GPU mediana 8,7 ms (p90 11,5), escala 3x em 71% das janelas (DRS ligada, desce até 2,25x). MM3D (diag): 123
+  draws por quadro, GPU mediana 21,2 ms, escala 3x fixa. O que muda no `deko3d.txt`: 6 alvos contra 1, 20 LUTs de
+  iluminação contra 2, 1,4 fills e 2 transfers por quadro contra 0 e 1,1, 1856 cópias de feedback no tour contra 0,
+  e 42134 estágios no pack contra 4795.
+- **Experimento:** o mesmo tour com `config/resolution_scale` = 2 (44% dos pixels) e `gpu_timing`
+  (`bench/mm3d-escala2-pesadas`, mesma NRO ed277a6a).
+
+| área | GPU a 3x | GPU a 2x |
+|---|---|---|
+| Pinnacle Rock | 35,67 | 17,24 |
+| Ancient Castle of Ikana | 29,67 | 13,52 |
+| Stone Tower | 27,52 | 13,51 |
+| Pirates' Fortress Moat | 25,81 | 12,98 |
+| média das 12 | 24,28 | 11,66 (0,48x) |
+
+- **A GPU cai na mesma proporção dos pixels (0,48x contra 0,44x):** o custo é por pixel, não por draw nem por
+  estado. As operações de tela cheia (fills, transfers, cópias, ~4 por quadro) somam ~1–2 ms a 3x pela banda;
+  não explicam 13 ms. Sobra o shader de fragmento: a suspeita principal é a iluminação por fragmento do PICA
+  (o MM3D usa 10x as LUTs do OoT3D).
+- Guest a 2x: 21,86 ms (contra 23,02 no diag a 3x, os dois com medidas ligadas).
+- **Decisão do Gustavo (07/12):** DRS ligada no MM3D como no OoT3D (`config/dynamic_resolution`, escala 3, mínimo
+  2,25). Revê a decisão de 01/12 ("sem DRS"). Ligada no SD às 16:11.
+- **Próximo:** achar quais programas de fragmento pesam (custo por programa × pixels) e o que a iluminação gera
+  no GLSL do pack. É lá que está o corte, não no número de draws.
+
 ## Decisão
 
 - Limitador: fica (branch mm3d-pacing). Antes de dar a etapa 1 por passada, explicar a violação da abertura.
