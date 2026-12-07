@@ -16,6 +16,7 @@ começar uma investigação nova, gaste 2 minutos procurando se ela já existe:
 |---|---|---|
 | `git log` | toda correção tem mensagem explicando causa e número medido | `git log --oneline -i --grep=<palavra>`; `git log -S<símbolo> --oneline` (quando o símbolo entrou/saiu) |
 | `docs/` | relatórios, estratégias, handoffs, auditorias | `grep -ril <palavra> docs/`; pontos de entrada: `docs/OOT3D_CURRENT.md`, `docs/DEKO3D_PROGRESSO.md`, `docs/GUIA_PORT_3DS_SWITCH.md` (técnicas reutilizáveis para outros jogos) |
+| `docs/sintomas.md` | do texto do log ou do que aparece na tela até a pesquisa, armadilha ou commit | `grep -i '<texto>' docs/sintomas.md` |
 | `tests/switch/test_bug_guards.py --list` | cada bug já corrigido, com arquivo e teste | `python3 tests/switch/test_bug_guards.py --list \| grep -i <palavra>` |
 | testes de regressão | `tests/switch/`, `tools/**/test_*.py`, `*_tests.cpp` | o nome/docstring do teste descreve o bug original |
 | `~/oot3d-work/bench/` | resultados de tours/benchmarks no Switch (frame time por área) | uma pasta por versão (p6z, p7e, ...) |
@@ -23,7 +24,8 @@ começar uma investigação nova, gaste 2 minutos procurando se ela já existe:
 | memória do Claude (`~/.claude/projects/-home-gustavo/memory/`) | decisões, estado de cada frente, preferências | `grep -ril <palavra>` lá |
 
 Registre o que descobrir no mesmo lugar: mensagem de commit com causa e número,
-guarda/teste de regressão, e técnica nova em `docs/GUIA_PORT_3DS_SWITCH.md`.
+guarda/teste de regressão, sintoma novo em `docs/sintomas.md` e técnica nova em
+`docs/GUIA_PORT_3DS_SWITCH.md`.
 
 ## Escreva tudo o que não virou código
 
@@ -101,6 +103,12 @@ Relatório de agente/workflow também vai para lá, depois de verificado.
 ## Armadilhas conhecidas
 
 Formato: sintoma → causa → o que fazer. Detalhe em `docs/pesquisas/` e nos commits citados.
+
+- **Link LTO morre com `Killed signal terminated program lto1` no WSL do Ryzen, mesmo com `-flto=1`** → o Ubuntu
+  26.04 monta o `/tmp` como tmpfs (`tmp.mount` do systemd, metade da RAM do WSL); as partições do LTO (4,6 GB no
+  MM3D) ficam ali e contam como memória do cgroup → build com `TMPDIR` no disco: o `trava.sh rodar` do
+  ryzen-config já faz isso (`/var/tmp/trava`, f043256). Com isso o link inteiro do MM3D passou em 5 GB com
+  `-flto=3` (03/12, `docs/pesquisas/2026-12-02-mm3d-lto.md` no branch mm3d-lto, commit 1df709f0).
 
 - **Build do Switch falha só no link, depois de compilar tudo** ("environment variable 'DEVKITPRO' not defined") → o ninja foi chamado direto (ssh/WSL) sem o ambiente que o `scripts/switch/build-mm3d.sh` exporta → exporte `DEVKITPRO=/opt/devkitpro` antes do ninja ou use o script; os objetos ficam, o link refaz em segundos (25/11, PGO do MM3D).
 
