@@ -242,6 +242,55 @@ void TestMinimapSize() {
     Check(Minimap::size_multiplier.load() == 1.25f, "sessão entrega o fator ao dekui");
 }
 
+
+// Limitador do MM3D (upstream b8e9006c, mm3d_frame_pacing.h): ImageMounted confere as
+// guardas dele junto com os sítios; os 3 PCs (begin/decisão/commit) são os ganchos de
+// entrada de bloco que a janela pede, e o begin passa pela política compartilhada.
+WordMemory WithPacingProofs(WordMemory memory) {
+    namespace Timing = Mm3dTiming;
+    for (std::size_t j = 2; j < Timing::Sites.size(); ++j)
+        for (std::uint32_t i = 0; i < 4U; ++i) memory.Words[Timing::Sites[j].Pc + 4U * i] = Timing::Sites[j].Words[i];
+    for (const auto& site : Timing::PacingProofs)
+        for (std::uint32_t i = 0; i < 4U; ++i) memory.Words[site.Pc + 4U * i] = site.Words[i];
+    for (const auto& [pc, word] : Timing::PacingLiterals) memory.Words[pc] = word;
+    return memory;
+}
+
+void TestFramePacing() {
+    const auto hooks = Mm3dWindowSession::PacingHookPcs();
+    Check(hooks.size() == 3U && hooks[0] == 0x00124EC0U && hooks[1] == 0x00124F6CU && hooks[2] == 0x00124F7CU,
+          "ganchos do limitador: begin, decisão e commit");
+    Mm3dWindowSession session({{}, {}});
+    auto memory = WithPacingProofs(DifficultyCode());
+    const a32::Registry empty{};
+    Installed installed;
+    const auto report = session.ImageMounted(memory, &empty, Recorder(installed));
+    Check(report.FramePacing && session.FramePacing().Verified(), "limitador conferido (registro vazio = whole-AOT)");
+    Check(Mm3dWindowSession::Describe(report).find("limitador=ok") != std::string::npos, "limitador na linha de log");
+    // Begin com o estado do gerenciador: a política conta o quadro.
+    constexpr std::uint32_t kState = 0x01200000U;
+    memory.Words[Mm3dTiming::ManagerPointer] = kState;
+    memory.Words[Mm3dTiming::NativeInterval] = 2U;
+    memory.Words[kState + 0xC8U] = 16U;
+    memory.Words[kState + 0xCCU] = 2U;
+    a32::GuestState state;
+    state.r[0] = kState;
+    session.FramePacing().Observe(hooks[0], state, memory);
+    Check(session.FramePacing().Stats().FramePacingFramesObserved == 1U && session.FramePacing().Rejected == 0U,
+          "begin observado pela política");
+    session.StateRestored();
+    Check(session.FramePacing().Resets >= 2U, "savestate reinicia o limitador");
+
+    Mm3dWindowSession wrong({{}, {}});
+    auto bad = WithPacingProofs(DifficultyCode());
+    bad.Words[Mm3dTiming::PacingProofs[0].Pc] ^= 1U;
+    Installed other;
+    const auto off = wrong.ImageMounted(bad, &empty, Recorder(other));
+    Check(!off.FramePacing && !wrong.FramePacing().Verified() &&
+              Mm3dWindowSession::Describe(off).find("limitador=desligado") != std::string::npos,
+          "guarda do limitador diferente: desligado e relatado");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -255,6 +304,7 @@ int main(int argc, char** argv) {
     TestWrongImage();
     TestSettingsAndRestore(argv[1]);
     TestMinimapSize();
+    TestFramePacing();
     if (failures != 0) {
         std::cerr << failures << " falha(s)\n";
         return 1;

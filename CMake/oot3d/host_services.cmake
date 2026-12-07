@@ -376,6 +376,16 @@ add_executable(oot3d_mm3d_window_session_tests EXCLUDE_FROM_ALL
     titles/mm3d/adapter/mm3d_window_session_tests.cpp)
 target_link_libraries(oot3d_mm3d_window_session_tests PRIVATE oot3d_mm3d_single_screen)
 oot3d_target_defaults(oot3d_mm3d_window_session_tests FOLDER Tests)
+# Limitador e observador de tempo do MM3D (upstream b8e9006c/a1d2c7ef), dado sintético;
+# argumento opcional: o code.bin EUR v1.1 para conferir as guardas.
+add_executable(oot3d_mm3d_frame_pacing_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_frame_pacing_tests.cpp)
+target_link_libraries(oot3d_mm3d_frame_pacing_tests PRIVATE oot3d_native_game_runtime)
+oot3d_target_defaults(oot3d_mm3d_frame_pacing_tests FOLDER Tests)
+add_executable(oot3d_mm3d_timing_observer_tests EXCLUDE_FROM_ALL
+    titles/mm3d/adapter/mm3d_timing_observer_tests.cpp)
+target_link_libraries(oot3d_mm3d_timing_observer_tests PRIVATE oot3d_native_game_runtime)
+oot3d_target_defaults(oot3d_mm3d_timing_observer_tests FOLDER Tests)
 add_executable(oot3d_mm3d_ui_composition_tests EXCLUDE_FROM_ALL
     titles/mm3d/adapter/mm3d_ui_composition_tests.cpp)
 target_link_libraries(oot3d_mm3d_ui_composition_tests PRIVATE oot3d_mm3d_single_screen)
