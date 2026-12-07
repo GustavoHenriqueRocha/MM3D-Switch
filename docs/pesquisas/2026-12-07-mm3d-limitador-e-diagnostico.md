@@ -130,6 +130,24 @@ Pergunta do Gustavo: o OoT3D é muito mais leve; tem algo que não estamos vendo
 - Próximo corte real: iluminação especializada no gerador (laço desenrolado pelo número de luzes, flags e
   LUTs resolvidas na geração, sem `precise` onde o PICA não exige). Teto de ganho: os 6,5 ms acima.
 
+### Laço de luzes desenrolado: −4,9 ms de GPU (07/12, 17:27)
+
+- Pacote v11 = v10 + `--luz-desenrolada` (7c7110ab): 38642 fragments recompilados no Ryzen (9097 sem luz morta,
+  o resto desenrolado), 0 falhas, md5 596a4b05, 185697280 B no SD. Tour a 3x fixo com `gpu_timing`
+  (`bench/mm3d-v11-pesadas`, 51/51, `missing=0`, `uber=0`).
+
+| área | v10 | v11 | sem o laço (teto) |
+|---|---|---|---|
+| Snowhead Temple | 21,14 | 14,92 | 11,62 |
+| Ancient Castle of Ikana | 29,22 | 19,83 | 17,76 |
+| Pirates' Fortress Moat | 27,77 | 22,60 | 19,85 |
+| Pinnacle Rock | 34,44 | 30,66 | 28,27 |
+| média das 12 | 24,23 | **19,35** | 17,76 |
+
+- **−4,9 ms (−20%), 75% do teto, melhora nas 12 áreas.** Pinnacle Rock passa a 30,66: cabe em 33,3 ms a 30 fps.
+- Guest 23,43 ms, perdidas 8,5 (o guest não mudou de verdade: oscila entre 22,3 e 23,4 nos tours de hoje).
+- Um tour só: falta a 2ª rodada (regra de medida que oscila) e conferir a imagem.
+
 ## Decisão
 
 - Limitador: fica (branch mm3d-pacing). Antes de dar a etapa 1 por passada, explicar a violação da abertura.
