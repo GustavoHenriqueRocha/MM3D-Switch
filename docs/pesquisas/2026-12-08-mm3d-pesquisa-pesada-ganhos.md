@@ -100,8 +100,18 @@ NRO 4452f52d (md5 fef90004, PGO use de 04/12), pacote v12 (md5 65a0701c, 159798 
 - Violação do limitador: `pacing_last_violation=16/2@vsync529@frame264`. O contador de VSync é ~2 por quadro
   desde o boot (529 no quadro 264), então ele não foi zerado: o construtor não rodou de novo (bate com a análise
   acima). Alguém pôs `maximum` 16 por volta do quadro 264, na abertura. Causa ainda aberta.
-- `stalls.txt`: 184 amostras de travada no arquivo inteiro (acumula sessões), 631 linhas em `guest_refresh`. Falta
-  o addr2line com o ELF da v12 para dizer onde estão os passos de 33–45 ms.
+- `stalls.txt` (última sessão, 90 travadas de ≥40 ms; addr2line no ELF da v12, md5 da NRO fef90004 conferido):
+  - O `progress` das travadas é quadro de host (30/s); os acks são quadro do guest (60/s). Casando com 2×progress,
+    **89 das 90 caem nos carregamentos entre áreas** (rajadas de 4–6 travadas de 50–170 ms a cada ~12,5 s, logo
+    depois do warp). Só uma (50 ms) cai dentro de uma área medida (Road to Ikana, +2,2 s).
+  - Nas rajadas, a thread do jogo está em: leitura de romfs (`HandleRomFsRequest` → `fsdev_read`), código do jogo
+    (`Execute_pc_relative_005E2A18`, `Override_0012DDC0` = Heap_Free, `005A0D70` com 128 KiB de pilha) ou esperando a
+    fila do render (`NativeRenderCommandStream::Enqueue`). A thread de render, nas mesmas horas, lê o
+    `deko3d.pack` do SD sob demanda (`ShaderStore::FindKey` → `fread`), decodifica textura RGBA8
+    (`DecodePicaTextureRgba8`) e traduz shader (`TranslatePicaShaderToOpenGl43`) para achar a chave no pacote.
+  - Conclusão: o amostrador a 36 ms não vê as perdidas. Elas são passos entre 33,3 e ~40 ms dentro das áreas (o
+    `game_pair_p90_ms` chega a 38,9 em Snowhead e Romani Ranch); a resolução do amostrador é de 10 ms.
+  - Os carregamentos (aceitos pela regra de fluidez) pesam em romfs na thread do jogo e no pacote lido sob demanda.
 - Falta conferir a imagem no console (a média 2:1 de colunas saiu, como no OoT3D).
 
 ## Alternativas rejeitadas
