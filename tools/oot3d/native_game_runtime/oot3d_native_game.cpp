@@ -209,7 +209,9 @@ int main(int argc, char** argv) {
         // título MM3D (ctr_title_profile.h), sem o TopScreen (só OoT3D) e no
         // ritmo do console, 30 nativo sem interpolação (a do OoT3D é presa
         // aos PCs dele; o upstream também roda o MM3D assim,
-        // titles/mm3d/adapter/mm3d_frame_pacing.h). Sem config/fps60. Com a
+        // titles/mm3d/adapter/mm3d_frame_pacing.h). config/fps60 (08/12): a
+        // lógica fica a 30 e a interpolação genérica do PICA faz o quadro do
+        // meio, como no OoT3D (plano 2026-11-24-mm3d-60fps-plano.md). Com a
         // tela única (mm3d-dekui + Restoration), os mods de RomFS do jogador
         // (o PT-BR em mods/ptbr) e a camada de RomFS da tela única por cima.
         std::array<char*, 22> homebrewArguments{
@@ -242,6 +244,10 @@ int main(int argc, char** argv) {
         // sem a pasta, nada) e a camada da tela única (montada no console a
         // partir do jogo e do HD HUD do Restoration; sem a pasta, o jogo abre
         // com a tela única e os menus do dekui sem os layouts dele).
+        if (std::ifstream(TRIAEVUM_SWITCH_SD_ROOT "/config/fps60")) {
+            homebrewArguments[14] = const_cast<char*>("native30_interpolated");
+            homebrewArguments[16] = const_cast<char*>("60");
+        }
         std::size_t homebrewArgumentCount = homebrewArguments.size() - 4;
         std::error_code layerError;
         const auto keepPair = [&](std::size_t at, bool keep) {

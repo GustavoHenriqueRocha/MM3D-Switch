@@ -1790,6 +1790,13 @@ GUARDS = [
           "CMake/oot3d/native_runtime.cmake",
           r'target_link_options\(oot3d_native_whole_aot INTERFACE\s+"-flto=\$\{OOT3D_WHOLE_AOT_GCC_LTO_JOBS\}"\s+'
           r'-fno-fast-math -ffp-contract=off'),
+    # --- 08/12: 60 fps no MM3D (etapa 4 do plano de 24/11, com a GPU a 8,9 ms por imagem) ---
+    Guard("MM3D: config/fps60 na pasta dele liga native30_interpolated a 60 (lógica a 30, intermediário interpolado)",
+          "tools/oot3d/native_game_runtime/oot3d_native_game.cpp",
+          r'std::ifstream\(TRIAEVUM_SWITCH_SD_ROOT "/config/fps60"\)\) \{\s+'
+          r'homebrewArguments\[14\] = const_cast<char\*>\("native30_interpolated"\);\s+'
+          r'homebrewArguments\[16\] = const_cast<char\*>\("60"\);',
+          test="tour das pesadas com config/fps60 (interp_frames, spikes.txt)"),
     # --- 08/12: LUT de luz de volta a um conteúdo já visto (John 5ee45f23) ---
     Guard("frontend PICA: LUT de luz já vista reaproveita o objeto e o hash (impressão XOR + memcmp), sem refazer 24 KiB",
           "tools/oot3d/native_pica_frontend/oot3d_native_pica_frontend.cpp",
