@@ -174,6 +174,10 @@ Formato: sintoma → causa → o que fazer. Detalhe em `docs/pesquisas/` e nos c
 - **Build do Ryzen recompilou tudo (1055 etapas, 24/11)** → `rsync -a` de uma worktree recém-criada leva o mtime do
   checkout (agora) em todos os arquivos. → Para o fonte do Ryzen use `rsync -rlpc` (só o conteúdo que mudou ganha
   mtime novo); worktree nova contra build antigo: espere build completo.
+- **"O outro título é muito mais leve" (MM3D x OoT3D, 08/12)** → o OoT3D desenha metade dos pixels: o alvo tem
+  720x1280 com `config/deko3d_line_samples` (John 0604d730), e o MM3D 1536x1280 sem ele. Isso ficou um mês sem ser
+  visto porque a opção é um arquivo no SD e veio por fusão sem pesquisa. → Ao comparar títulos ou branches, compare
+  `config/` do SD e as linhas `targets:` do `deko3d.txt` (pixels do alvo), não só a escala.
 - **MTP não sobrescreve** → `gio copy` falha em arquivo existente. → `gio remove` antes, ou use o
   FTP (`curl -T` sobrescreve).
 

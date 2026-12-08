@@ -51,6 +51,20 @@ pesadas), o que mais traz ganho agora, na GPU, na CPU do host, no código do jog
   com folga (estimativa). A CPU (16,5 ms de guest + 6,5 de host por passo de lógica) continua sendo o outro muro: os
   itens 3, 6, 7 e 8 somam ~2,5–3 ms sem o 8.
 
+## Por que a resolução não apareceu antes
+
+- O `deko3d_line_samples` veio do fork do John (0604d730, 07/11) para o OoT3D pela fusão `integra-john-2`. Nenhuma
+  pesquisa nossa o registrou (até 08/12, `line_samples` não aparecia em `docs/`). Ele é ligado por um arquivo em
+  `config/` no SD do OoT3D, então não aparece lendo o código da branch nem os commits nossos.
+- A linha do MM3D nasceu do upstream (coccofresco) mais portes escolhidos a dedo. As comparações "o que o OoT3D tem
+  e o MM3D não" (24/11, 04/12) listaram commits e pesquisas, não o conteúdo de `config/` do SD nem as linhas
+  `targets:` do `deko3d.txt`.
+- Em 07/12 comparei a linha `resolution scale 3.00` dos dois logs e concluí "mesma escala". A largura do alvo, duas
+  linhas abaixo, já mostrava 720 contra 1536.
+- **Regra que fica:** ao comparar desempenho entre títulos ou branches, compare os arquivos de `config/` do SD e as
+  linhas `targets:` do `deko3d.txt` (tamanho do alvo em pixels), não só a escala. Anotado nas Armadilhas do
+  CLAUDE.md, no guia de ports (capítulo 14) e no estado do MM3D no ai-memory.
+
 ## Alternativas rejeitadas
 
 - romfs em cache ou assíncrono agora: só encurta o carregamento, não mexe nas perdidas. O `fsdev_read` já faz 1
