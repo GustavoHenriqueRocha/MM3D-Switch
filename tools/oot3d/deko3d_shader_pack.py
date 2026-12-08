@@ -17,6 +17,8 @@ runtime/three_ds_recomp/include/fast/backends/gfx_deko3d_shader_pack.h.
       --pack deko3d.pack -o deko3d.pack [--uam /opt/devkitpro/tools/bin/uam] [-j 8]
 --sem-luz-morta: fragment com iluminação que nenhum estágio do combinador lê é compilado sem ela (a chave
 continua a do texto original, a que o jogo procura) e substitui a entrada que já estava no pacote.
+--sem-estagio-passagem: estágio do combinador que só repassa a saída anterior, já na grade k/255 (escala 1),
+sai, e o byteround final também quando nada muda a saída depois; os mesmos bits.
 --luz-desenrolada: o laço de luzes do programa especializado vira uma cópia por luz, com `slot` constante; as
 mesmas operações `precise`, na mesma ordem, então o resultado não muda. Também substitui a entrada antiga.
 """
@@ -98,11 +100,56 @@ def strip_dead_lighting(text: bytes) -> bytes:
     return text[:start] + text[end:]
 
 
-def fragment_entry(text: bytes, strip: bool, unroll: bool = False):
+# Um estágio do combinador do gerador (oot3d_native_pica_fragment_shader_gen.cpp).
+COMBINER_STAGE = re.compile(
+    rb"    precise vec3 color_output_(\d+) = (.*?);\n"
+    rb"    precise float alpha_output_\1 = (.*?);\n"
+    rb"    combiner_output = vec4\(clamp\(color_output_\1 \* ([0-9.]+), vec3\(0\.0\), vec3\(1\.0\)\), "
+    rb"clamp\(alpha_output_\1 \* ([0-9.]+), 0\.0, 1\.0\)\);\n"
+    rb"    combiner_buffer = next_combiner_buffer;\n")
+PASSTHROUGH_COLOR = b"byteround3(clamp(combiner_output.rgb, vec3(0.0), vec3(1.0)))"
+PASSTHROUGH_ALPHA = b"byteround1(clamp(combiner_output.a, 0.0, 1.0))"
+FINAL_ROUND = b"    pica_color = vec4(byteround3(combiner_output.rgb), byteround1(combiner_output.a));\n"
+READS_BUFFER = re.compile(rb"(?<![\w.])combiner_buffer\b(?! = next_combiner_buffer;)(?! = vec4\(0\.0\);)")
+WRITES_OUTPUT = re.compile(rb"combiner_output(\.\w+)? =")
+
+
+def strip_passthrough_stages(text: bytes) -> bytes:
+    """Sem os estágios que só repassam uma saída já na grade k/255; senão, o próprio texto.
+    byteround(k/255) devolve k/255 bit a bit, e o `precise` impede o uam de ver isso (08/12)."""
+    if READS_BUFFER.search(text):
+        return text
+    parts = []
+    position = 0
+    on_grid = False
+    changed = False
+    for stage in COMBINER_STAGE.finditer(text):
+        parts.append(text[position:stage.start()])
+        scale_one = stage.group(4) == b"1.0" and stage.group(5) == b"1.0"
+        if (on_grid and scale_one and stage.group(2) == PASSTHROUGH_COLOR and
+                stage.group(3) == PASSTHROUGH_ALPHA):
+            changed = True
+        else:
+            parts.append(stage.group(0))
+            on_grid = scale_one
+        position = stage.end()
+    tail = text[position:]
+    if on_grid and FINAL_ROUND in tail and not WRITES_OUTPUT.search(tail):
+        tail = tail.replace(FINAL_ROUND, b"    pica_color = combiner_output;\n", 1)
+        changed = True
+    parts.append(tail)
+    return b"".join(parts) if changed else text
+
+
+def fragment_entry(text: bytes, strip: bool, unroll: bool = False, passthrough: bool = False):
     """(chave do texto original, texto que o uam compila)."""
     compiled = strip_dead_lighting(text) if strip else text
     if unroll and compiled is text:
         compiled = unroll_lighting(text)
+    if passthrough:
+        cut = strip_passthrough_stages(compiled)
+        if cut is not compiled:
+            compiled = cut
     return shader_text_key(FRAGMENT, text), compiled
 
 
@@ -172,6 +219,8 @@ def main() -> int:
                         help="compila os fragment sem a iluminação que o combinador não lê")
     parser.add_argument("--luz-desenrolada", action="store_true",
                         help="compila os fragment com o laço de luzes desenrolado")
+    parser.add_argument("--sem-estagio-passagem", action="store_true",
+                        help="compila os fragment sem os estágios do combinador que só repassam a saída")
     parser.add_argument("--selftest", action="store_true", help="confere a chave com o valor do teste C++")
     args = parser.parse_args()
 
@@ -208,17 +257,18 @@ def main() -> int:
                 print(f"aviso: {path}: chave do nome difere do texto ({key:016x})", file=sys.stderr)
             texts[key] = (stage, text)
     pending = {key: value for key, value in texts.items() if key not in entries}
-    if args.sem_luz_morta or args.luz_desenrolada:
+    if args.sem_luz_morta or args.luz_desenrolada or args.sem_estagio_passagem:
         changed = 0
         for key, (stage, text) in texts.items():
             if stage != FRAGMENT:
                 continue
-            _, compiled = fragment_entry(text, strip=args.sem_luz_morta, unroll=args.luz_desenrolada)
+            _, compiled = fragment_entry(text, strip=args.sem_luz_morta, unroll=args.luz_desenrolada,
+                                         passthrough=args.sem_estagio_passagem)
             if compiled is not text:
                 pending[key] = (stage, compiled)
                 changed += 1
-        print(f"iluminação: {changed} fragment recompilados (sem luz morta={args.sem_luz_morta}, "
-              f"desenrolada={args.luz_desenrolada})")
+        print(f"transformações: {changed} fragment recompilados (sem luz morta={args.sem_luz_morta}, "
+              f"desenrolada={args.luz_desenrolada}, sem estágio de passagem={args.sem_estagio_passagem})")
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
         futures = {pool.submit(compile_stage, args.uam, stage, text): (key, stage)
