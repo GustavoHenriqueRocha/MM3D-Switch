@@ -120,6 +120,19 @@ NRO 4452f52d (md5 fef90004, PGO use de 04/12), pacote v12 (md5 65a0701c, 159798 
   - Os carregamentos (aceitos pela regra de fluidez) pesam em romfs na thread do jogo e no pacote lido sob demanda.
 - Falta conferir a imagem no console (a média 2:1 de colunas saiu, como no OoT3D).
 
+## 60 fps com interpolação (NRO 3b74bf5e, md5 0b7158d8, pacote v12, `config/fps60`, DRS ligada; tour 08/12 ~11:00)
+
+Pasta `~/oot3d-work/bench/mm3d-fps60-pesadas` (`lab_tour_report.py`, `spikes.txt`).
+
+- Interpolação de pé: `interp_frames` 5197 para `step_frames` 5129, nenhum intermediário reduzido ou descartado;
+  GPU 9,06 ms por passo (`gpu_ms_full` ≈ `gpu_ms_step`), DRS ficou em 3.
+- FPS médio 60,0 em 11 das 12 áreas; Great Bay Coast 58,0 (mín 54,2).
+- `spikes.txt`, dentro das áreas (warp +1 s até o fim): 33 quadros que perderam vsync, 28 em Great Bay Coast, 2 em
+  Road to Ikana, 3 em Stone Tower Temple. Todos da lógica (guest 26–31 ms por passo, game 28–34 ms): o passo
+  passa dos 33,3 ms com o custo extra de host do quadro do meio. Par do jogo da última janela: 31,3 ms, p90 33,0.
+- Visual (Gustavo, no console): partículas do bicho de gelo quadradas e névoa estranha ao entrar na água e ao
+  levar dano. Suspeita: efeitos com vértices gerados pela CPU, que o dekui trata à parte (ice_particle, splash,
+  ripple, water_particle; etapa 9 do plano de 24/11). Não conferido: falta comparar com o fps60 desligado.
 ## Alternativas rejeitadas
 
 - romfs em cache ou assíncrono agora: só encurta o carregamento, não mexe nas perdidas. O `fsdev_read` já faz 1
