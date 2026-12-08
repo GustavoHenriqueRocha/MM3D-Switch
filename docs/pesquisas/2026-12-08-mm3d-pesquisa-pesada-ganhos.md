@@ -139,6 +139,21 @@ Pasta `~/oot3d-work/bench/mm3d-fps60-pesadas` (`lab_tour_report.py`, `spikes.txt
   porque o pacote v12 e a resolução nova valem em todo quadro. Com `config/fps60` desligado (fps60.off) o
   Gustavo não viu mais os quadrados no console ("são os 60fps msm"); os 10 prints a 30 não pegaram a névoa.
   Decisão: fps60 fica desligado até a interpolação tratar essas partículas.
+## Pacotão (NRO 9b8f5514, md5 7bb9f8e0, fps60 + gpu_timing + svc_profile; tour 08/12 ~13:00)
+
+Pasta `~/oot3d-work/bench/mm3d-pacotao-pesadas`; prints em `~/oot3d-work/prints/mm3d-pacotao-0812`.
+
+- Névoa dos White Boes a 60 com `HoldUntrackedVertexValues`: os 2 prints do Snowhead Temple saem lisos, sem os
+  retângulos (antes: parte dos 58 prints com retângulos).
+- Primeira abertura (12:58) não rodou o roteiro: 33 s de jogo a 60 sem nenhum ack (nem o `gameplay`); rearmado
+  igual, a segunda rodou inteira (52 acks). Causa em aberto.
+- `lab_tour_report` (coluna picos, sem o carregamento): Great Bay Coast 56,3 fps médio / 40 picos (28 no tour a
+  60 sem o svc_profile), Romani Ranch 58,4 / 0, as outras 59,6–60,1 / 0. GPU 9,24 ms por passo.
+  O `svc_profile` pesa (Great Bay pior que no tour sem ele): estes FPS não comparam com o tour anterior.
+- `svc_profile.txt`: um total só, de ~100 s (quadros=9900), sem separar área; não responde por que a Great Bay
+  Coast perde tempo a 60. O que mostra: o maior custo de host dentro do guest é o frontend PICA no
+  `SubmitCommandList` (2,86 ms por quadro; TriggerCmdReqQueue 3,44 ms). Próximo passo, se for atrás: perfil só na
+  Great Bay Coast (`config/guest_spike_ms`, que grava os passos lentos por função).
 ## Alternativas rejeitadas
 
 - romfs em cache ou assíncrono agora: só encurta o carregamento, não mexe nas perdidas. O `fsdev_read` já faz 1
