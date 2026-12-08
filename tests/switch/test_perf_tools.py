@@ -89,6 +89,25 @@ def main():
         row = next((l for l in out.splitlines() if "Area A" in l), "")
         ok &= check("lab_tour_report: picos do spikes.txt só dentro da área, sem o carregamento e sem sessão velha",
                     "picos" in out and row.split()[-1:] == ["2"])
+    # 08/12: Great Bay Coast a 60 perde quadros pela lógica (26-31 ms por passo
+    # contra 23,4 a 30). guest_spike_compare compara o perfil por função das
+    # duas rodadas, só depois do último carregamento (load=1, o warp).
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        def spikes(name, rows):
+            (t / name).mkdir()
+            (t / name / "guest_spikes.txt").write_text("".join(rows))
+        def spike(frame, ms, load, fns):
+            return ([f"spike host_frame={frame} guest_ms={ms} entries=1000 blocks=9 functions=2 load={load} overflow=0\n"] +
+                    [f"  fn=0x{pc:08X} ms={v} pct=1.0 name={n}\n" for pc, v, n in fns])
+        spikes("a60", spike(5, 80, 1, [(0x100, 70, "carga")]) + spike(100, 30, 0, [(0x200, 10, "Actor_Update"), (0x300, 5, "Draw")]) +
+               spike(102, 28, 0, [(0x200, 12, "Actor_Update"), (0x300, 5, "Draw")]))
+        spikes("b30", spike(7, 90, 1, [(0x100, 80, "carga")]) + spike(200, 23, 0, [(0x200, 6, "Actor_Update"), (0x300, 5, "Draw")]))
+        out = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[2] / "tools/oot3d/guest_spike_compare.py"),
+                              str(t / "a60"), str(t / "b30")], capture_output=True, text=True).stdout
+        first = next((l for l in out.splitlines() if "name=" in l or "Actor_Update" in l or "Draw" in l or "carga" in l), "")
+        ok &= check("guest_spike_compare: maior diferença por função primeiro, sem o carregamento",
+                    "Actor_Update" in first and "+5.00" in first and "carga" not in out)
     return 0 if ok else 1
 
 
