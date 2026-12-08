@@ -506,6 +506,33 @@ void TestTransferAndScanout() {
 // config/deko3d_line_samples: the top screen at one sample per presented
 // line (default) or the game's two (test.7), at every dynamic-resolution
 // level of the Switch (3 down to the 2.25 floor and below), widened or not.
+// MM3D (08/12): a cena de cima é um alvo de 512x400 (480 arredondado para potência de 2) e a transferência
+// do jogo leva 512x400 -> 240x400 com o filtro 2:1 em X (flags 01001004). Sem uma amostra por linha o alvo
+// tinha 1536x1280 a 3x, o dobro dos pixels do OoT3D (720x1280).
+void TestTopScreenLineSamplesMm3d() {
+  using namespace Fast::Deko3d;
+  using Lines = TopScreenLineSamples;
+  Require(PicaTargetSamplingX(512, 400, 3.0F, Lines::One) == 0.5F, "MM3D: alvo de 512 colunas a uma amostra por linha");
+  Require(PicaTargetSamplingX(512, 400, 3.0F, Lines::Two) == 1.0F, "MM3D: config 2 mantém as duas amostras");
+  Require(PicaTargetSamplingX(512, 256, 3.0F, Lines::One) == 1.0F, "512 de outra altura não é a cena de cima");
+  const float factor = 1280.0F / 1200.0F;
+  const auto alloc = PlanPicaTargetExtent(512, 400, 3.0F, factor, kTopScreenPhysicalWidth, kTopScreenPhysicalHeight,
+                                          PicaTargetSamplingX(512, 400, 3.0F, Lines::One));
+  Require(alloc.Width == 768U && alloc.Height == 1280U && alloc.Wide, "MM3D a 3x: 768x1280 em vez de 1536x1280");
+  Fast::Renderer3ds::PicaDisplayTransferView transfer;
+  transfer.InputPhysicalAddress = 0x1000;
+  transfer.OutputPhysicalAddress = 0x2000;
+  transfer.InputWidth = 512;
+  transfer.InputHeight = 400;
+  transfer.OutputWidth = 240;
+  transfer.OutputHeight = 400;
+  transfer.Flags = 0x01001004U;
+  const auto plan = PlanPicaTransfer(transfer, 512, 400, alloc, alloc);
+  Require(plan.Valid && !plan.Linear && plan.SourceWidth == 720U && plan.ContentWidth == 720U &&
+              plan.AllocWidth == 720U,
+          "MM3D: o filtro 2:1 vira cópia 1:1 das 480 colunas do jogo");
+}
+
 void TestTopScreenLineSamples() {
   using namespace Fast::Deko3d;
   using Lines = TopScreenLineSamples;
@@ -975,6 +1002,7 @@ int main() {
   TestFills();
   TestTransferAndScanout();
   TestTopScreenLineSamples();
+  TestTopScreenLineSamplesMm3d();
   TestLogSchedule();
   TestUiPlan();
   TestFeedbackTextures();
