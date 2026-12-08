@@ -4,7 +4,9 @@
 Uso: lab_tour_report.py <pasta com acks.jsonl e perf.txt> tools/oot3d/native_game_runtime/oot3d_dev_warp_catalog.inc
      (MM3D: titles/mm3d/adapter/mm3d_dev_warp.cpp, as áreas do kAreas[])
 O roteiro (lab/script.jsonl) é: {"op":"gameplay"}, depois por área {"op":"warp","better":[i,0]} e
-{"op":"wait","frames":300}, i = 0..48 (a 49 é a sala Debug e congela)."""
+{"op":"wait","frames":300}, i = 0..48 (a 49 é a sala Debug e congela).
+"picos": vsync perdidos do logs/spikes.txt (última sessão, quando existe) dentro da área, sem o primeiro
+segundo depois do warp (carregamento); "perdidas" é a média por janela de 10 s do perf.txt e pega o carregamento."""
 import json, re, sys
 d = sys.argv[1]
 names, inside = [], False
@@ -30,6 +32,13 @@ for kv in wins:
     rows.append((g, g + gfps * sec, fps, gfps, float(kv["guest"]), float(kv["total_ms"]), miss))
     g += gfps * sec
 start = {a["id"]: a["frame"] for a in acks if "frame" in a}
+spikes = []
+try:
+    for l in open(f"{d}/spikes.txt"):
+        if l.startswith("session_start"): spikes = []
+        elif l.startswith("spike "): spikes.append(int(re.search(r' guest=(\d+)', l).group(1)))
+except FileNotFoundError:
+    spikes = None
 out = []
 for i in range(len(names)):
     a, b = start.get(i), start.get(f"m{i}")
@@ -40,8 +49,10 @@ for i in range(len(names)):
     lo = min(r[2] for r in w); avg = sum(r[2] for r in w) / len(w)
     # perdidas: imagens que ficaram 2+ refreshes na tela (fluidez), por janela.
     out.append((lo, avg, max(r[5] for r in w), max(r[4] for r in w), sum(r[3] for r in w)/len(w), i,
-                sum(r[6] for r in w) / len(w)))
-print(f"{'área':<34} {'FPS mín':>7} {'FPS méd':>7} {'ms máx':>7} {'guest ms':>8} {'guest fps':>9} {'perdidas':>8}")
-for lo, avg, tot, gu, gf, i, miss in sorted(out):
-    print(f"{i:>2} {names[i] if i < len(names) else '?':<31} {lo:7.1f} {avg:7.1f} {tot:7.2f} {gu:8.2f} {gf:9.1f} {miss:8.1f}")
+                sum(r[6] for r in w) / len(w),
+                None if spikes is None else sum(a + 60 <= f <= b for f in spikes)))
+print(f"{'área':<34} {'FPS mín':>7} {'FPS méd':>7} {'ms máx':>7} {'guest ms':>8} {'guest fps':>9} {'perdidas':>8} {'picos':>5}")
+for lo, avg, tot, gu, gf, i, miss, peaks in sorted(out):
+    print(f"{i:>2} {names[i] if i < len(names) else '?':<31} {lo:7.1f} {avg:7.1f} {tot:7.2f} {gu:8.2f} {gf:9.1f} {miss:8.1f}"
+          f" {'-' if peaks is None else peaks:>5}")
 print(f"janelas na sessão: {len(wins)}, guest estimado no fim {g:.0f} vs ack final {acks[-1]['frame']}")

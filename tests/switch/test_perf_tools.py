@@ -63,6 +63,32 @@ def main():
     spans = spike_report.area_spans(acks)
     ok &= check("picos: área pelo quadro do guest (acks)",
                 spike_report.area_of(out[1], spans) == 6 and spike_report.area_of(out[2], spans) is None)
+    # 08/12: a coluna "perdidas" do lab_tour_report vem de janelas de 10 s do
+    # perf.txt, que pegam o carregamento do warp; o tour do MM3D a 60 mostrou
+    # 7,2 na Great Bay Coast sem dizer quanto era carregamento. A coluna
+    # "picos" conta os vsync perdidos do spikes.txt (última sessão) dentro da
+    # área, sem o primeiro segundo depois do warp.
+    import subprocess, tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        (t / "areas.cpp").write_text('kAreas[] = {\n    {0x0001, "Area A"},\n};\n')
+        (t / "acks.jsonl").write_text(
+            '{"id":"inicio","op":"gameplay","frame":10}\n'
+            '{"id":0,"op":"warp","frame":100}\n'
+            '{"id":"m0","op":"wait","frame":400}\n')
+        (t / "perf.txt").write_text(
+            "host_frames=150 fps=30 guest_fps=30 guest=20 total_ms=33 hold_2=5\n"
+            "host_frames=300 fps=30 guest_fps=30 guest=20 total_ms=33 hold_2=5\n")
+        spike = "spike host=1 guest={} kind=step refreshes=2 expected=1 stage=guest\n"
+        (t / "spikes.txt").write_text(
+            "session_start vsync_clock=1\n" + spike.format(250) +
+            "session_start vsync_clock=1\n" +
+            "".join(spike.format(g) for g in (120, 250, 300, 450)))
+        out = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[2] / "tools/oot3d/lab_tour_report.py"),
+                              str(t), str(t / "areas.cpp")], capture_output=True, text=True).stdout
+        row = next((l for l in out.splitlines() if "Area A" in l), "")
+        ok &= check("lab_tour_report: picos do spikes.txt só dentro da área, sem o carregamento e sem sessão velha",
+                    "picos" in out and row.split()[-1:] == ["2"])
     return 0 if ok else 1
 
 
