@@ -2262,6 +2262,12 @@ void NativeA32WindowSession::Setup() {
       if (const auto text =
               readText("interp_carry_unmatched", "TRIAEVUM_INTERP_CARRY_UNMATCHED"))
         transitionOptions.CarryUnmatched = trimmed(*text) != "0";
+      // Perfil de título (ctr_title_profile.h); config/interp_hold_untracked
+      // "0" volta a interpolar os vértices (A/B).
+      transitionOptions.HoldUntrackedVertexValues = titleProfile.HoldUntrackedVertexValues;
+      if (const auto text =
+              readText("interp_hold_untracked", "TRIAEVUM_INTERP_HOLD_UNTRACKED"))
+        transitionOptions.HoldUntrackedVertexValues = trimmed(*text) != "0";
       preparedVisualTransition.SetOptions(transitionOptions);
     }
     // config/dynamic_resolution (TRIAEVUM_DYNAMIC_RESOLUTION): present = on;

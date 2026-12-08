@@ -1797,6 +1797,10 @@ GUARDS = [
           r'homebrewArguments\[14\] = const_cast<char\*>\("native30_interpolated"\);\s+'
           r'homebrewArguments\[16\] = const_cast<char\*>\("60"\);',
           test="tour das pesadas com config/fps60 (interp_frames, spikes.txt)"),
+    Guard("MM3D a 60: névoa dos White Boes em retângulos (UV de atlas interpolado); desenho sem coordenadas de textura conhecidas fica com os vértices do quadro atual, só no perfil do MM3D",
+          "tools/oot3d/native_game_runtime/ctr_title_profile.h",
+          r'profile\.GuestFrameBoundary = kMm3dGuestFrameBoundary;\s+profile\.HoldUntrackedVertexValues = true;',
+          test="oot3d_native_pica_vulkan_plan_tests: a draw without known texture coordinates blended its vertex values"),
     # --- 08/12: LUT de luz de volta a um conteúdo já visto (John 5ee45f23) ---
     Guard("frontend PICA: LUT de luz já vista reaproveita o objeto e o hash (impressão XOR + memcmp), sem refazer 24 KiB",
           "tools/oot3d/native_pica_frontend/oot3d_native_pica_frontend.cpp",
