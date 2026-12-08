@@ -1819,6 +1819,11 @@ GUARDS = [
           r'const auto edgeX = \[&\]\(float native\) \{ return static_cast<int32_t>\(std::lround\(native \* scaleX\)\); \};',
           test="oot3d_deko3d_backend_tests (TestTopScreenLineSamples)",
           forbid=r'native \* scale\)\)'),
+    Guard("deko3d, uma amostra por linha: o alvo de 512x400 do MM3D conta como a cena de cima (480 em potência de 2)",
+          "runtime/three_ds_recomp/include/fast/backends/gfx_deko3d_pica_pipeline.h",
+          r'if \(height == kTopScreenPhysicalHeight && width == std::bit_ceil\(kTopScreenPhysicalWidth\)\) \{\s+'
+          r'width = kTopScreenPhysicalWidth;',
+          test="oot3d_deko3d_backend_tests (TestTopScreenLineSamplesMm3d)"),
     Guard("deko3d, uma amostra por linha: a opção lê config/deko3d_line_samples na pasta do título",
           "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_draw.cpp",
           r'ReadFirstLine\(TRIAEVUM_SWITCH_SD_ROOT "/config/deko3d_line_samples"\)'),

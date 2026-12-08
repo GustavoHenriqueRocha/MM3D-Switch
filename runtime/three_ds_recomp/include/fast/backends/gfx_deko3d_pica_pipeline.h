@@ -249,6 +249,11 @@ enum class TopScreenLineSamples : uint8_t { One, Two };
     if (lines == TopScreenLineSamples::Two) {
         return 1.0F;
     }
+    // MM3D: a cena de cima é 512x400 (480 arredondado para potência de 2), com as mesmas duas amostras por linha;
+    // a política do Vulkan só conhece 480, e lá o 512 não pode entrar (ela fixa a largura em pixels de saída).
+    if (height == kTopScreenPhysicalHeight && width == std::bit_ceil(kTopScreenPhysicalWidth)) {
+        width = kTopScreenPhysicalWidth;
+    }
     return Oot3d::NativeTopScreenStorageSamplingX({width, height}, PresentedTopScreenExtent(allocScale));
 }
 
