@@ -154,6 +154,23 @@ Pasta `~/oot3d-work/bench/mm3d-pacotao-pesadas`; prints em `~/oot3d-work/prints/
   Coast perde tempo a 60. O que mostra: o maior custo de host dentro do guest é o frontend PICA no
   `SubmitCommandList` (2,86 ms por quadro; TriggerCmdReqQueue 3,44 ms). Próximo passo, se for atrás: perfil só na
   Great Bay Coast (`config/guest_spike_ms`, que grava os passos lentos por função).
+## Great Bay Coast: perfil por função a 60 contra 30 (`guest_spike_compare.py`, 08/12 ~13:25)
+
+Pasta `~/oot3d-work/bench/mm3d-greatbay-perfil` (a60, b30, `comparacao.txt`); script
+`~/oot3d-work/greatbay-perfil-08-12.sh`; `config/guest_spike_ms` "1 60", roteiro só da área 30.
+
+- Inválido para a pergunta: com o perfil de blocos ligado o jogo caiu a ~16 fps nas duas rodadas e a rodada
+  "60" não interpolou nada (`interp_frames=0`, `step_frames=150` por janela): as duas rodaram igual.
+- O que vale: por quadro do host as duas executam o mesmo código guest (213 mil contra 212 mil entradas de
+  bloco; todas as funções na mesma proporção). O fator 2 da rodada A não se aplicava (sem interpolação, um
+  quadro do host já é um passo inteiro). O passo da lógica não faz mais trabalho guest a 60.
+- Conclusão parcial: os ms a mais por passo a 60 (26-31 contra 23,4) estão fora do código do jogo. O jogo roda
+  sozinho no núcleo 0 (`oot3d_switch_thread_layout.h`, layout fixed), então não é disputa de núcleo com o render.
+  Hipótese que sobra (já levantada em 2026-11-30-mm3d-piora-c29fa667.md): espera do host pela GPU dentro das
+  chamadas do GSP, que cresce com a GPU desenhando duas imagens por passo; o guest já se mostrou dependente do
+  clock da GPU (24,19 ms a 614 contra 21,51 a 922).
+- Próximo teste barato: as mesmas duas rodadas com `config/svc_profile` (leve, não mata a interpolação) no lugar
+  do `guest_spike_ms`, comparando o `TriggerCmdReqQueue` por passo.
 ## Alternativas rejeitadas
 
 - romfs em cache ou assíncrono agora: só encurta o carregamento, não mexe nas perdidas. O `fsdev_read` já faz 1
