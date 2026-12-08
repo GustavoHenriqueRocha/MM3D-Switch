@@ -133,7 +133,7 @@ Pasta `~/oot3d-work/bench/mm3d-fps60-pesadas` (`lab_tour_report.py`, `spikes.txt
 - Visual (Gustavo, no console): partículas do bicho de gelo quadradas e névoa estranha ao entrar na água e ao
   levar dano. Suspeita: efeitos com vértices gerados pela CPU, que o dekui trata à parte (ice_particle, splash,
   ripple, water_particle; etapa 9 do plano de 24/11). Não conferido: falta comparar com o fps60 desligado.
-- A/B no Snowhead Temple (~11:12): 58 prints a 60 (`~/oot3d-work/prints/mm3d-fps60-0812`). A névoa dos
+- A/B no Snowhead Temple (~11:12): 58 prints a 60 (3 com os quadrados guardados em `~/oot3d-work/prints/mm3d-fps60-0812-quadrados`). A névoa dos
   White Boes sai em retângulos de borda reta (o quadro inteiro da partícula, sem o recorte redondo) em parte dos
   prints e lisa em outros da mesma cena: só os quadros intermediários erram, o que aponta para a interpolação,
   porque o pacote v12 e a resolução nova valem em todo quadro. Com `config/fps60` desligado (fps60.off) o
