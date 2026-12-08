@@ -43,7 +43,8 @@ Zora Hall 21,19 · Great Bay Coast 19,45 · Snowhead Temple 17,17. Média das 12
 - Pinnacle Rock passa de 33,3 ms **já a 30 fps**: a GPU segura essa área sozinha.
 - A 60 (teto de 14,2 ms por imagem, plano de 24/11), nenhuma das 12 cabe. Snowhead Temple é a mais perto (17,2).
 - O `gpu_timing` só dá o total por passo. Não há divisão por passe ou por draw no deko3d: para saber o que pesa
-  dentro de Pinnacle Rock (suspeita de 24/11: a água, com 1856 cópias de framebuffer no `deko3d.txt` deste tour),
+  dentro de Pinnacle Rock (suspeita de 24/11: a água, com 1856 cópias de framebuffer no `deko3d.txt` deste tour;
+  08/12: as cópias param no quadro 300, então são da abertura),
   falta instrumentar por passe.
 
 ### SVCs (svc_profile, 4500 quadros; com as medidas ligadas, então valores um pouco altos)
@@ -72,6 +73,8 @@ Zora Hall 21,19 · Great Bay Coast 19,45 · Snowhead Temple 17,17. Média das 12
 
 Pergunta do Gustavo: o OoT3D é muito mais leve; tem algo que não estamos vendo?
 
+- **Correção de 08/12:** a escala é a mesma, mas o alvo do OoT3D tem metade da largura (720x1280 com
+  `deko3d_line_samples`, contra 1536x1280 no MM3D); ver `2026-12-08-mm3d-pesquisa-pesada-ganhos.md`.
 - **Mesma escala e quase os mesmos draws.** OoT3D (`bench/oot3d-1.0.2-ref`, GPU 614): 109 draws por quadro,
   GPU mediana 8,7 ms (p90 11,5), escala 3x em 71% das janelas (DRS ligada, desce até 2,25x). MM3D (diag): 123
   draws por quadro, GPU mediana 21,2 ms, escala 3x fixa. O que muda no `deko3d.txt`: 6 alvos contra 1, 20 LUTs de

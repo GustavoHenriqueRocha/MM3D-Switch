@@ -1,0 +1,71 @@
+# Pesquisa pesada: o que mais traz ganho no MM3D agora (08/12/2026)
+
+## Pergunta
+
+Com o pacote v11 (GPU 19,4 ms por passo a 3x, thread do jogo 23,4 ms, 8,5 quadros perdidos por tour nas 12
+pesadas), o que mais traz ganho agora, na GPU, na CPU do host, no código do jogo e nas travadas? Pedido do Gustavo:
+"pesquisa pesada".
+
+## Fontes
+
+- 4 agentes só de leitura em paralelo (GSP/captura, código traduzido, GPU, travadas/núcleos). As alegações
+  principais foram conferidas por mim, nos logs e no código.
+- Logs: `~/oot3d-work/bench/mm3d-v11-pesadas`, `mm3d-diag-pesadas` (svc_profile, stalls, hitches),
+  `oot3d-1.0.2-ref`, `mm3d-perfil-tour` (perfil do guest de 25/11).
+- Fork do John (`john/english` 54ef853c): commits 0604d730, 5ee45f23, f51587c1, f063c4f0/25b448b2 e 9a4cdb15.
+  Nenhum deles é ancestral da `mm3d-pacing`.
+- Scripts de conta dos agentes no scratchpad da sessão. Não foram versionados: são contas de uma vez só.
+
+## Conclusão
+
+### Duas correções nas premissas de 07/12
+
+1. **O OoT3D desenha metade dos pixels do MM3D.** O alvo do OoT3D tem 720x1280 (`oot3d-1.0.2-ref/deko3d.txt:25`,
+   nativo 480x400 com `config/deko3d_line_samples 1`, l. 13; `top_line_samples=1` em 4451 janelas do perf.txt). O do
+   MM3D tem 1536x1280 (`mm3d-v11-pesadas/deko3d.txt:18`, nativo 512x400, sem line_samples). São 2,13x pixels. Isso
+   explica quase todo o "2,4x" (19,4 / 8,7 = 2,23x; sem luz, 17,8 / 8,7 = 2,05x). A frase "mesma escala" da pesquisa
+   de 07/12 estava errada: a escala é a mesma, a largura do alvo não. **CONFIRMADO.**
+2. **A fila GSP não custa 10,7 ms, custa ~5,6.** A chave `gsp SubmitCommandList` (`ctr_host_gsp.cpp:446`) é
+   somada dentro do SVC `TriggerCmdReqQueue` (`ctr_host.cpp:773`). Host em SVC na thread do jogo: ~6,5 ms por
+   passo. Guest puro: ~16,5 ms (estimativa: 23,0 − 6,5, com o svc_profile ligado). **CONFIRMADO.**
+3. Os 8,5 quadros perdidos não são as travadas do `stalls.txt`. Das 44 travadas depois de 60 s, 40 caem nos
+   carregamentos entre áreas. As perdas são passos do guest entre 33 e ~45 ms, abaixo do limite de 40 ms da amostragem
+   (`missed_by_stage_guest` 31, `gpu` 0). **CONFIRMADO pelo agente; o cruzamento não foi refeito por mim.**
+4. As cópias de feedback (4176 no v11) param no quadro 300 (abertura), então não são da água de Pinnacle Rock.
+   **Agente; não conferido por mim.**
+
+### Ordem por ganho ÷ custo
+
+| # | Item | Gargalo | Ganho (fonte ou estimativa) | Custo | Imagem | Selo |
+|---|---|---|---|---|---|---|
+| 1 | **line_samples=1 no MM3D** (cherry-pick de 0604d730, +396 linhas; `render_resolution_policy.h:50-53` aceitar largura 512) | GPU | estimativa (custo = fixo + k·px, a partir de 3x/2x): 19,4 → ~10,5 ms; Pinnacle 30,7 → ~16 | M | perde a média 2:1 de colunas, como no OoT3D | causa CONFIRMADA, ganho PARCIAL |
+| 2 | Cortar estágios de passagem do combinador no pacote (`byteround` de valor que já está na grade k/255) | GPU | uam, amostra de 300: −13% de código (−14,8% com o final). Em ms: não medido | P | igual (falta comparar os bits) | PARCIAL |
+| 3 | Hash das LUTs de luz sem refazer 24 KiB por troca (parte de 5ee45f23), mais as medidas `cap_*`/`lut_hashes` do mesmo commit | CPU host | estimativa: até ~1,6 ms por passo (MM3D tem 20 LUTs vivas contra 2) | P–M | — | PARCIAL |
+| 4 | Tour com `config/stall_samples` = 36, para ver os passos de 33–45 ms | medida | — | só config | — | CONFIRMADO que falta |
+| 5 | Violação do limitador: observar o `IntervalInit` 0x109048 e chamar `Reset()` | correção | — | P | — | PARCIAL (r0 não conferido) |
+| 6 | Tabelas de fog/proctex compartilhadas no pacote do draw (f51587c1) | CPU host | estimativa: 0,1–0,2 ms | P–M | — | PARCIAL |
+| 7 | Perfil novo do guest (amostrador de PC contínuo), depois PGO 2 com sparse-block-entries + natives | CPU guest | estimativa: 0,7–1,2 ms somados | M–G, invalida PGO | — | PARCIAL |
+| 8 | Envio da lista PICA numa thread de trabalho (núcleos 1/2 ~80% livres) | CPU host | teto −4,8 ms | G, risco alto | — | SEM SUPORTE |
+
+- **Para 60 fps:** os itens 1 e 2 levariam a GPU perto dos 14,2 ms por imagem. Com a DRS a 2,25 por cima, fica
+  com folga (estimativa). A CPU (16,5 ms de guest + 6,5 de host por passo de lógica) continua sendo o outro muro: os
+  itens 3, 6, 7 e 8 somam ~2,5–3 ms sem o 8.
+
+## Alternativas rejeitadas
+
+- romfs em cache ou assíncrono agora: só encurta o carregamento, não mexe nas perdidas. O `fsdev_read` já faz 1
+  IPC direto por leitura (libnx `fs_dev.c`); os 1,8 ms por leitura são do SD.
+- Swap interval 2: as perdas vêm do guest, não da cadência.
+- Subir o orçamento de blocos (`whole_aot_block_limit_exits` = 93 saídas por passo, ~0,04 ms): não vale.
+- FPCR só quando muda: ganho 0 sem VFP nativo (os escopos ficam inativos).
+- Modo produto: sem número nem no OoT3D, exige auditoria e invalida o PGO.
+- Tirar o `precise` da luz: −2% de código e muda os bits.
+- O contador de 90 M pixels do OoT3D (9a4cdb15): soma viewport∩scissor por draw, é limite superior e não mede
+  overdraw.
+
+## Em aberto
+
+- Ganho real do item 1 no console, e se a largura 512 passa nos planos de transferência e feedback.
+- O que pesa em Pinnacle Rock: falta o tempo por passe (`DkCounter_FragmentShaderInvocations` e timestamps por alvo
+  em `gfx_deko3d_device.cpp:481-505`).
+- Quantos hashes de LUT o MM3D faz por passo.
