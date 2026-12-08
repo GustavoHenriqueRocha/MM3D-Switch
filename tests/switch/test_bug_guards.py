@@ -1790,6 +1790,12 @@ GUARDS = [
           "CMake/oot3d/native_runtime.cmake",
           r'target_link_options\(oot3d_native_whole_aot INTERFACE\s+"-flto=\$\{OOT3D_WHOLE_AOT_GCC_LTO_JOBS\}"\s+'
           r'-fno-fast-math -ffp-contract=off'),
+    # --- 08/12: LUT de luz de volta a um conteúdo já visto (John 5ee45f23) ---
+    Guard("frontend PICA: LUT de luz já vista reaproveita o objeto e o hash (impressão XOR + memcmp), sem refazer 24 KiB",
+          "tools/oot3d/native_pica_frontend/oot3d_native_pica_frontend.cpp",
+          r'entry\.Fingerprint == mLutFingerprint &&\s+std::memcmp\(entry\.State->PackedEntries\.data\(\), '
+          r'mLightingLuts->PackedEntries\.data\(\),.*?mLightingLuts = entry\.State;',
+          test="oot3d_native_pica_frontend_tests (LUT de volta a um conteúdo já visto)"),
     # --- 08/12: uma amostra por linha apresentada na tela de cima (John 0604d730, config/deko3d_line_samples) ---
     # A 3x o alvo de cima tinha 1440x1280 (OoT3D) ou 1536x1280 (MM3D) para 720 linhas: a segunda amostra do jogo
     # era desenhada na resolução do host e a transferência tirava a média. No MM3D, metade da GPU.

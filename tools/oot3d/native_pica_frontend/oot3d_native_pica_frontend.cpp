@@ -1,6 +1,7 @@
 #include "oot3d_native_pica_frontend.h"
 
 #include <algorithm>
+#include <cstring>
 #include <bit>
 #include <cmath>
 #include <limits>
@@ -418,6 +419,44 @@ bool Oot3dNativePicaFrontend::WriteFloatUniformBurst(
     return true;
 }
 
+uint64_t Oot3dNativePicaFrontend::LutEntryFingerprint(size_t position, uint32_t value) noexcept {
+    // Um passo do splitmix64 de (posição, valor); constantes do splitmix64.c de Sebastiano Vigna (domínio
+    // público, https://prng.di.unimi.it/), como no John.
+    uint64_t x = (static_cast<uint64_t>(position) << 32U) | value;
+    x += 0x9E3779B97F4A7C15ULL;
+    x = (x ^ (x >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+    x = (x ^ (x >> 27U)) * 0x94D049BB133111EBULL;
+    return x ^ (x >> 31U);
+}
+
+void Oot3dNativePicaFrontend::SettleLightingLutHash() {
+    if (mLightingLuts->ContentHashAvailable) {
+        return;
+    }
+    if (!mLutFingerprintValid) {
+        mLutFingerprint = 0U;
+        for (size_t position = 0; position < mLightingLuts->PackedEntries.size(); ++position) {
+            mLutFingerprint ^= LutEntryFingerprint(position, mLightingLuts->PackedEntries[position]);
+        }
+        mLutFingerprintValid = true;
+    }
+    for (const auto& entry : mLutCache) {
+        if (entry.State != nullptr && entry.Fingerprint == mLutFingerprint &&
+            std::memcmp(entry.State->PackedEntries.data(), mLightingLuts->PackedEntries.data(),
+                        sizeof(mLightingLuts->PackedEntries)) == 0) {
+            // Os mesmos bytes de uma tabela já com hash: o objeto dela e o hash (fica compartilhado, então a
+            // próxima escrita copia, como em qualquer tabela que um draw guardou).
+            mLightingLuts = entry.State;
+            return;
+        }
+    }
+    mLightingLuts->ContentHash = ComputeOot3dPicaLightingLutContentHash(*mLightingLuts);
+    mLightingLuts->ContentHashAvailable = true;
+    ++mLightingLutHashes;
+    mLutCache[mLutCacheNext] = {mLutFingerprint, mLightingLuts};
+    mLutCacheNext = (mLutCacheNext + 1U) % mLutCache.size();
+}
+
 void Oot3dNativePicaFrontend::ApplyShaderRegisterSideEffects(
     uint16_t registerId, uint32_t writeValue) {
     if (registerId >= kPicaLightingLutDataBegin &&
@@ -433,6 +472,11 @@ void Oot3dNativePicaFrontend::ApplyShaderRegisterSideEffects(
                 mLightingLuts =
                     std::make_shared<Oot3dPicaLightingLutState>(
                         *mLightingLuts);
+            }
+            const size_t position = table * Oot3dPicaLightingLutState::EntryCount + index;
+            if (mLutFingerprintValid) {
+                mLutFingerprint ^= LutEntryFingerprint(position, mLightingLuts->PackedEntries[position]) ^
+                                   LutEntryFingerprint(position, writeValue);
             }
             mLightingLuts->Entry(table, index) = writeValue;
             mLightingLuts->ContentHash = 0U;
@@ -706,12 +750,7 @@ bool Oot3dNativePicaFrontend::SubmitGspCommand(
                              uint32_t offsetWords) -> bool {
         if (id == kPicaTriggerDraw ||
             id == kPicaTriggerDrawIndexed) {
-            if (!mLightingLuts->ContentHashAvailable) {
-                mLightingLuts->ContentHash =
-                    ComputeOot3dPicaLightingLutContentHash(*mLightingLuts);
-                mLightingLuts->ContentHashAvailable = true;
-                ++mLightingLutHashes;
-            }
+            SettleLightingLutHash();
             const auto* metadata = resolveComposition(offsetWords);
             auto composition = metadata != nullptr
                 ? metadata->Attribution
@@ -1155,6 +1194,8 @@ bool Oot3dNativePicaFrontend::RestoreState(const nlohmann::json& state,
                     .get<decltype(mProcTexLuts.ColorDifference)>();
         }
         mLightingLuts = std::move(lightingLuts);
+        mLutFingerprintValid = false;
+        mLutCache = {};
         mDefaultAttributes = state.at("default_attributes")
                                  .get<decltype(mDefaultAttributes)>();
         mVertexUniformQueue = vertexQueue;

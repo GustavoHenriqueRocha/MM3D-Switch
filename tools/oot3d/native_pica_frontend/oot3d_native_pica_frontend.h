@@ -474,6 +474,18 @@ class Oot3dNativePicaFrontend {
     std::shared_ptr<Oot3dPicaLightingLutState> mLightingLuts =
         std::make_shared<Oot3dPicaLightingLutState>();
     uint64_t mLightingLutHashes = 0;
+    // LUT de luz de volta a um conteúdo já visto (John 5ee45f23): impressão XOR por entrada, mantida a cada
+    // escrita, e as últimas tabelas com hash; a igualdade é conferida byte a byte antes de reaproveitar.
+    void SettleLightingLutHash();
+    [[nodiscard]] static uint64_t LutEntryFingerprint(size_t position, uint32_t value) noexcept;
+    uint64_t mLutFingerprint = 0;
+    bool mLutFingerprintValid = false;
+    struct LutCacheEntry {
+        uint64_t Fingerprint = 0;
+        std::shared_ptr<Oot3dPicaLightingLutState> State;
+    };
+    std::array<LutCacheEntry, 8> mLutCache{};
+    size_t mLutCacheNext = 0;
     std::array<std::array<float, 4>, 16> mDefaultAttributes{};
     PackedAttributeQueue mVertexUniformQueue;
     PackedAttributeQueue mGeometryUniformQueue;
