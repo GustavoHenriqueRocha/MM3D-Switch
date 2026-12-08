@@ -985,6 +985,25 @@ int main(int argc, char** argv) {
                 lightingLutFrontend->ReadPicaRegister(0x1C5U) == 1U,
             "PICA lighting LUT write of an unchanged value copied the "
             "snapshot or did not advance the index");
+    // 08/12 (John 5ee45f23): uma LUT de luz que volta a um conteúdo já visto reaproveita o objeto e o hash. O
+    // MM3D troca as LUTs durante o jogo (20 vivas contra 2 do OoT3D) e cada hash percorre os 24 KiB.
+    Require(lightingLutFrontend->LightingLutHashes() == 2U, "PICA lighting LUT: um hash por conteúdo novo");
+    constexpr std::array<uint32_t, 4> restoredLightingLutCommands{
+        0U, 0x000F01C5U, lightingLutValue0, 0x000F01C8U};
+    lightingLutUpload.Parameters[1] = static_cast<uint32_t>(
+        restoredLightingLutCommands.size() * sizeof(uint32_t));
+    Require(lightingLutFrontend->SubmitGspCommand(
+                lightingLutUpload, restoredLightingLutCommands, &error) &&
+                lightingLutFrontend->SubmitGspCommand(
+                    fogDraw, fogDrawCommands, &error),
+            error);
+    const auto restoredLightingLuts =
+        lightingLutFrontend->PendingDrawPackets().back().LightingLuts;
+    Require(restoredLightingLuts == firstLightingLuts &&
+                restoredLightingLuts->ContentHash == firstLightingLuts->ContentHash &&
+                secondLightingLuts->Entry(0U, 0U) == changedLightingLutValue0 &&
+                lightingLutFrontend->LightingLutHashes() == 2U,
+            "PICA lighting LUT de volta a um conteúdo já visto refez o hash");
 
     auto procTexFrontend =
         std::make_unique<Oot3dNativeGame::Oot3dNativePicaFrontend>();

@@ -432,6 +432,8 @@ class Oot3dNativePicaFrontend {
     std::span<const Oot3dGspCommandPacket> PendingGspCommands() const;
     std::span<const Oot3dPicaRegisterWrite> PendingRegisterWrites() const;
     std::span<const Oot3dPicaDrawPacket> PendingDrawPackets() const;
+    // Hashes das LUTs de luz calculados desde a criação (cada um percorre 24 KiB).
+    [[nodiscard]] uint64_t LightingLutHashes() const noexcept { return mLightingLutHashes; }
     std::vector<Oot3dPicaInterruptId> TakePendingInterrupts();
     nlohmann::json CaptureState() const;
     bool RestoreState(const nlohmann::json& state,
@@ -471,6 +473,7 @@ class Oot3dNativePicaFrontend {
     Oot3dPicaProcTexLutState mProcTexLuts;
     std::shared_ptr<Oot3dPicaLightingLutState> mLightingLuts =
         std::make_shared<Oot3dPicaLightingLutState>();
+    uint64_t mLightingLutHashes = 0;
     std::array<std::array<float, 4>, 16> mDefaultAttributes{};
     PackedAttributeQueue mVertexUniformQueue;
     PackedAttributeQueue mGeometryUniformQueue;

@@ -710,6 +710,7 @@ bool Oot3dNativePicaFrontend::SubmitGspCommand(
                 mLightingLuts->ContentHash =
                     ComputeOot3dPicaLightingLutContentHash(*mLightingLuts);
                 mLightingLuts->ContentHashAvailable = true;
+                ++mLightingLutHashes;
             }
             const auto* metadata = resolveComposition(offsetWords);
             auto composition = metadata != nullptr
