@@ -171,6 +171,21 @@ Pasta `~/oot3d-work/bench/mm3d-greatbay-perfil` (a60, b30, `comparacao.txt`); sc
   clock da GPU (24,19 ms a 614 contra 21,51 a 922).
 - Próximo teste barato: as mesmas duas rodadas com `config/svc_profile` (leve, não mata a interpolação) no lugar
   do `guest_spike_ms`, comparando o `TriggerCmdReqQueue` por passo.
+## Great Bay Coast a 60: resolução 3x contra 1x (08/12 ~13:40)
+
+Pasta `~/oot3d-work/bench/mm3d-greatbay-res` (`comparacao.txt`); script `~/oot3d-work/greatbay-res-08-12.sh`;
+roteiro só da área 30, as duas rodadas a 60, uma de cada.
+
+| rodada | fps | picos | guest/passo | espera render | trabalho/passo | GPU/passo |
+|---|---|---|---|---|---|---|
+| 3,00 + DRS | 60,0 | 0 | 25,12 ms | 6,03 | 19,09 | 7,76 |
+| 1,00 sem DRS | 60,0 | 0 | 24,14 ms | 7,02 | 17,12 | 2,83 |
+
+- Disputa de memória com a GPU explica pouco: a GPU caiu 64% (7,76 → 2,83 ms) e o trabalho do jogo só 2 ms.
+- Sozinha, a Great Bay Coast fica em 60,0 sem nenhum pico nas duas rodadas. As 28 perdas do tour a 60 (e as 40
+  com o svc_profile) não se repetem fora do tour: dependem do que veio antes (ela é a 3ª área do roteiro) ou
+  oscilam. Uma rodada de cada: falta repetir para afirmar.
+- Decisão: parar de caçar a Great Bay Coast; o 60 fica como está.
 ## Alternativas rejeitadas
 
 - romfs em cache ou assíncrono agora: só encurta o carregamento, não mexe nas perdidas. O `fsdev_read` já faz 1
