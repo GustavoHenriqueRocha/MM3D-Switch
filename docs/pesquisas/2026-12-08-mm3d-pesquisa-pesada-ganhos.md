@@ -109,7 +109,13 @@ NRO 4452f52d (md5 fef90004, PGO use de 04/12), pacote v12 (md5 65a0701c, 159798 
     fila do render (`NativeRenderCommandStream::Enqueue`). A thread de render, nas mesmas horas, lê o
     `deko3d.pack` do SD sob demanda (`ShaderStore::FindKey` → `fread`), decodifica textura RGBA8
     (`DecodePicaTextureRgba8`) e traduz shader (`TranslatePicaShaderToOpenGl43`) para achar a chave no pacote.
-  - Conclusão: o amostrador a 36 ms não vê as perdidas. Elas são passos entre 33,3 e ~40 ms dentro das áreas (o
+  - **`logs/spikes.txt` da mesma sessão (gpu_timing liga; um registro por quadro que perdeu o vsync, com a etapa
+    culpada): 41 picos, todos no carregamento (de 15 s a 0,8 s antes do ack do warp). Nenhum dentro das 12 áreas.**
+    Etapas: 31 guest (lógica de 45–350 ms, carregamento), 9 render, 1 pacer; GPU nunca.
+  - As "8,5 perdidas" do `lab_tour_report.py` vêm das janelas de 10 s do perf.txt que pegam mais da metade da área
+    e também o fim do carregamento anterior. **Com a v12, as 12 pesadas rodam a 30 sem perder vsync.**
+    (A v11 não foi conferida assim; o `spikes.txt` acumula sessões, mas não separei a dela.)
+  - Conclusão anterior (antes do spikes.txt): o amostrador a 36 ms não vê as perdidas. Elas são passos entre 33,3 e ~40 ms dentro das áreas (o
     `game_pair_p90_ms` chega a 38,9 em Snowhead e Romani Ranch); a resolução do amostrador é de 10 ms.
   - Os carregamentos (aceitos pela regra de fluidez) pesam em romfs na thread do jogo e no pacote lido sob demanda.
 - Falta conferir a imagem no console (a média 2:1 de colunas saiu, como no OoT3D).
