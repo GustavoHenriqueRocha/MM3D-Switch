@@ -631,8 +631,9 @@ GUARDS = [
           r'Fast::Deko3dTagFrame\(kind, costCpuMs\);.*?timer\.Poll\(onGpuResult\);.*?Fast::Deko3dTakeGpuFrame\(frame\)'),
     Guard("deko3d p6m: DRS — imagem de exibição na escala da alocação, conteúdo na escala desenhada (sem realocar)",
           "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_draw.cpp",
-          r'source->Extent\.Height, source->Alloc\.Scale,\s+source->Alloc\.ScaleY\);',
-          "oot3d_deko3d_backend_tests (DRS: conteúdo menor que a alocação)"),
+          # 08/12 (John 0604d730): a alocação inteira vai junto (Scale, ScaleY e a amostragem em X).
+          r'PlanPicaTransfer\(transfer, key->Width, key->Height, source->Extent, source->Alloc\);',
+          "oot3d_deko3d_backend_tests (DRS: content smaller than the allocation)"),
     Guard("deko3d p6p: present no fio próprio sem esperar o anterior → nwindow perde o slot atual (dequeue antes do queue)",
           "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_device.cpp",
           r'WaitPresent\(\);(?:(?!dkQueueAcquireImage|QueuePresent).){0,800}?'
@@ -1789,6 +1790,38 @@ GUARDS = [
           "CMake/oot3d/native_runtime.cmake",
           r'target_link_options\(oot3d_native_whole_aot INTERFACE\s+"-flto=\$\{OOT3D_WHOLE_AOT_GCC_LTO_JOBS\}"\s+'
           r'-fno-fast-math -ffp-contract=off'),
+    # --- 08/12: uma amostra por linha apresentada na tela de cima (John 0604d730, config/deko3d_line_samples) ---
+    # A 3x o alvo de cima tinha 1440x1280 (OoT3D) ou 1536x1280 (MM3D) para 720 linhas: a segunda amostra do jogo
+    # era desenhada na resolução do host e a transferência tirava a média. No MM3D, metade da GPU.
+    Guard("[decisão] deko3d, tela de cima: uma amostra por linha, a não ser que config/deko3d_line_samples seja 2",
+          "runtime/three_ds_recomp/include/fast/backends/gfx_deko3d_pica_pipeline.h",
+          r'return c == \'2\' \? TopScreenLineSamples::Two : TopScreenLineSamples::One;\s+\}\s+'
+          r'return TopScreenLineSamples::One;',
+          test="oot3d_deko3d_backend_tests (TestTopScreenLineSamples)"),
+    Guard("deko3d, uma amostra por linha: a política do Vulkan decide a amostragem, o X escala por ela",
+          "runtime/three_ds_recomp/include/fast/backends/gfx_deko3d_pica_pipeline.h",
+          r'extent\.ScaleX = scale \* samplingX;\s+extent\.Width = ScaledExtent\(width, extent\.ScaleX\);.*?'
+          r'extent\.ScaleX = scale \* alloc\.SamplingX;',
+          test="oot3d_deko3d_backend_tests (TestTopScreenLineSamples)"),
+    Guard("deko3d, uma amostra por linha: o filtro 2:1 da transferência vira cópia 1:1",
+          "runtime/three_ds_recomp/include/fast/backends/gfx_deko3d_pica_pipeline.h",
+          r'const uint32_t collapsedH = drawn\.SamplingX < 1\.0F \? horizontalSamples : 1U;\s+'
+          r'plan\.Linear = horizontalSamples / collapsedH == 2U \|\| verticalSamples == 2U;',
+          test="oot3d_deko3d_backend_tests (TestTopScreenLineSamples)"),
+    Guard("deko3d, uma amostra por linha: alvos e resolução dinâmica mantêm a amostragem da alocação",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_targets.cpp",
+          r'PicaTargetSamplingX\(key\.Width, key\.Height, mScale, mLines\)\);.*?'
+          r'target\.Extent = PlanPicaDynamicExtent\(key\.Width, key\.Height, desired, target\.Alloc\);',
+          test="oot3d_deko3d_backend_tests (TestTopScreenLineSamples)"),
+    Guard("deko3d, uma amostra por linha: viewport, scissor e bordas alargadas em X usam ScaleX",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_draw.cpp",
+          r'scaleX, scale, target\.Extent\.Width, target\.Extent\.Height\);.*?'
+          r'const auto edgeX = \[&\]\(float native\) \{ return static_cast<int32_t>\(std::lround\(native \* scaleX\)\); \};',
+          test="oot3d_deko3d_backend_tests (TestTopScreenLineSamples)",
+          forbid=r'native \* scale\)\)'),
+    Guard("deko3d, uma amostra por linha: a opção lê config/deko3d_line_samples na pasta do título",
+          "runtime/three_ds_recomp/src/fast/backends/gfx_deko3d_pica_draw.cpp",
+          r'ReadFirstLine\(TRIAEVUM_SWITCH_SD_ROOT "/config/deko3d_line_samples"\)'),
     # --- 04/12: memória e pré-decodificação de textura do deko3d (John, 7e0d1c56/e5ae18ae, sem a tela dividida) ---
     # Um dkMemBlockCreate por textura custava ~0,9 ms no console (54 num quadro = 46 ms); a eviction não
     # esquecia o conteúdo no cache de pré-decodificação, então textura que saiu e voltou era decodificada
