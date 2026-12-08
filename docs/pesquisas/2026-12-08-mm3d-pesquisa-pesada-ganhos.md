@@ -79,6 +79,31 @@ pesadas), o que mais traz ganho agora, na GPU, na CPU do host, no código do jog
 - Decisão: não chamar `Reset()` às cegas. A NRO v12 registra a última violação (`pacing_last_violation=`
   maximum/interval@vsync@quadro no `perf.txt`) para o tour dizer quem escreveu o valor.
 
+## Resultado da v12 (tour de 08/12, 10:31–10:36)
+
+NRO 4452f52d (md5 fef90004, PGO use de 04/12), pacote v12 (md5 65a0701c, 159798 KiB contra 181345 do v11),
+3x fixo, `gpu_timing`, `stall_samples` 36, roteiro 03f2365b. Pasta `~/oot3d-work/bench/mm3d-v12-pesadas`
+(`gpu_report.py` e `lab_tour_report.py`, média das 12 pesadas).
+
+| | v11 | v12 |
+|---|---|---|
+| GPU (gpu_ms_step) | 19,35 ms | **8,92 ms** (−54%) |
+| Pinnacle Rock (GPU) | 30,66 ms | 14,27 ms |
+| guest | 23,43 ms | 22,17 ms (−1,26) |
+| quadros perdidos | 8,5 | 8,5 |
+| FPS mínimo | 29,2 (Snowhead) | 29,0 (Road to Ikana) |
+
+- `top_line_samples=1` em 38 janelas; `deko3d.txt`: display 768x640 a partir de 256x200 nativo (a tela de cima
+  usa a mesma regra). A estimativa da pesquisa (~10,5 ms) ficou acima do medido.
+- O ganho do guest (−1,26 ms) vem do lado do host (hash das LUTs, item 3), sem medida isolada: uma rodada só.
+- A GPU deixou de ser o gargalo: 8,9 ms cabe nos 14,2 ms de um quadro a 60. As 8,5 perdidas continuam e são do guest.
+- Violação do limitador: `pacing_last_violation=16/2@vsync529@frame264`. O contador de VSync é ~2 por quadro
+  desde o boot (529 no quadro 264), então ele não foi zerado: o construtor não rodou de novo (bate com a análise
+  acima). Alguém pôs `maximum` 16 por volta do quadro 264, na abertura. Causa ainda aberta.
+- `stalls.txt`: 184 amostras de travada no arquivo inteiro (acumula sessões), 631 linhas em `guest_refresh`. Falta
+  o addr2line com o ELF da v12 para dizer onde estão os passos de 33–45 ms.
+- Falta conferir a imagem no console (a média 2:1 de colunas saiu, como no OoT3D).
+
 ## Alternativas rejeitadas
 
 - romfs em cache ou assíncrono agora: só encurta o carregamento, não mexe nas perdidas. O `fsdev_read` já faz 1
