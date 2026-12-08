@@ -42,7 +42,7 @@ pesadas), o que mais traz ganho agora, na GPU, na CPU do host, no código do jog
 | 2 | Cortar estágios de passagem do combinador no pacote (`byteround` de valor que já está na grade k/255) | GPU | uam, amostra de 300: −13% de código (−14,8% com o final). Em ms: não medido | P | igual (falta comparar os bits) | PARCIAL |
 | 3 | Hash das LUTs de luz sem refazer 24 KiB por troca (parte de 5ee45f23), mais as medidas `cap_*`/`lut_hashes` do mesmo commit | CPU host | estimativa: até ~1,6 ms por passo (MM3D tem 20 LUTs vivas contra 2) | P–M | — | PARCIAL |
 | 4 | Tour com `config/stall_samples` = 36, para ver os passos de 33–45 ms | medida | — | só config | — | CONFIRMADO que falta |
-| 5 | Violação do limitador: observar o `IntervalInit` 0x109048 e chamar `Reset()` | correção | — | P | — | PARCIAL (r0 não conferido) |
+| 5 | Violação do limitador: observar o `IntervalInit` 0x109048 e chamar `Reset()` | correção | — | P | — | r0 CONFIRMADO, causa SEM SUPORTE (ver item 5 abaixo) |
 | 6 | Tabelas de fog/proctex compartilhadas no pacote do draw (f51587c1) | CPU host | estimativa: 0,1–0,2 ms | P–M | — | PARCIAL |
 | 7 | Perfil novo do guest (amostrador de PC contínuo), depois PGO 2 com sparse-block-entries + natives | CPU guest | estimativa: 0,7–1,2 ms somados | M–G, invalida PGO | — | PARCIAL |
 | 8 | Envio da lista PICA numa thread de trabalho (núcleos 1/2 ~80% livres) | CPU host | teto −4,8 ms | G, risco alto | — | SEM SUPORTE |
@@ -64,6 +64,20 @@ pesadas), o que mais traz ganho agora, na GPU, na CPU do host, no código do jog
 - **Regra que fica:** ao comparar desempenho entre títulos ou branches, compare os arquivos de `config/` do SD e as
   linhas `targets:` do `deko3d.txt` (tamanho do alvo em pixels), não só a escala. Anotado nas Armadilhas do
   CLAUDE.md, no guia de ports (capítulo 14) e no estado do MM3D no ai-memory.
+
+## Item 5: a violação do limitador (conferido em 08/12)
+
+- Disassembly do `code.bin` EUR 1.1 (`llvm-objdump --triple=armv6k`, 0x108ff4–0x1090d4): é o construtor do
+  gerenciador. Contando os deslocamentos desde o `this` (r0 na entrada; as sub-construtoras devolvem o próprio r0),
+  em 0x109048 o r0 vale `this+0xAC`. O `stm` grava `maximum`=16 em +0xC8 e `interval`=2 em +0xCC; no fim
+  (0x1090c8) zera o contador de VSync 0x6A3A08 e põe 2 em 0x6A3A14. **CONFIRMADO.**
+- Mas o construtor tem um só chamador (0x105b74, a inicialização gráfica em 0x105b40, que aloca 404 bytes,
+  guarda o ponteiro em 0x6A3A4C e cria o alvo 512x400), e ela também só tem um chamador (0x103f80). Ele deve
+  rodar uma vez, no boot, antes do 1º begin. Então a teoria "o jogo reconstrói o gerenciador" fica **SEM SUPORTE**.
+- Outros `str` em +0xC8 perto do código do limitador (0x1098d0, 0x11347c) são campos de ponteiro de outros
+  objetos, não o gerenciador.
+- Decisão: não chamar `Reset()` às cegas. A NRO v12 registra a última violação (`pacing_last_violation=`
+  maximum/interval@vsync@quadro no `perf.txt`) para o tour dizer quem escreveu o valor.
 
 ## Alternativas rejeitadas
 

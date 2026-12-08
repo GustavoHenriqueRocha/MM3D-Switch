@@ -1456,7 +1456,10 @@ bool NativeA32WindowSession::RunFrame() {
                << " pacing_rejected=" << pacing.Rejected
                << " pacing_unpaired=" << pacing.Unpaired
                << " pacing_out=" << pacing.OutputSamples
-               << " pacing_violations=" << pacing.OutputViolations;
+               << " pacing_violations=" << pacing.OutputViolations
+               << " pacing_last_violation=" << pacing.LastViolation.Maximum << '/'
+               << pacing.LastViolation.Interval << "@vsync" << pacing.LastViolation.Vsync << "@frame"
+               << pacing.LastViolation.Frame;
         }
 #endif
 #if defined(__SWITCH__)

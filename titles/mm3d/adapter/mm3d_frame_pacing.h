@@ -65,7 +65,10 @@ public:
             // unlike Observer::CommitIntervals (pre-instruction inputs).
             if(mActive && mState==state && mCommitted) {
                 ++OutputSamples;
-                if(maximum!=2 || interval>2)++OutputViolations;
+                if(maximum!=2 || interval>2) {
+                    ++OutputViolations;uint32_t vsync=0;memory.Read32(VsyncCounter,&vsync);
+                    LastViolation={maximum,interval,vsync,mPolicy.Stats().FramePacingFramesObserved};
+                }
             }
             mState=state;mActive=true;mCommitted=false;
             mPolicy.BeginFramePacing(state);
@@ -78,6 +81,8 @@ public:
         }
     }
     uint64_t Resets=0,Rejected=0,Unpaired=0,OutputSamples=0,OutputViolations=0;
+    // Última violação (08/12, causa ainda aberta): o que o jogo tinha no gerenciador no begin seguinte ao commit.
+    struct Violation {uint32_t Maximum=0,Interval=0,Vsync=0;uint64_t Frame=0;} LastViolation;
 private:
     static bool Matches(const Mm3dHookSite& site,oot3d::recomp::a32::MemoryBus& memory) {
         return Mm3dHookSiteMatches(site,[&](uint32_t p,uint32_t& w){return memory.Read32(p,&w);});

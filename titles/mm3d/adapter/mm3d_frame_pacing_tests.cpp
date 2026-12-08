@@ -55,6 +55,16 @@ int main(int argc,char** argv) {
     Check(m.words[State+0xC8]==2 && m.words[State+0xCC]==2);
     policy.Observe(Sites[2].Pc,cpu,m);Check(policy.OutputSamples==1 && !policy.OutputViolations);
     Check(cpu.r==regs && m.words[NativeInterval]==2 && m.words[ManagerPointer]==State);
+    // 08/12: a violação da abertura (1 por sessão, quadros 147–291) ainda não tem causa; a última fica registrada
+    // (maximum, interval, vsync e o número do quadro do commit) para o perf.txt dizer quem a escreveu.
+    {
+        FramePacing probe;Memory pm=m;Check(probe.Verify(pm,has));
+        probe.Observe(Sites[2].Pc,cpu,pm);probe.Observe(Sites[3].Pc,cpu,pm);probe.Observe(Sites[4].Pc,cpu,pm);
+        pm.words[State+0xC8]=16;pm.words[VsyncCounter]=4321;
+        probe.Observe(Sites[2].Pc,cpu,pm);
+        Check(probe.OutputViolations==1 && probe.LastViolation.Maximum==16 && probe.LastViolation.Interval==2 &&
+              probe.LastViolation.Vsync==4321 && probe.LastViolation.Frame==1);
+    }
     for(const auto& [p,w]:proof)Check(m.words[p]==w);
     // Long stall: the native commit arithmetic must still clamp its output.
     m.words[VsyncCounter]=1000;policy.Observe(Sites[3].Pc,cpu,m);
