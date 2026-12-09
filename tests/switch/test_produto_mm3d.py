@@ -28,12 +28,13 @@ PAGE = 0x1000
 def cmake_product(work: Path, product: str | None) -> subprocess.CompletedProcess:
     (work / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.20)\n"
-        "project(produto LANGUAGES NONE)\n"
+        "project(produto VERSION 9.8.7 LANGUAGES NONE)\n"
         f'include("{ROOT}/CMake/oot3d/switch_product.cmake")\n'
         "get_directory_property(defs COMPILE_DEFINITIONS)\n"
         'message(STATUS "DEFS=[${defs}]")\n'
         'message(STATUS "DIR=[${TRIAEVUM_SWITCH_SD_DIR}]")\n'
         'message(STATUS "NACP=[${TRIAEVUM_SWITCH_NACP_NAME}]")\n'
+        'message(STATUS "NACP_VERSAO=[${TRIAEVUM_SWITCH_NACP_VERSION}]")\n'
         'message(STATUS "ICON=[${TRIAEVUM_SWITCH_ICON}]")\n'
         'message(STATUS "TELA_UNICA=[${TRIAEVUM_MM3D_SINGLE_SCREEN}]")\n',
         encoding="utf-8")
@@ -50,6 +51,13 @@ def field(output: str, name: str) -> str:
 
 @unittest.skipUnless(shutil.which("cmake"), "sem cmake")
 class SwitchProductCMake(unittest.TestCase):
+    def test_mm3d_nacp_usa_a_versao_do_projeto(self):
+        # 08/12: a v0.2.0 mudou só o project() e a NRO saiu com NACP 0.1.0.
+        with tempfile.TemporaryDirectory() as tmp:
+            result = cmake_product(Path(tmp), "mm3d")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(field(result.stdout, "NACP_VERSAO"), "9.8.7")
+
     def test_oot3d_padrao_nao_muda_nada(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = cmake_product(Path(tmp), None)

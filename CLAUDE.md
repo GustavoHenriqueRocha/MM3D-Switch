@@ -208,6 +208,9 @@ Formato: sintoma → causa → o que fazer. Detalhe em `docs/pesquisas/` e nos c
   derivados. Pacote pessoal (NRO + caches + configs) só no repo privado `oot3dre-pessoal`, como release.
 - **O MM3D-Switch também é público** (30/11, release v0.1.0): a mesma regra vale para ele; o zip da
   release sai do `tools/oot3d/mm3d_switch_release.py`, que recusa arquivo do jogo.
+- **NRO do MM3D com NACP velha (09/12)** → a versão da NACP vinha de `TRIAEVUM_SWITCH_NACP_VERSION`
+  fixo em `CMake/oot3d/switch_product.cmake`, não do `project()`. → Hoje o MM3D usa `${PROJECT_VERSION}`
+  (teste em `test_produto_mm3d.py`); para versão nova mude só o `project()`.
 - Fluidez acima de FPS médio: nenhum quadro > 16,7 ms em qualquer área de jogo; queda em
   carregamento é aceitável (ignore `ctx=load`). Ao comparar tours, olhe primeiro picos/refresh
   perdidos, hold × interp e imagens distintas por segundo; a média vem depois.
